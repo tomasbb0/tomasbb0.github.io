@@ -1,0 +1,14 @@
+{
+  "name": "Fromline: Send As for Gmail",
+  "short_name": "Fromline",
+  "start_url": "/fromline/",
+  "scope": "/fromline/",
+  "display": "browser",
+  "background_color": "#fbfbfd",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/fromline/assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/fromline/assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/fromline/assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

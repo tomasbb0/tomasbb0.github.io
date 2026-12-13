@@ -19,3 +19,4 @@ User-agent: CCBot
 Allow: /
 
 Sitemap: https://bytarc.com/sitemap.xml
+Sitemap: https://bytarc.com/fromline/sitemap.xml
