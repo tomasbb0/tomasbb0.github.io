@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fromline: Send As for Gmail, after January 2027 · by BytArc</title>
+<meta name="description" content="Gmail is ending “Send mail as” for non-Google addresses in January 2027. Fromline puts the From menu back in Gmail and sends through your own mail provider. Free for one address.">
+<link rel="canonical" href="https://bytarc.com/fromline/">
+<meta name="theme-color" content="#4f46e5">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fromline by BytArc">
+<meta property="og:url" content="https://bytarc.com/fromline/">
+<meta property="og:title" content="Fromline: keep your From menu in Gmail">
+<meta property="og:description" content="Send from your own domain and other addresses in Gmail, after Google ends “Send mail as”. Free for one address.">
+<meta property="og:image" content="https://bytarc.com/fromline/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="author" content="BytArc">
+<link rel="icon" href="/fromline/assets/icon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="/fromline/assets/icon-512.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Fromline","alternateName":"Fromline: Send As for Gmail","url":"https://bytarc.com/fromline/","applicationCategory":"BusinessApplication","operatingSystem":"Chrome","description":"Chrome extension that brings back the From menu in Gmail and sends through your own mail provider.","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"EUR"},{"@type":"Offer","name":"Pro yearly","price":"12","priceCurrency":"EUR"},{"@type":"Offer","name":"Pro monthly","price":"1.99","priceCurrency":"EUR"}],"creator":{"@type":"Organization","@id":"https://bytarc.com/#org","name":"BytArc","url":"https://bytarc.com/"},"publisher":{"@type":"Organization","@id":"https://bytarc.com/#org","name":"BytArc","url":"https://bytarc.com/"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/fromline/assets/site.css">
+</head>
+<body>
+<header class="nav">
+  <a class="logo" href="/fromline/"><img src="/fromline/assets/icon-64.png" alt="" width="28" height="28">Fromline</a>
+  <nav><a href="#how">How it works</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
+  <a class="cta small" data-install href="#install">Add to Chrome</a>
+</header>
+
+<main>
+<section class="hero">
+  <div class="copy">
+    <p class="eyebrow"><span class="dot"></span>Gmail ends “Send mail as” in January 2027</p>
+    <h1>Keep your From&nbsp;menu in Gmail.</h1>
+    <p class="lede">Fromline puts your other addresses back where they always were. Pick one in From, press Send, and it goes out through your own mail provider, signed by your domain.</p>
+    <div class="ctas">
+      <a class="cta" data-install href="#install"><img src="/fromline/assets/add.svg" alt="" width="20" height="20">Add to Chrome, it's free</a>
+      <a class="ghost" href="#how">See how it works</a>
+    </div>
+    <p class="fine">Free for one address. No Google password, no access to your Google account.</p>
+  </div>
+  <div class="demo" aria-hidden="true">
+    <div class="win">
+      <div class="win-head">New Message<span>_ ⤢ ×</span></div>
+      <div class="field from">From <span class="pick"><b id="demo-from">Ana &lt;ana@yourstudio.com&gt;</b><i>▾</i></span></div>
+      <div class="menu" id="demo-menu">
+        <div>Ana &lt;ana.silva@gmail.com&gt;</div>
+        <div class="on">Ana &lt;ana@yourstudio.com&gt;</div>
+        <div>Studio &lt;hello@yourstudio.com&gt;</div>
+        <div>Ana &lt;ana@sideproject.io&gt;</div>
+      </div>
+      <div class="field">To <span class="chip">Joana Costa</span></div>
+      <div class="field muted">Proposal for Friday</div>
+      <div class="body">Hi Joana,<br><br>Here's the plan we talked about.<span class="caret"></span></div>
+      <div class="win-foot"><span class="send">Send</span><span class="tick" id="demo-tick">✓ Sent from your domain</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="strip">
+  <span>Works with</span>
+  <ul><li>Resend</li><li>Zoho</li><li>Fastmail</li><li>iCloud</li><li>Yahoo</li><li>Brevo</li><li>SendGrid</li><li>Mailgun</li><li>Postmark</li><li>Amazon SES</li><li>Any SMTP</li></ul>
+</section>
+
+<section id="how" class="how">
+  <h2>Set up once. Then it's just Gmail.</h2>
+  <ol class="steps">
+    <li><span>1</span><h3>Add your address</h3><p>Type it in. Fromline reads your domain's public DNS and fills in the server for you.</p></li>
+    <li><span>2</span><h3>Paste one key</h3><p>The API key or app password from your provider. Fromline checks it works before saving.</p></li>
+    <li><span>3</span><h3>Pick it in From</h3><p>Every new message, reply and forward has the From menu, exactly where Gmail put it.</p></li>
+  </ol>
+</section>
+
+<section class="feats">
+  <div class="feat"><h3>Feels like Gmail</h3><p>Same menu, same Send button, Ctrl or Cmd + Enter, “Message sent” with Undo. If Gmail still shows its own menu, Fromline works inside it.</p></div>
+  <div class="feat"><h3>No “via gmail.com”</h3><p>Mail leaves through your provider, so it's signed by your domain and lands in the inbox, not in spam.</p></div>
+  <div class="feat"><h3>Replies stay in the thread</h3><p>Answer a mail sent to sales@ and Fromline picks sales@ for you, keeping the conversation together for everyone.</p></div>
+  <div class="feat"><h3>Attachments, Cc, Bcc</h3><p>Everything you put in the compose window goes out as written. Bcc stays hidden.</p></div>
+  <div class="feat"><h3>Nothing stored</h3><p>Your keys stay in your browser. Our relay passes each message to your provider and forgets it. No logs.</p></div>
+  <div class="feat"><h3>Never stuck</h3><p>If your provider says no, the message stays open with the reason and a one-click “Send with Gmail”.</p></div>
+</section>
+
+<section id="pricing" class="pricing">
+  <h2>Simple pricing</h2>
+  <div class="plans">
+    <div class="plan">
+      <h3>Free</h3>
+      <p class="amt">€0</p>
+      <p class="per">forever</p>
+      <ul><li>One address</li><li>Every feature</li><li>No message limit from us</li></ul>
+      <a class="ghost wide" data-install href="#install">Add to Chrome</a>
+    </div>
+    <div class="plan pro">
+      <p class="badge">Best value</p>
+      <h3>Pro</h3>
+      <p class="amt">€12<small>/year</small></p>
+      <p class="per">or €1.99 a month · VAT included</p>
+      <ul><li>Every address you own</li><li>Signature and reply-to per address</li><li>Smart From on replies, for all of them</li><li>Priority help from a real person</li></ul>
+      <a class="cta wide" data-install href="#install">Start free, upgrade in the app</a>
+    </div>
+  </div>
+  <p class="note">Pay with card, Apple Pay or Google Pay through Stripe. Cancel any time from your settings.</p>
+</section>
+
+<section id="faq" class="faq">
+  <h2>Questions</h2>
+  <details><summary>What is Google changing?</summary><p>Google's Gmail Help says that from January 2027 Gmail will no longer send from third-party addresses with “Send as”, on the web or in the Gmail mobile apps. Gmail and Google Workspace aliases keep working. Fromline is for everything else: your own domain on Resend, Zoho or Fastmail, Yahoo, iCloud and more.</p></details>
+  <details><summary>Does Fromline see my Google password or my inbox?</summary><p>No. Fromline never asks for your Google password and never connects to your Google account. It only reads a compose window at the moment you press Send with one of your Fromline addresses selected, and Gmail's saved copy of that draft, from the Gmail tab you already have open.</p></details>
+  <details><summary>Where do my provider keys live?</summary><p>In your browser's extension storage, on your computer. When you send, the message and that address's key go over HTTPS to the Fromline relay, which signs in to your provider, hands the message over and forgets both. Nothing is written to disk or logged.</p></details>
+  <details><summary>Can I keep Gmail's own “Send mail as” until January?</summary><p>Yes. Fromline doesn't change any Gmail setting. While Gmail still shows its menu, Fromline adds itself to it and sends your Fromline addresses; your Gmail address is left to Gmail.</p></details>
+  <details><summary>Does it work on my phone?</summary><p>Fromline is a Chrome extension for computers. On the phone, use your provider's own app until Google's change, and after.</p></details>
+  <details><summary>Where do sent messages show up?</summary><p>By default Fromline drops a hidden copy in your Gmail, in the same conversation. You can also file it in Sent Mail with a Google app password, or keep no copy.</p></details>
+  <details><summary>What doesn't work yet?</summary><p>Scheduled send and confidential mode for Fromline addresses, and Outlook or Microsoft 365 addresses, which only accept Microsoft sign-in. If you use one of those through another sending service such as Resend or Brevo, that works.</p></details>
+  <details><summary>Who makes Fromline?</summary><p>BytArc, an independent product studio in Lisbon. Write to <a href="mailto:tomas@bytarc.com?subject=Fromline">tomas@bytarc.com</a>.</p></details>
+</section>
+
+<section class="final">
+  <h2>Your addresses, back in From.</h2>
+  <a class="cta" data-install href="#install"><img src="/fromline/assets/add.svg" alt="" width="20" height="20">Add to Chrome, it's free</a>
+</section>
+</main>
+
+<footer class="foot">
+  <span>© 2026 Fromline</span>
+  <a href="/fromline/privacy/">Privacy</a>
+  <a href="/fromline/terms/">Terms</a>
+  <a href="mailto:tomas@bytarc.com?subject=Fromline">Contact</a>
+  <a class="bytarc" href="https://bytarc.com/" target="_blank" rel="noopener" title="BytArc, an AI studio in Lisbon">by BytArc</a>
+  <span class="tm">Not affiliated with Google. Gmail is a trademark of Google LLC.</span>
+</footer>
+
+<script src="/fromline/assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/fromline/assets/icon-64.png" type="image/png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="/fromline/assets/site.css">
+<title>Privacy · Fromline by BytArc</title><meta name="description" content="What Fromline reads, what it sends, and what it never keeps."><link rel="canonical" href="https://bytarc.com/fromline/privacy/"></head><body>
+<header class="nav"><a class="logo" href="/fromline/"><img src="/fromline/assets/icon-64.png" alt="" width="28" height="28">Fromline</a><nav><a href="/fromline/#how">How it works</a><a href="/fromline/#pricing">Pricing</a><a href="/fromline/#faq">FAQ</a></nav></header>
+<main class="doc">
+<h1>Privacy</h1>
+<p>Last updated 13 December 2026. Fromline is a Chrome extension made by Tomás Batalha, trading as BytArc, Lisbon, Portugal (“we”). Contact: <a href="mailto:tomas@bytarc.com">tomas@bytarc.com</a>.</p>
+<h2>The short version</h2>
+<ul>
+<li>Fromline never asks for your Google password and never connects to your Google account.</li>
+<li>Your mail provider keys and passwords stay in your browser.</li>
+<li>Messages pass through our relay on their way to your provider. The relay keeps nothing: no copies, no logs.</li>
+<li>No analytics, no ads, no tracking, and we never sell or share data.</li>
+</ul>
+<h2>What the extension reads</h2>
+<p>Fromline runs only on mail.google.com. It adds the From menu to compose windows. It reads a compose window (recipients, subject, text and attachments) only when you press Send with one of your Fromline addresses selected. To send exactly what you wrote, it also reads Gmail's saved copy of that draft from the Gmail tab you have open, and, for replies, the headers of the message you are answering so the reply stays in the same conversation.</p>
+<h2>What is stored, and where</h2>
+<p>Your Fromline addresses, their server settings and keys, and your preferences are stored in Chrome's extension storage on your computer. They are not synced to our servers. If you choose “Sent Mail” copies, your Google app password is stored the same way. You can remove everything by deleting your addresses or uninstalling the extension.</p>
+<h2>What is sent, and to whom</h2>
+<p>When you send, the message and that address's login go over HTTPS to the Fromline relay, a Cloudflare Worker run by BytArc. The relay connects to your own mail provider (for example Resend, Zoho or Fastmail), hands over the message, and drops both from memory when the connection ends. Request logging is switched off. The same applies to Sent Mail copies, which go only to imap.gmail.com.</p>
+<p>The settings page looks up your domain's public DNS records through Google Public DNS (dns.google) to suggest your mail provider.</p>
+<h2>Pro purchases</h2>
+<p>Payments are handled by Stripe. We receive the email you pay with, the plan and the subscription status, and we store a licence key linked to your Stripe subscription so Pro can be checked. We never see your card details. See <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe's privacy policy</a>.</p>
+<h2>Chrome Web Store user data policy</h2>
+<p>Fromline's use of information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements. Data is used only to send the messages you choose to send, and for nothing else.</p>
+<h2>Your rights</h2>
+<p>Under the GDPR you can ask what we hold about you, and ask us to correct or delete it. The only personal data we hold is the licence record of Pro customers. Write to <a href="mailto:tomas@bytarc.com">tomas@bytarc.com</a>. You can also complain to the Portuguese data protection authority (CNPD).</p>
+</main>
+<footer class="foot"><span>© 2026 Fromline</span><a href="/fromline/privacy/">Privacy</a><a href="/fromline/terms/">Terms</a><a href="mailto:tomas@bytarc.com?subject=Fromline">Contact</a><a href="https://bytarc.com/" target="_blank" rel="noopener">by BytArc</a><span class="tm">Not affiliated with Google. Gmail is a trademark of Google LLC.</span></footer></body></html>

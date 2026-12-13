@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to Fromline Pro</title><meta name="robots" content="noindex">
+<link rel="icon" href="/fromline/assets/icon-64.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/fromline/assets/site.css">
+<style>
+.wel{max-width:560px;margin:80px auto 120px;padding:0 24px;text-align:center}
+.wel img{border-radius:22px;box-shadow:0 20px 50px -20px rgba(79,70,229,.6)}
+.wel h1{font-size:40px;margin:28px 0 12px}
+.wel p{color:var(--ink2);font-size:17px}
+.key{display:inline-flex;gap:10px;align-items:center;margin:18px 0 6px;padding:12px 16px;border:1px dashed #c7c9d6;border-radius:14px;background:#fff;font:600 20px/1 ui-monospace,Menlo,monospace;letter-spacing:.06em}
+.key button{font:500 13px Geist,sans-serif;border:0;background:#eef0ff;color:var(--pri);padding:8px 12px;border-radius:9px;cursor:pointer}
+.spin{width:28px;height:28px;border:3px solid #dcdcf5;border-top-color:var(--pri);border-radius:50%;animation:s 0.8s linear infinite;margin:28px auto}
+@keyframes s{to{transform:rotate(360deg)}}
+.small{font-size:14px!important;color:var(--ink3)!important}
+</style></head><body>
+<header class="nav"><a class="logo" href="/fromline/"><img src="/fromline/assets/icon-64.png" alt="" width="28" height="28">Fromline</a></header>
+<main class="wel">
+  <img src="/fromline/assets/icon-512.png" alt="" width="96" height="96">
+  <div id="wait"><h1>Turning on Pro…</h1><div class="spin"></div></div>
+  <div id="done" hidden>
+    <h1>You're on Fromline Pro.</h1>
+    <p id="done-msg">Every address you add is unlocked. Go back to Gmail and pick any of them in From.</p>
+    <div class="key"><span id="key"></span><button id="copy" type="button">Copy</button></div>
+    <p class="small">Your licence key. Use it to turn on Pro in Chrome on another computer: Fromline settings, “I have a licence key”. Stripe has emailed your receipt.</p>
+    <p><a class="cta" href="https://mail.google.com/">Open Gmail</a></p>
+  </div>
+  <div id="fail" hidden><h1>Almost there</h1><p id="fail-msg"></p><p class="small">Write to <a href="mailto:tomas@bytarc.com?subject=Fromline%20Pro">tomas@bytarc.com</a> with your Stripe receipt and we'll sort it out today.</p></div>
+</main>
+<script>
+(function () {
+  var RELAY = "https://fromline.tomas-b-batalha.workers.dev";
+  var EXT_IDS = []; // the Chrome Web Store extension id, once published
+  var sid = new URLSearchParams(location.search).get("session_id");
+  function show(id) { ["wait", "done", "fail"].forEach(function (x) { document.getElementById(x).hidden = x !== id; }); }
+  if (!sid) { document.getElementById("fail-msg").textContent = "This page opens after checkout."; return show("fail"); }
+  var tries = 0;
+  (function claim() {
+    fetch(RELAY + "/v1/claim?session_id=" + encodeURIComponent(sid)).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) {
+        if (d.code === "unpaid" && ++tries < 10) return setTimeout(claim, 2000);
+        document.getElementById("fail-msg").textContent = d.error || "We couldn't confirm the payment yet.";
+        return show("fail");
+      }
+      document.getElementById("key").textContent = d.key;
+      show("done");
+      EXT_IDS.forEach(function (id) {
+        try { chrome.runtime.sendMessage(id, { type: "licence", token: d.token, key: d.key }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+      });
+    }).catch(function () { if (++tries < 10) setTimeout(claim, 2000); else { document.getElementById("fail-msg").textContent = "No connection."; show("fail"); } });
+  })();
+  document.getElementById("copy").onclick = function () {
+    navigator.clipboard.writeText(document.getElementById("key").textContent);
+    this.textContent = "Copied";
+  };
+})();
+</script>
+</body></html>
