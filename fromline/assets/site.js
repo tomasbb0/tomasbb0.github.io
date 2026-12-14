@@ -1,6 +1,6 @@
 // Fromline site: install links and the From menu demo.
 (function () {
-  var CWS = ""; // Chrome Web Store listing URL, set once the listing is live
+  var CWS = "https://chromewebstore.google.com/detail/fromline-send-mail-as-for/aepdleddjmjpbpcafbpccgfpblfcabmm"; // Chrome Web Store listing
   var target = CWS || "https://chromewebstore.google.com/search/Fromline%20Send%20As%20for%20Gmail";
   document.querySelectorAll("[data-install]").forEach(function (a) { a.href = target; a.target = "_blank"; a.rel = "noopener"; });
   var menu = document.getElementById("demo-menu"), from = document.getElementById("demo-from"), tick = document.getElementById("demo-tick");
