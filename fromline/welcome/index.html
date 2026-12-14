@@ -31,7 +31,7 @@
 <script>
 (function () {
   var RELAY = "https://fromline.tomas-b-batalha.workers.dev";
-  var EXT_IDS = []; // the Chrome Web Store extension id, once published
+  var EXT_IDS = ["aepdleddjmjpbpcafbpccgfpblfcabmm"]; // Fromline in the Chrome Web Store
   var sid = new URLSearchParams(location.search).get("session_id");
   function show(id) { ["wait", "done", "fail"].forEach(function (x) { document.getElementById(x).hidden = x !== id; }); }
   if (!sid) { document.getElementById("fail-msg").textContent = "This page opens after checkout."; return show("fail"); }
