@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Cutaway is a 3D organization simulator you can walk through: ten kinds of companies, cut open floor by floor. Shadow the people who work there, see their workflows by hand and with AI, and find where the bottlenecks are.">
+<title>Cutaway organization simulator</title>
+<meta name="claude:search" content="Cutaway is a gamified 3D organization simulator. Pick one of ten industries on a district map (insurer, bank, hospital, software, law firm, consulting, manufacturer, retailer, supply chain, car rental), then walk, jump and fly through a cut-away office building and shadow people who explain their job in talk bubbles and show their laptop. Rankings show which positions AI could relieve most, with pay in Portugal, and ticking positions you understand fills the map's pie. A learning game and business simulation with org chart, document flows, quests, XP and generative music.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/stage.css">
+<link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/orgchart.css">
+<link rel="stylesheet" href="css/workflows.css">
+<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/music.css">
+<link rel="stylesheet" href="css/laptop.css">
+<link rel="stylesheet" href="css/shadow.css">
+<link rel="stylesheet" href="css/atlas.css">
+</head>
+<body>
+<canvas id="stage" aria-label="3D model of the organization. Drag to move, scroll to zoom, click a person."></canvas>
+<div id="stage-fade"></div>
+<div id="stage-load" aria-hidden="true"><b>Cutaway</b><span>Building the model</span></div>
+<div id="hud"></div>
+<div id="stage-ui"></div>
+<div id="stage-error" role="alert" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.149.0/three.min.js"></script>
+<script src="js/core/util.js"></script>
+<script src="js/core/batch.js"></script>
+<script src="js/core/palette.js"></script>
+<script src="js/core/props-core.js"></script>
+<script src="js/core/props-office.js"></script>
+<script src="js/core/props-industrial.js"></script>
+<script src="js/core/sites.js"></script>
+<script src="js/core/expand.js"></script>
+<script src="js/core/nav.js"></script>
+<script src="js/core/layout.js"></script>
+<script src="js/core/layout-kinds.js"></script>
+<script src="js/ui/shell.js"></script>
+<script src="js/data/insurance.js"></script>
+<script src="js/data/bank.js"></script>
+<script src="js/data/hospital.js"></script>
+<script src="js/data/software.js"></script>
+<script src="js/data/lawfirm.js"></script>
+<script src="js/data/consulting.js"></script>
+<script src="js/data/manufacturer.js"></script>
+<script src="js/data/retailer.js"></script>
+<script src="js/data/logistics.js"></script>
+<script src="js/data/carrental.js"></script>
+<script src="js/data/extra/insurance.js"></script>
+<script src="js/data/extra/bank.js"></script>
+<script src="js/data/extra/hospital.js"></script>
+<script src="js/data/extra/software.js"></script>
+<script src="js/data/extra/lawfirm.js"></script>
+<script src="js/data/extra/consulting.js"></script>
+<script src="js/data/extra/manufacturer.js"></script>
+<script src="js/data/extra/retailer.js"></script>
+<script src="js/data/extra/logistics.js"></script>
+<script src="js/data/extra/carrental.js"></script>
+<script src="js/core/extra.js"></script>
+<script src="js/ui/orgchart.js"></script>
+<script src="js/ui/workflows.js"></script>
+<script src="js/ui/game.js"></script>
+<script src="js/ui/music.js"></script>
+<script src="js/ui/sfx.js"></script>
+<script src="js/ui/voice.js"></script>
+<script src="js/ui/laptop.js"></script>
+<script src="js/ui/shadow.js"></script>
+<script src="js/ui/atlas.js"></script>
+<script src="js/render.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/satellite.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

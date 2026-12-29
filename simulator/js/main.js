@@ -1,0 +1,463 @@
+/* Cutaway: the glue. Builds the world for the chosen organization and size, owns OS.state, implements the
+   actions the UI modules call (docs/CONTRACT.md and docs/HUD.md), turns clicks on the canvas into selections,
+   and runs the frame loop. Loaded last. */
+(function () {
+  'use strict';
+  var OS = window.OS, R = OS.Render, C = OS.Cam, S = OS.Sim, Sat = OS.Sat;
+  var st = (OS.state = OS.state || {});
+  st.orgId = null; st.sizeIdx = 1; st.mode = 'stack'; st.floor = 0; st.selectedId = null; st.wfFilter = null; st.flowFilter = null; st.started = false;
+  var canvas = null, last = 0, time = 0, frames = 0, running = true, fade = null, dbg = {};
+
+  function orgs() { return OS.ORG_ORDER.filter(function (id) { return window.ORGSIM_DATA && window.ORGSIM_DATA[id]; }); }
+  function toast(title, kicker) { if (OS.ui && OS.ui.toast) OS.ui.toast({ title: title, kicker: kicker || '', ms: 3600 }); }
+  function world() { return OS.world; }
+  function tileOf(p) { return p.floor >= 0 ? p.floor : OS.layout.floors.length + p.siteIdx; }
+  /* where a person's desk will be once the view has settled */
+  function homePos(id) { var e = S.ents[id], t = R.tile(e.tile); return { x: t.tx + e.home.x, y: t.ty, z: t.tz + e.home.z, tile: t }; }
+
+  /* ------------------------------------------------------------------ building a world */
+  function build(orgId, sizeIdx) {
+    var org = window.ORGSIM_DATA[orgId]; if (!org) return false;
+    var first = !OS.world;
+    st.orgId = orgId; st.sizeIdx = sizeIdx; st.selectedId = null; st.flowFilter = null; st.wfFilter = null;
+    R.peel = false;
+    var w = OS.buildWorld(org, sizeIdx, 1), layout = OS.buildLayout(w);
+    OS.world = w; OS.layout = layout;
+    st.floor = Math.min(st.floor, w.floors.length - 1);
+    S.init(w, layout);
+    S.player.active = st.mode === 'walk';
+    R.setSelected(null); R.setHover(null);
+    R.setWorld(w, layout, st.mode, st.floor);
+    Sat.setWorld(w, layout);
+    if (st.mode === 'walk') C.placePlayer(st.floor, 'lobby');
+    C.follow(null);
+    C.preset(st.mode, first);
+    OS.store.set('last', { orgId: orgId, sizeIdx: sizeIdx });
+    OS.bus.emit('world:built', { world: w });
+    OS.bus.emit('person:selected', { id: null, person: null });
+    OS.bus.emit('filter:changed', { filter: null });
+    OS.bus.emit('floor:changed', { floor: st.floor });
+    if (st.started && st.mode !== 'walk') visitFloor(st.floor);
+    return true;
+  }
+  function visitFloor(i) {
+    var f = OS.world.floors[i]; if (!f) return;
+    f.deptIds.forEach(function (id) { OS.bus.emit('dept:visited', { deptId: id }); });
+  }
+
+  /* ------------------------------------------------------------------ actions */
+  OS.setOrg = function (orgId) { if (orgId !== st.orgId) { st.floor = 0; build(orgId, st.sizeIdx); } };
+  OS.setSize = function (i) { i = OS.clamp(i | 0, 0, 2); if (i !== st.sizeIdx) build(st.orgId, i); };
+
+  OS.setMode = function (mode) {
+    if (['floor', 'stack', 'walk', 'map'].indexOf(mode) < 0 || !OS.world) return;
+    if (mode === st.mode) { C.preset(mode); return; }
+    // walking keeps what was on screen: one floor after the floor plan, the whole building after "all floors"
+    R.walkAll = mode === 'walk' && st.mode === 'stack';
+    st.mode = mode;
+    R.peel = false;
+    S.player.active = mode === 'walk';
+    if (mode === 'walk') C.placePlayer(st.floor, 'lobby');
+    C.showStick(mode === 'walk');
+    R.arrange(mode, st.floor);
+    C.preset(mode);
+    if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
+    if (mode !== 'map' && st.flowFilter && st.flowFilter.personId != null) OS.setFlowFilter(null);
+    Sat.refresh();
+    OS.bus.emit('mode:changed', { mode: mode });
+    if (mode === 'floor') visitFloor(st.floor);
+  };
+
+  OS.setFloor = function (i, opts) {
+    if (!OS.world) return;
+    i = OS.clamp(i | 0, 0, OS.world.floors.length - 1);
+    var changed = i !== st.floor, L = OS.layout, t;
+    st.floor = i;
+    if (st.mode === 'floor' || st.mode === 'walk') {
+      if (changed && !(st.mode === 'walk' && R.walkAll)) { R.arrange(st.mode, i); if (st.mode === 'floor') C.set({ tx: 0, ty: 0, tz: 0.5 }); }
+      else if (changed) R.focusFloor(i);
+      if (st.mode === 'walk' && !(opts && opts.keepPlayer)) C.placePlayer(i, 'lobby');
+    } else if (st.mode === 'stack') {
+      R.peel = i < OS.world.floors.length - 1;
+      R.arrange('stack', i);
+      C.set({ tx: 0, ty: i * L.floorH * R.EXPLODE, tz: 0, pitch: Math.max(C.goal.pitch, 0.78) });
+      C.set({ dist: C.fitDist(L.W / 2, 3, L.D / 2, C.goal.pitch) * 1.2 });
+    } else {
+      t = R.tile(i);
+      C.focus(t.tx, 0, t.tz, C.fitDist(L.W / 2, 0, L.D / 2, 1.555) * 1.1);
+    }
+    OS.bus.emit('floor:changed', { floor: i });
+    if (st.mode !== 'walk') visitFloor(i);
+  };
+
+  function locate(p) {
+    var L = OS.layout, e = S.ents[p.id];
+    if (p.floor < 0 && st.mode === 'walk') OS.setMode('map');
+    if (p.floor >= 0 && (p.floor !== st.floor || (st.mode === 'stack' && !R.peel))) OS.setFloor(p.floor);
+    var h = homePos(p.id);
+    if (st.mode === 'walk') { if (e.home.ax != null) C.walkTo(e.home.ax, e.home.az); return; }
+    C.focus(h.x, h.y, h.z, st.mode === 'map' ? 46 : st.mode === 'stack' ? 44 : 30);
+    R.pulse(p.id, 3);
+    void L;
+  }
+  OS.selectPerson = function (id, opts) {
+    if (!OS.world) return;
+    if (id != null && !OS.world.people[id]) id = null;
+    st.selectedId = id == null ? null : +id;
+    R.setSelected(st.selectedId);
+    Sat.pin(null);
+    var p = st.selectedId == null ? null : OS.world.people[st.selectedId];
+    if (p && opts && opts.locate) locate(p);
+    if (st.mode === 'map') OS.setFlowFilter(p ? { personId: p.id } : null);
+    else if (!p && st.flowFilter && st.flowFilter.personId != null) OS.setFlowFilter(null);
+    Sat.refresh();
+    OS.bus.emit('person:selected', { id: st.selectedId, person: p });
+  };
+
+  /* nearest person holding a role, exec or stakeholder id */
+  function nearest(refId) {
+    var ent = OS.world.entity(refId), ids = ent.people || [];
+    if (!ids.length) return null;
+    var best = null, bs = 1e9;
+    ids.forEach(function (id) {
+      var p = OS.world.people[id], sc = p.floor < 0 ? 50 : Math.abs(p.floor - st.floor) * 4;
+      if (id === st.selectedId) sc += 2;
+      if (sc < bs) { bs = sc; best = id; }
+    });
+    return best;
+  }
+  OS.locateRef = function (refId) {
+    if (!OS.world) return;
+    var id = nearest(refId), ent = OS.world.entity(refId);
+    if (id == null) { toast('Nobody is a ' + ent.title + ' at this company size. Try a larger size.', 'Not here'); return; }
+    OS.selectPerson(id, { locate: true });
+  };
+  OS.gotoDept = function (deptId) {
+    if (!OS.world) return;
+    var d = OS.world.deptById[deptId];
+    if (!d) { toast('This department does not exist at this company size. Try a larger size.', 'Not here'); return; }
+    if (d.floor !== st.floor || st.mode === 'stack' || st.mode === 'map') OS.setFloor(d.floor);
+    var plan = OS.layout.floors[d.floor], zn = plan.zones.filter(function (z) { return z.deptId === deptId; })[0], t = R.tile(d.floor);
+    if (zn) {
+      var zx = (zn.x0 + zn.x1) / 2, zz = (zn.z0 + zn.z1) / 2;
+      if (st.mode === 'walk') C.walkTo(zx, zz);
+      else if (st.mode !== 'stack') C.focus(t.tx + zx, t.ty, t.tz + zz, C.fitDist((zn.x1 - zn.x0) / 2 + 2, 1, (zn.z1 - zn.z0) / 2 + 2, C.goal.pitch) * 1.1);
+      R.pulse({ x: t.tx + zx, y: t.ty, z: t.tz + zz }, 4);
+    }
+    OS.bus.emit('dept:visited', { deptId: deptId });
+  };
+  OS.openWorkflow = function (wfId) {
+    if (!OS.world) return;
+    var entry = OS.world.workflows[wfId];
+    if (!entry) { toast('This workflow is not running at this company size. Try a larger size.', 'Not here'); return; }
+    var d = OS.world.deptById[entry.deptId], sel = st.selectedId != null ? OS.world.people[st.selectedId] : null;
+    st.wfFilter = wfId;
+    if (!sel || sel.deptId !== d.id) OS.selectPerson(d.headId, { locate: st.mode !== 'map' });
+    OS.bus.emit('workflow:request', { deptId: d.id, wfId: wfId });
+  };
+  OS.setFlowFilter = function (f) {
+    if (f && !(f.wfId || f.deptId || f.personId != null)) f = null;
+    st.flowFilter = f || null;
+    Sat.setFilter(st.flowFilter);
+    OS.bus.emit('filter:changed', { filter: st.flowFilter });
+  };
+  OS.showWorkflowOnMap = function (wfId) {
+    if (!OS.world || !OS.world.workflows[wfId]) { toast('This workflow is not running at this company size.', 'Not here'); return; }
+    if (st.mode !== 'map') OS.setMode('map');
+    OS.setFlowFilter({ wfId: wfId });
+    var b = Sat.bounds({ wfId: wfId });
+    if (b) C.set({ tx: b.x, tz: b.z, dist: Math.max(40, C.fitDist(b.hw, 0, b.hd, 1.555) * 1.15) });
+  };
+  OS.hintStep = function (step) {
+    if (!OS.world || !step) return;
+    var w = OS.world, id, p;
+    if (step.type === 'dept') return OS.gotoDept(step.dept);
+    if (step.type === 'role' || step.type === 'stakeholder') {
+      var ref = step.role || step.stakeholder; id = nearest(ref);
+      if (id == null) { toast('Nobody here holds that role at this size. Try a larger company size.', 'Hint'); return; }
+      p = w.people[id];
+      if (p.floor < 0 && st.mode === 'walk') OS.setMode('floor');
+      if (p.floor >= 0 && p.floor !== st.floor) OS.setFloor(p.floor);
+      var h = homePos(id);
+      if (st.mode === 'walk') C.walkTo(S.ents[id].home.ax, S.ents[id].home.az); else C.focus(h.x, h.y, h.z, 30);
+      R.pulse(id, 9);
+      toast('Click the person inside the pulsing ring.', 'Hint');
+      return;
+    }
+    if (step.type === 'doc') {
+      var fl = w.flows.filter(function (f) { return f.doc === step.doc; })[0];
+      if (!fl) { toast('That document does not travel at this company size. Try a larger size.', 'Hint'); return; }
+      OS.showWorkflowOnMap(fl.wfId);
+      toast('Click the moving "' + step.doc + '".', 'Hint');
+      return;
+    }
+    if (step.type === 'workflow') {
+      var entry = w.workflows[step.workflow];
+      if (!entry) { toast('That workflow is not running at this size. Try a larger size.', 'Hint'); return; }
+      var d = w.deptById[entry.deptId];
+      OS.gotoDept(d.id); R.pulse(d.headId, 9);
+      toast('Click anyone in ' + d.name + ', then open "' + entry.wf.name + '" in the card.', 'Hint');
+    }
+  };
+  OS.setTheme = function (th) {
+    th = th === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', th);
+    applyTheme();
+  };
+  function applyTheme() {
+    var th = OS.theme();
+    if (th === R.theme() && frames > 0) return;
+    R.setTheme(th); Sat.relabel();
+    OS.bus.emit('theme:changed', { theme: th });
+  }
+  OS.camera = function (cmd) { C.command(cmd); };
+  /* walking with the whole building on screen, or only the floor the player is on */
+  OS.setWalkAll = function (on) {
+    if (st.mode !== 'walk' || !!on === !!R.walkAll) return;
+    R.walkAll = !!on;
+    R.arrange('walk', st.floor);
+    OS.bus.emit('walk:state', C.walkState());
+  };
+
+  /* ------------------------------------------------------------------ shadowing and entering */
+  function enterGame() {
+    if (st.started) return;
+    if (OS.Atlas && OS.Atlas.closeMap) { try { OS.Atlas.closeMap(); } catch (e) { /* ignore */ } }
+    if (OS.Hud && OS.Hud.hideStart) { try { OS.Hud.hideStart(); } catch (e) { /* ignore */ } }
+    if (!st.started) { st.started = true; C.idle = false; OS.bus.emit('start:hidden', {}); }
+  }
+  OS.enterOrg = function (orgId, sizeIdx) {
+    if (!window.ORGSIM_DATA[orgId]) return;
+    sizeIdx = sizeIdx == null ? st.sizeIdx : OS.clamp(sizeIdx | 0, 0, 2);
+    if (OS.Shadow && OS.Shadow.active && OS.Shadow.active()) OS.Shadow.stop();
+    if (orgId !== st.orgId || sizeIdx !== st.sizeIdx) { st.floor = 0; build(orgId, sizeIdx); }
+    var was = st.started;
+    enterGame();
+    if (OS.Atlas && OS.Atlas.closeMap) { try { OS.Atlas.closeMap(); } catch (e) { /* ignore */ } }
+    if (was) { st.floor = 0; if (st.mode !== 'floor') OS.setMode('floor'); else OS.setFloor(0); OS.bus.emit('floor:changed', { floor: 0 }); }
+  };
+  OS.shadow = function (id) {
+    if (!OS.world || !OS.world.people[id]) return;
+    var p = OS.world.people[id];
+    if (!OS.Shadow || !OS.Shadow.start) { toast('Shadowing is still loading.', 'Shadow'); return; }
+    if (p.outside) { toast('Only employees can be shadowed. Pick someone who works here.', 'Shadow'); return; }
+    if (OS.ui && OS.ui.closeOverlay) OS.ui.closeOverlay();
+    enterGame();
+    R.walkAll = false;
+    // the view shadowing starts from is handed back when it ends (not when one shadow replaces another)
+    if (!(OS.Shadow.active && OS.Shadow.active())) shadowFrom = st.mode !== 'walk' ? { mode: st.mode, orgId: st.orgId, sizeIdx: st.sizeIdx } : null;
+    if (st.mode !== 'walk') { st.floor = p.floor; OS.setMode('walk'); OS.bus.emit('floor:changed', { floor: st.floor }); }
+    else if (p.floor !== st.floor) OS.setFloor(p.floor);
+    var e = S.ents[id], h = e.home;
+    C.placePlayer(p.floor, { x: h.ax != null ? h.ax : h.x, z: (h.az != null ? h.az : h.z) + 1.2 });
+    OS.selectPerson(id);
+    C.set({ yaw: (h.ry || 0) + Math.PI + 0.6, pitch: 0.5, dist: 8.5 });
+    OS.Shadow.start(id);
+  };
+  OS.shadowRole = function (orgId, roleId, sizeIdx) {
+    var org = window.ORGSIM_DATA[orgId]; if (!org) return;
+    var raw = null;
+    org.execs.forEach(function (x) { if (x.id === roleId) raw = x; });
+    org.departments.forEach(function (d) { d.roles.forEach(function (x) { if (x.id === roleId) raw = x; }); });
+    if (!raw) { toast('That position is not in this organization.', 'Shadow'); return; }
+    var order = [sizeIdx, orgId === st.orgId ? st.sizeIdx : null, 1, 2, 0], size = null;
+    for (var i = 0; i < order.length && size == null; i++) if (order[i] != null && raw.sizes[order[i]] > 0) size = order[i];
+    if (size == null) size = 2;
+    if (OS.Shadow && OS.Shadow.active && OS.Shadow.active()) OS.Shadow.stop();
+    if (orgId !== st.orgId || size !== st.sizeIdx) { st.floor = 0; build(orgId, size); }
+    var ids = OS.world.roles[roleId] ? OS.world.roles[roleId].people : [];
+    if (!ids.length) { toast('Nobody holds that position at this company size.', 'Shadow'); return; }
+    OS.shadow(ids[0]);
+  };
+  OS.endShadow = function () { if (OS.Shadow && OS.Shadow.active && OS.Shadow.active()) OS.Shadow.stop(); };
+  var shadowFrom = null;
+  OS.bus.on('shadow:ended', function () {
+    setTimeout(function () {
+      if (!shadowFrom || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) return;   // another shadow took over
+      var from = shadowFrom; shadowFrom = null;
+      if (st.mode !== 'walk') return;                                                      // the player already went somewhere else
+      OS.setMode(from.orgId === st.orgId && from.sizeIdx === st.sizeIdx ? from.mode : 'floor');
+      if (st.selectedId != null && st.mode === 'floor') OS.selectPerson(st.selectedId, { locate: true });   // bring the person just shadowed back into view
+    }, 0);
+  });
+
+  /* ------------------------------------------------------------------ pointer */
+  function click(x, y) {
+    if (!OS.world || !st.started) return;
+    var id = R.pickPerson(x, y), flow = id == null ? Sat.pick(x, y) : null;
+    if (id != null) {
+      OS.selectPerson(id);
+      if (st.mode === 'walk' && S.ents[id].tile === S.player.tile) { var h = S.ents[id].at || S.ents[id].home; if (h && h.ax != null) C.walkTo(h.ax, h.az); }
+      return;
+    }
+    if (flow) { Sat.pin(flow); OS.bus.emit('flow:clicked', { flow: flow }); return; }
+    if (st.mode === 'walk') { var gp = R.groundPoint(x, y, 0); if (gp) C.walkTo(gp.x, gp.z); return; }
+    // a click on empty space waits a moment: a second press right away makes it a double-click drag, which turns the view
+    clearTimeout(emptyTimer);
+    emptyTimer = setTimeout(function () { emptyTimer = 0; emptyClick(x, y); }, 270);
+  }
+  var emptyTimer = 0;
+  function emptyClick(x, y) {
+    if (!OS.world) return;
+    if (st.selectedId != null) { OS.selectPerson(null); return; }
+    var k = R.pickTile(x, y);
+    if (k == null) return;
+    var plan = OS.layout.tiles[k];
+    if (plan.type === 'floor' && st.mode === 'stack') { st.floor = plan.index; OS.setMode('floor'); OS.bus.emit('floor:changed', { floor: st.floor }); }
+    else if (plan.type === 'floor' && st.mode === 'map') OS.setFloor(plan.index);
+    else if (plan.type === 'site') { var t = R.tile(k); C.focus(t.tx, 0, t.tz, st.mode === 'map' ? 44 : 40); }
+  }
+  function hover(pt) {
+    if (!OS.world || !pt || !st.started) { R.setHover(null); Sat.hover(null); if (C.lookHold) C.lookHold(false); if (canvas) canvas.style.cursor = ''; return; }
+    var id = R.pickPerson(pt.x, pt.y), flow = id == null ? Sat.pick(pt.x, pt.y) : null;
+    R.setHover(id); Sat.hover(flow);
+    if (C.lookHold) C.lookHold(id != null || !!flow);                // mouse look pauses over anything that can be clicked
+    canvas.style.cursor = id != null || flow ? 'pointer' : (C.hoverCursor ? C.hoverCursor() : '');
+  }
+
+  /* ------------------------------------------------------------------ loop */
+  function frame(now) {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+    if (document.hidden) return;
+    tick(dt);
+    if (frames >= 2 && !perf.shown) { perf.shown = true; var ld = document.getElementById('stage-load'); if (ld) ld.remove(); }
+    perf.n++; perf.t += dt;
+    if (perf.t >= 2.5) {
+      var fps = perf.n / perf.t; perf.n = 0; perf.t = 0;
+      if (fps < 24 && !dbg.run) { perf.low++; if (perf.low === 2) R.setShadows(false); else if (perf.low === 4) R.setQuality(1); } else if (fps > 40) perf.low = Math.min(perf.low, 3);
+    }
+  }
+  var perf = { n: 0, t: 0, low: 0 };
+  function tick(dt) {
+    time += dt; frames++;
+    if (frames % 12 === 1 && OS.Hud && OS.Hud.insets) { try { C.setInsets(OS.Hud.insets()); } catch (e) { /* ignore */ } }
+    S.update(dt);
+    C.step(dt);
+    R.frame(dt, time);
+    OS.bus.emit('tick', tickEvt(dt));
+  }
+  /* run the simulation forward without waiting for frames (tests, and pages that are in the background) */
+  OS.advance = function (seconds, step) { step = step || 1 / 60; for (var i = 0, n = Math.round(seconds / step); i < n; i++) tick(step); };
+  var tickE = { dt: 0, time: 0 };
+  function tickEvt(dt) { tickE.dt = dt; tickE.time = time; return tickE; }
+
+  /* ------------------------------------------------------------------ boot */
+  function parseHash() {
+    var h = location.hash.replace(/^#/, ''), o = {};
+    if (h.indexOf('=') < 0) return o;
+    h.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    return o;
+  }
+  function snapshot() {
+    var g = null; try { g = OS.Game && OS.Game.getState ? OS.Game.getState() : null; } catch (e) { g = null; }
+    var at = null; try { at = OS.Atlas && OS.Atlas.getState ? OS.Atlas.getState() : null; } catch (e) { at = null; }
+    return { orgId: st.orgId, sizeIdx: st.sizeIdx, mode: st.mode, floor: st.floor, started: st.started, game: g, atlas: at };
+  }
+  function start(saved) {
+    saved = saved || {}; dbg = parseHash();
+    canvas = document.getElementById('stage');
+    var uiRoot = document.getElementById('stage-ui');
+    fade = document.getElementById('stage-fade');
+    if (!window.THREE) { fail('The 3D library did not load. Check the connection and reload.'); return; }
+    try { R.init(canvas); } catch (e) { fail('This browser could not start WebGL, which the 3D view needs.'); return; }
+    Sat.init(R.scene);
+    C.attach(canvas, uiRoot);
+    C.onClick = click; C.onHover = hover;
+    C.onPress = function () { if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = 0; } };
+    OS.bus.on('walk:lockrefused', function () { toast('Mouse look still works', 'The mouse cannot be captured here'); });
+    C.onFloor = function (i) { st.floor = i; R.focusFloor(i); OS.bus.emit('floor:changed', { floor: i }); };
+    window.addEventListener('keydown', function (e) {
+      var t = e.target;
+      if (e.metaKey || e.ctrlKey || e.altKey || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))) return;
+      if (OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen()) return;
+      var k = e.key.toLowerCase();
+      if (k === 'm' && OS.Music && !document.body.classList.contains('is-laptop')) OS.Music.toggle();
+      else if (k === 'n' && OS.Music) OS.Music.next();
+      else if (k === 'b' && st.mode === 'walk') OS.setWalkAll(!R.walkAll);
+    });
+    C.onUse = function (to, where) {
+      if (fade) { fade.classList.add('is-on'); setTimeout(function () { fade.classList.remove('is-on'); }, 380); }
+      OS.setFloor(to, { keepPlayer: true }); C.placePlayer(to, where);
+    };
+    if (dbg.theme) document.documentElement.setAttribute('data-theme', dbg.theme);
+    R.setTheme(OS.theme());
+    if (saved.game && OS.Game && OS.Game.setState) { try { OS.Game.setState(saved.game); } catch (e) { /* ignore */ } }
+    if (saved.atlas && OS.Atlas && OS.Atlas.setState) { try { OS.Atlas.setState(saved.atlas); } catch (e) { /* ignore */ } }
+
+    var lastPick = OS.store.get('last', null) || {}, list = orgs();
+    if (!list.length) { fail('No organization data was loaded.'); return; }
+    var orgId = dbg.org || saved.orgId || lastPick.orgId || 'insurance';
+    if (list.indexOf(orgId) < 0) orgId = list[0];
+    var sizeIdx = dbg.size != null ? +dbg.size : saved.sizeIdx != null ? saved.sizeIdx : lastPick.sizeIdx != null ? lastPick.sizeIdx : 1;
+    var resume = !!saved.started || dbg.start === '0' || !!dbg.mode;
+    st.mode = resume ? (dbg.mode || saved.mode || 'floor') : 'stack';
+    st.floor = dbg.floor != null ? +dbg.floor : saved.floor || 0;
+    st.started = resume;
+
+    if (dbg.nohud) { OS.Hud = null; var hudEl = document.getElementById('hud'); if (hudEl) hudEl.style.display = 'none'; }
+    if (OS.Hud && OS.Hud.init) { try { OS.Hud.init(); } catch (e) { if (window.console) console.error(e); } }
+    if (dbg.panels != null && OS.Hud && OS.Hud.setFold) OS.Hud.setFold(dbg.panels === '0', false);   // test hook: panels=1 keeps the walk view's panels open, panels=0 folds them, for this visit only
+    build(orgId, OS.clamp(sizeIdx | 0, 0, 2));
+    C.showStick(st.mode === 'walk');
+
+    OS.bus.on('start:hidden', function () { st.started = true; C.idle = false; if (st.mode === 'stack') { st.floor = 0; OS.setMode('floor'); OS.bus.emit('floor:changed', { floor: 0 }); } else visitFloor(st.floor); });
+    OS.bus.on('start:shown', function () { st.started = false; C.idle = true; if (st.mode !== 'stack') OS.setMode('stack'); });
+    function rank() { try { if (OS.Game && OS.Game.rank) R.setPlayerColor(OS.Game.rank().color); } catch (e) { /* ignore */ } }
+    OS.bus.on('game:changed', rank); OS.bus.on('game:rank', rank); rank();
+
+    if (!resume) {
+      C.idle = true;
+      // the industry map is the way in; the plain start screen stays as a fallback
+      var opened = false;
+      if (OS.Atlas && OS.Atlas.openMap) { try { OS.Atlas.openMap({ start: true }); opened = true; } catch (e) { if (window.console) console.error(e); } }
+      if (!opened) { if (OS.Hud && OS.Hud.showStart) OS.Hud.showStart(); else { st.started = true; C.idle = false; } }
+    } else OS.bus.emit('mode:changed', { mode: st.mode });
+
+    // theme follows the viewer; text is drawn again when the web fonts arrive
+    new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* older browsers */ }
+    if (document.fonts && document.fonts.load) {
+      Promise.all([document.fonts.load('800 40px "Big Shoulders Display"'), document.fonts.load('600 24px "IBM Plex Sans"'), document.fonts.load('500 24px "IBM Plex Mono"')])
+        .then(function () { R.refreshText(); }, function () { /* keep fallback fonts */ });
+    }
+    window.addEventListener('resize', function () { R.resize(); });
+    if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(snapshot);
+
+    // test hooks: only when the address carries options (never on the published page)
+    if (dbg.sel != null) setTimeout(function () { OS.selectPerson(+dbg.sel, { locate: dbg.locate !== '0' }); }, 300);
+    if (dbg.wf) setTimeout(function () { OS.showWorkflowOnMap(dbg.wf); }, 300);
+    if (dbg.shadow != null) setTimeout(function () { OS.shadow(+dbg.shadow); }, 350);
+    if (dbg.atlas && OS.Atlas) setTimeout(function () { if (dbg.atlas === 'rank') OS.Atlas.openRanking({}); else OS.Atlas.openMap({}); }, 350);
+    if (dbg.desk != null) setTimeout(function () { var q = OS.world.people[+dbg.desk]; if (!q) return; st.floor = q.floor; OS.setMode('walk'); C.placePlayer(q.floor, { x: S.ents[q.id].home.ax, z: S.ents[q.id].home.az + 1.2 }); OS.selectPerson(q.id); C.deskView(q.id); }, 350);
+    if (dbg.walkall) setTimeout(function () { OS.setWalkAll(true); }, 350);
+    if (dbg.fly) setTimeout(function () { C.command('fly'); S.player.y = +dbg.fly; }, 450);
+    if (dbg.fp) setTimeout(function () { C.setFirstPerson(true); }, 450);
+    if (dbg.dept) setTimeout(function () { OS.setFlowFilter({ deptId: dbg.dept }); }, 300);
+    if (dbg.cam) setTimeout(function () { var a = dbg.cam.split(',').map(Number); C.set({ yaw: a[0], pitch: a[1], dist: a[2], tx: a[3] || 0, tz: a[4] || 0 }, true); }, 400);
+    if (dbg.run) setTimeout(function () { R.noDraw = true; for (var i = 0, n = Math.round(+dbg.run * 30); i < n; i++) tick(1 / 30); R.noDraw = false; tick(1 / 30); }, 700);
+    if (dbg.log) setTimeout(function () {
+      var e = st.selectedId != null ? S.ents[st.selectedId] : null, p = st.selectedId != null ? OS.world.people[st.selectedId] : null;
+      console.log('[dbg] ' + JSON.stringify({ frames: frames, time: Math.round(time * 100) / 100, sel: st.selectedId, mode: st.mode, floor: st.floor, people: OS.world.people.length, flows: OS.world.flows.length,
+        cam: [C.state.tx, C.state.ty, C.state.tz, C.state.yaw, C.state.pitch, C.state.dist].map(function (v) { return Math.round(v * 10) / 10; }),
+        ent: e ? { tile: e.tile, x: e.x, z: e.z, vis: e.vis, wx: e.wx, wz: e.wz, pose: e.pose, state: e.state } : null, person: p ? { title: p.title, floor: p.floor, task: p.task, act: p.activity } : null, warn: OS.layout.warn.length,
+        render: R.debug(),
+        amb: Sat.ambStarts || 0,
+        states: S.ents.reduce(function (a, x) { a[x.state] = (a[x.state] || 0) + 1; return a; }, {}), moving: S.ents.filter(function (x) { return x.moving; }).map(function (x) { return x.id + '@' + x.tile; }).slice(0, 12), acts: OS.world.people.reduce(function (a, x) { a[x.activity] = (a[x.activity] || 0) + 1; return a; }, {}) }));
+    }, +dbg.log);
+    if (dbg.px) setTimeout(function () { var a = dbg.px.split(',').map(Number); S.player.x = a[0]; S.player.z = a[1]; if (a[2] != null) C.set({ yaw: a[2] }, true); }, 400);
+
+    last = performance.now();
+    requestAnimationFrame(frame);
+  }
+  function fail(msg) {
+    var el = document.getElementById('stage-error');
+    if (el) { el.textContent = msg; el.hidden = false; }
+  }
+  window.addEventListener('error', function (e) { if (window.console) console.error('[cutaway]', e.message); });
+
+  if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
+  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(window.claude && window.claude.hot && window.claude.hot.data || {}); });
+  else start(window.claude && window.claude.hot && window.claude.hot.data || {});
+})();

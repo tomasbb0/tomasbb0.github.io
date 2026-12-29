@@ -1,0 +1,234 @@
+/* Cutaway: org chart overlay (js/ui/orgchart.js). Everything is prefixed oc-. Tokens only.
+   The chart is a drawing sheet: grid paper, hairline connectors, cards whose only color is the
+   hierarchy level of the person. Narrow layout first; container queries widen it. */
+
+.overlay__body.oc-body { overflow: hidden; }
+
+.oc {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; min-width: 0;
+  container-type: inline-size; container-name: oc;
+  --oc-hair: color-mix(in srgb, var(--rule) 62%, transparent);
+  --oc-line: var(--ink-3);
+}
+
+/* ---------- top bar: search, legend, collapse ---------- */
+.oc-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  padding: 8px 10px; flex: none;
+  background: var(--panel); border-bottom: 1px solid var(--rule);
+}
+.oc-search { position: relative; display: flex; align-items: center; flex: 1 1 180px; min-width: 0; order: 0; }
+.oc-search > .ico { position: absolute; left: 9px; color: var(--ink-3); pointer-events: none; }
+.oc-search__input { padding-left: 32px; padding-right: 96px; text-overflow: ellipsis; }
+.oc-search__input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.oc-search__count {
+  position: absolute; right: 10px; pointer-events: none;
+  font: 500 var(--fs-micro)/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2);
+}
+.oc-search__count.is-none { color: var(--warn); }
+.oc-search__clear {
+  position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ink-3);
+}
+.oc-search__clear[hidden] { display: none; }
+.oc-search__clear:hover { background: var(--panel-2); color: var(--ink); }
+.oc-search__clear:not([hidden]) + .oc-search__count { right: 34px; }
+.oc-fold { order: 1; flex: none; }
+.oc-legend { order: 2; flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 4px; min-width: 0; }
+.oc-legend__label { display: none; }
+.oc-lv {
+  display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--ctl); padding: 0 8px 0 7px;
+  border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--ink);
+  font: 500 12.5px/1 var(--font-body); white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+.oc-lv > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.oc-lv > b { margin-left: auto; font: 500 11px/1 var(--font-mono); color: var(--ink-3); }
+.oc-lv:hover { background: var(--panel-2); }
+.oc-lv[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.oc-lv[aria-pressed="true"] > b { color: inherit; opacity: 0.72; }
+.oc-lv.is-zero > span, .oc-lv.is-zero > b { opacity: 0.55; }
+
+/* ---------- the sheet ---------- */
+.oc-stage { position: relative; flex: 1 1 auto; min-height: 96px; overflow: hidden; background: var(--paper); }
+.oc-view {
+  position: absolute; inset: 0; overflow: hidden;
+  touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none;
+}
+.oc-view.is-drag, .oc-view.is-drag .oc-card, .oc-view.is-drag .oc-tog { cursor: grabbing; }
+.oc-grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(to right, var(--oc-hair) 1px, transparent 1px), linear-gradient(to bottom, var(--oc-hair) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.oc-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.oc-links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.oc-links__all { stroke: var(--oc-line); }
+.oc-links__hov { stroke: var(--ink); stroke-linejoin: round; }
+.oc-links__sel { stroke: var(--ink); stroke-linejoin: round; stroke-linecap: round; }
+
+/* ---------- one person ---------- */
+.oc-node { position: absolute; left: 0; top: 0; width: 176px; }
+.oc-node[hidden] { display: none; }
+.oc-card {
+  position: relative; display: block; width: 100%; margin: 0; padding: 6px 8px 7px 15px;
+  background: var(--panel); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  font: 400 12px/1.25 var(--font-body); text-align: left; overflow: hidden;
+}
+.oc-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c, var(--ink-3)); }
+.oc-card::after { content: ''; position: absolute; inset: 0; background: var(--c, var(--ink-3)); opacity: 0; }
+.oc-card:hover { border-color: var(--ink-3); }
+.oc-name { display: block; font-weight: 600; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 11.5px; line-height: 14px; color: var(--ink-2); }
+.oc-dept {
+  display: flex; align-items: baseline; gap: 6px; margin-bottom: 3px;
+  font: 600 9.5px/12px var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-2);
+}
+.oc-dept__n { min-width: 0; overflow-wrap: anywhere; }
+.oc-dept__c { margin-left: auto; color: var(--ink-3); }
+
+/* the same card from further away: a big name, or the department for its head */
+.oc-big { position: absolute; left: 15px; right: 6px; top: 0; bottom: 0; display: flex; align-items: center; visibility: hidden; }
+.oc-big > span {
+  min-width: 0; max-height: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 600 19px/20px var(--font-body); letter-spacing: -0.01em;
+}
+.oc-big--dept > span {
+  white-space: normal; font: 800 20px/19px var(--font-display); letter-spacing: 0.02em; text-transform: uppercase;
+}
+.oc--mid .oc-card > span { visibility: hidden; }
+.oc--mid .oc-card > .oc-big { visibility: visible; }
+
+/* collapse toggle: sits where the line to the reports leaves the card */
+.oc-tog {
+  position: absolute; left: 1px; bottom: -9px; z-index: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 4px;
+  border: 1px solid var(--ink-3); border-radius: 9px; background: var(--panel); color: var(--ink-2);
+  font: 600 10px/1 var(--font-mono);
+}
+.oc-tog::after { content: ''; position: absolute; inset: -7px; }
+.oc-node--mid > .oc-tog { left: 50%; transform: translateX(-50%); }
+.oc-tog:hover { border-color: var(--ink); color: var(--ink); }
+.is-folded > .oc-tog { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.has-hit > .oc-tog { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+/* selected person and the chain of command above them */
+.oc-node.is-chain > .oc-card { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.oc-node.is-sel > .oc-card { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.oc-node.is-sel .oc-title, .oc-node.is-sel .oc-dept, .oc-node.is-sel .oc-dept__c { color: var(--panel); opacity: 0.8; }
+
+/* search and level highlight: matches stay, the rest steps back */
+.oc--filter .oc-node { opacity: 0.2; }
+.oc--filter .oc-node.is-hit, .oc--filter .oc-node.has-hit, .oc--filter .oc-node.is-sel { opacity: 1; }
+.oc--filter .oc-node.is-hit > .oc-card { border-color: var(--ink-2); }
+.oc--filter .oc-links__all { opacity: 0.45; }
+.oc-node.is-cur > .oc-card { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* far away: every card becomes a block of its level color; a department head becomes the name plate of
+   the department */
+.oc--far .oc-card { border-color: transparent; }
+.oc--far .oc-card::after { opacity: 1; }
+.oc--far .oc-card > span { visibility: hidden; }
+.oc--far .is-head > .oc-card { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.oc--far .is-head > .oc-card::after { opacity: 0; }
+.oc--far .is-head > .oc-card > .oc-big { visibility: visible; }
+.oc--far .oc-tog { visibility: hidden; }
+.oc--far .is-folded > .oc-tog { visibility: visible; }
+.oc--far .oc-node.is-chain > .oc-card { outline: 5px solid var(--ink); outline-offset: 0; }
+.oc--far .oc-node.is-sel > .oc-card { outline: 9px solid var(--ink); outline-offset: 6px; }
+.oc--far .oc-node.is-cur > .oc-card { outline: 9px solid var(--accent); outline-offset: 6px; }
+
+/* name tags that keep their size on screen while the cards are blocks */
+.oc-flag { position: absolute; left: 0; top: 0; z-index: 2; padding-bottom: 9px; transform-origin: 0 0; pointer-events: none; white-space: nowrap; }
+.oc-flag > span { display: block; padding: 3px 8px 4px; border-radius: 4px; background: var(--ink); color: var(--panel); font: 600 11.5px/1.25 var(--font-body); }
+.oc-flag::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 8px; height: 8px; margin-left: -4px; background: var(--ink); transform: rotate(45deg); }
+.oc-flag--cur > span, .oc-flag--cur::after { background: var(--accent); color: var(--on-accent); }
+
+/* ---------- floating furniture on the sheet: zoom buttons and key plan ---------- */
+.oc-ctl, .oc-key {
+  position: absolute; bottom: 10px; z-index: 3;
+  background: var(--glass); border: 1px solid var(--rule); border-radius: 8px; box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.oc-ctl { right: 10px; display: flex; align-items: center; gap: 1px; padding: 3px; }
+.oc-ctl__pct {
+  min-width: 48px; height: var(--ctl); padding: 0 4px; border: 0; border-radius: var(--radius); background: transparent;
+  font: 500 11.5px/1 var(--font-mono); color: var(--ink-2);
+}
+.oc-ctl__pct:hover { background: var(--panel-2); color: var(--ink); }
+.oc-ctl__fit { padding: 0 10px 0 8px; margin-left: 4px; }
+.oc-key {
+  left: 10px; padding: 6px 7px 7px; cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none;
+  opacity: 0; visibility: hidden; transition: opacity 0.18s, visibility 0.18s;
+}
+.oc-key.is-on { opacity: 1; visibility: visible; }
+.oc-key > .kicker { display: block; margin-bottom: 5px; font-size: 9px; }
+.oc-key__map { position: relative; }
+.oc-key canvas { display: block; }
+.oc-key__win {
+  position: absolute; left: 0; top: 0; width: 10px; height: 10px; pointer-events: none;
+  border: 1.5px solid var(--ink); border-radius: 2px; background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.oc-empty { display: none; position: absolute; inset: 0; place-items: center; padding: 24px; text-align: center; }
+.oc--none .oc-empty { display: grid; }
+.oc--none .oc-ctl, .oc--none .oc-key, .oc--none .oc-legend, .oc--none .oc-fold { display: none; }
+
+/* ---------- outside the organization ---------- */
+.oc-out {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 9px; flex: none; min-width: 0;
+  background: var(--panel); border-top: 1px solid var(--rule);
+}
+.oc-out[hidden] { display: none; }
+.oc-out__list { display: flex; gap: 6px; min-width: 0; overflow-x: auto; padding-bottom: 1px; }
+.oc-out .plink { flex: none; min-height: 28px; padding: 2px 11px 2px 8px; }
+.oc-out .lvdot { border-radius: 50%; background: var(--oc-outside, var(--panel-2)); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.oc-out .plink.is-sel { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+
+/* ---------- tooltip ---------- */
+.oc-tip {
+  position: absolute; left: 0; top: 0; z-index: 6; width: 296px; max-width: calc(100% - 12px);
+  padding: 10px 12px 11px; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.oc-tip[hidden] { display: none; }
+.oc-tip__name { font-weight: 600; font-size: var(--fs-body); line-height: 1.25; }
+.oc-tip__title { color: var(--ink-2); font-size: var(--fs-small); }
+.oc-tip__rows {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px;
+  margin: 9px 0 0; padding-top: 9px; border-top: 1px solid var(--rule); font-size: var(--fs-small); line-height: 1.35;
+}
+.oc-tip__rows dt { padding-top: 3px; white-space: nowrap; }
+.oc-tip__rows dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.oc-tip .lvdot { margin-right: 6px; }
+
+@media (pointer: coarse) {
+  .oc-out .plink { min-height: var(--ctl); }
+  .oc-search__clear { right: 0; width: var(--ctl); height: var(--ctl); }
+}
+
+/* ---------- wider panes ---------- */
+@container oc (min-width: 520px) {
+  .oc-bar { padding: 8px 12px 8px 16px; }
+  .oc-search { flex: 0 1 340px; }
+  .oc-fold { margin-left: auto; }
+  .oc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+  .oc-lv > b { margin-left: 0; }
+  .oc-out { flex-direction: row; align-items: center; gap: 6px 14px; padding: 8px 12px 8px 16px; }
+  .oc-out__title { flex: none; }
+  .oc-out__list { flex-wrap: wrap; overflow: visible; }
+  .oc-ctl { right: 14px; bottom: 14px; }
+  .oc-key { left: 14px; bottom: 14px; }
+}
+@container oc (min-width: 1040px) {
+  .oc-legend { order: 1; flex: 0 1 auto; }
+  .oc-legend__label { display: block; margin: 0 6px 0 4px; }
+  .oc-fold { order: 2; }
+}
+
+
+/* the seat the player is heading for */
+.oc-card.is-you { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft); }
+.oc-card.is-you::after { content: 'Your seat'; position: absolute; right: 4px; top: -9px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 600 9.5px/1.4 var(--font-mono); letter-spacing: 0.05em; text-transform: uppercase; }

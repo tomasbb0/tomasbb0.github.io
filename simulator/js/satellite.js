@@ -1,0 +1,295 @@
+/* Cutaway: documents in motion. Every flow of the world (one document from one person to another) is an arrow;
+   a little sheet travels along it, step after step in the order of the workflow. In satellite view all arrows are
+   drawn flat on the unfolded map; in the other views only the arrows of the selected person or filter are drawn,
+   as arcs. A document that changes floor in a single-floor view leaves through the lift. */
+(function () {
+  'use strict';
+  var OS = window.OS, T = window.THREE;
+  var Sat = (OS.Sat = {});
+  var SEG = 20;
+  var world = null, L = null, scene = null;
+  var items = [];                       // one per flow: { f, hot, pts (Float32Array of SEG+1 xyz), ok, len, cell }
+  var runs = [];                        // one per workflow: { wfId, orders: [[item, ...], ...], k, t, wait, dur }
+  var faint = null, hot = null, packets = null, packCap = 0;
+  var filter = null, hoverItem = null, pinned = null, faintKey = '';
+  var mats = {};
+  var act = [];                         // packets on screen this frame: { it, x, y, z }
+  var amb = { run: null, next: 3, rng: null };   // one document at a time drifts by when nothing is selected
+  var pr = { x: 0, y: 0, d: 0 };
+
+  function Rr() { return OS.Render; }
+  function accent() { return Rr().theme() === 'dark' ? '#FF5CB6' : '#C40F78'; }
+
+  Sat.init = function (sc) {
+    scene = sc;
+    mats.faint = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthTest: false, depthWrite: false, side: T.DoubleSide });
+    mats.hot = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, depthTest: false, depthWrite: false, side: T.DoubleSide });
+    mats.pack = new T.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true });
+    faint = new T.Mesh(new T.BufferGeometry(), mats.faint); faint.frustumCulled = false; faint.renderOrder = 10; faint.visible = false; scene.add(faint);
+    hot = new T.Mesh(new T.BufferGeometry(), mats.hot); hot.frustumCulled = false; hot.renderOrder = 11; scene.add(hot);
+  };
+
+  Sat.setWorld = function (w, layout) {
+    world = w; L = layout; filter = null; hoverItem = null; pinned = null; faintKey = '';
+    items = w.flows.map(function (f) { return { f: f, hot: false, pts: new Float32Array((SEG + 1) * 3), ok: false, len: 1, cell: null, side: (f.id % 2 ? 1 : -1) }; });
+    var rng = OS.rng(OS.hash(w.org.id + ':sat:' + w.sizeIdx));
+    amb.run = null; amb.next = 3; amb.rng = OS.rng(OS.hash(w.org.id + ':amb'));
+    runs = Object.keys(w.workflows).map(function (wfId) {
+      var entry = w.workflows[wfId], orders = [];
+      entry.flows.forEach(function (fid) { var it = items[fid]; (orders[it.f.order] = orders[it.f.order] || []).push(it); });
+      orders = orders.filter(Boolean);
+      return { wfId: wfId, orders: orders, k: 0, t: 0, wait: rng.range(0, 7), dur: 2 };
+    }).filter(function (r) { return r.orders.length; });
+    if (packets) { scene.remove(packets); packets.dispose(); }
+    packCap = Math.max(8, items.length * 2);
+    packets = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mats.pack, packCap);
+    packets.instanceMatrix.setUsage(T.DynamicDrawUsage); packets.frustumCulled = false; packets.renderOrder = 12;
+    scene.add(packets);
+    Sat.relabel();
+    mark();
+  };
+  Sat.relabel = function () {
+    if (!world) return;
+    items.forEach(function (it) { it.cell = Rr().labelCell(it.f.doc.length > 34 ? it.f.doc.slice(0, 33) + '…' : it.f.doc, 'doc'); });
+    var c = new T.Color(accent()); mats.faint.color.copy(c); mats.hot.color.copy(c);
+    mats.faint.opacity = Rr().theme() === 'dark' ? 0.3 : 0.22;
+    if (packets) { var w2 = new T.Color(Rr().theme() === 'dark' ? '#22061A' : '#FFFFFF'); for (var i = 0; i < packCap; i++) packets.setColorAt(i, i % 2 ? w2 : c); packets.instanceColor.needsUpdate = true; }
+    faintKey = '';
+  };
+
+  /* which arrows are emphasized */
+  function matches(f, flt) {
+    if (!flt) return false;
+    if (flt.wfId) return f.wfId === flt.wfId;
+    if (flt.deptId) return f.deptId === flt.deptId;
+    if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;
+    return false;
+  }
+  function mark() {
+    var mode = OS.state.mode, flt = filter, selId = OS.state.selectedId;
+    if (!flt && mode !== 'map' && mode !== 'walk' && selId != null) flt = { personId: selId };   // on foot the arcs of the selected person would cut across the whole view
+    items.forEach(function (it) { it.hot = matches(it.f, flt) || it === hoverItem || it === pinned; });
+    Sat.active = flt;
+  }
+  Sat.setFilter = function (f) { filter = f || null; mark(); runs.forEach(function (r) { if (r.wait > 0.6) r.wait = 0.2; }); };
+  Sat.refresh = mark;
+  Sat.pin = function (flow) { pinned = flow ? items[flow.id] : null; mark(); };
+
+  /* end point of a flow on screen right now: the person's desk, or the lift when their floor is not shown */
+  var A = { x: 0, y: 0, z: 0, ok: false, via: false };
+  function endpoint(id, otherId, out) {
+    var S = OS.Sim, e = S.ents[id], R = Rr(), t = R.tile(e.tile), h = e.home;
+    out.via = false;
+    if (t && t.shown && !R.moving()) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
+    if (t && t.shown) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
+    // hidden floor: go through the lift of the floor the other end is on
+    var o = S.ents[otherId], ot = R.tile(o.tile);
+    if (!ot || !ot.shown || ot.plan.type !== 'floor' || !ot.plan.lift) { out.ok = false; return; }
+    out.x = ot.x + ot.plan.lift.x; out.y = ot.y; out.z = ot.z + ot.plan.lift.z - 1.2; out.ok = true; out.via = true;
+  }
+  var P0 = { x: 0, y: 0, z: 0, ok: false, via: false }, P1 = { x: 0, y: 0, z: 0, ok: false, via: false };
+  function curve(it, flat) {
+    var f = it.f;
+    endpoint(f.fromId, f.toId, P0); endpoint(f.toId, f.fromId, P1);
+    it.ok = P0.ok && P1.ok && !(P0.via && P1.via);
+    if (!it.ok) return;
+    var ax = P0.x, az = P0.z, bx = P1.x, bz = P1.z, ay = P0.y + (flat ? 0.3 : 1.25), by = P1.y + (flat ? 0.3 : 1.25);
+    var dx = bx - ax, dz = bz - az, len = Math.sqrt(dx * dx + dz * dz + (by - ay) * (by - ay)) || 0.001;
+    it.len = len; it.via = P0.via || P1.via;
+    var bend = (flat ? 0.16 : 0.07) * len * it.side, hl = Math.sqrt(dx * dx + dz * dz) || 1;
+    var cx = (ax + bx) / 2 - dz / hl * bend, cz = (az + bz) / 2 + dx / hl * bend;
+    var cy = flat ? 0.3 : Math.max(ay, by) + OS.clamp(len * 0.3, 2.4, 16);
+    var p = it.pts;
+    for (var i = 0; i <= SEG; i++) {
+      var u = 0.02 + 0.96 * i / SEG, v = 1 - u, a = v * v, b = 2 * v * u, c = u * u;
+      p[i * 3] = a * ax + b * cx + c * bx; p[i * 3 + 1] = a * ay + b * cy + c * by; p[i * 3 + 2] = a * az + b * cz + c * bz;
+    }
+  }
+  function at(it, u, out) {
+    var x = OS.clamp(u, 0, 1) * SEG, i = Math.min(SEG - 1, Math.floor(x)), fr = x - i, p = it.pts;
+    out.x = p[i * 3] + (p[i * 3 + 3] - p[i * 3]) * fr; out.y = p[i * 3 + 1] + (p[i * 3 + 4] - p[i * 3 + 1]) * fr; out.z = p[i * 3 + 2] + (p[i * 3 + 5] - p[i * 3 + 2]) * fr;
+  }
+
+  /* camera-facing ribbons with an arrow head, for a list of items */
+  function ribbons(list, mesh, widthPx, flat) {
+    var cam = Rr().camera.position, n = list.length;
+    var P = new Float32Array(n * ((SEG + 1) * 2 + 3) * 3), I = new Uint32Array(n * (SEG * 6 + 3)), v = 0, ix = 0;
+    for (var k = 0; k < n; k++) {
+      var it = list[k], p = it.pts, base = v;
+      var mx = p[SEG / 2 * 3] - cam.x, my = p[SEG / 2 * 3 + 1] - cam.y, mz = p[SEG / 2 * 3 + 2] - cam.z;
+      var w = Math.sqrt(mx * mx + my * my + mz * mz) / Rr().ppm(1) * widthPx * 0.5;   // half width in meters
+      var sx = 0, sy = 0, sz = 0;
+      for (var i = 0; i <= SEG; i++) {
+        var a = Math.max(0, i - 1), b = Math.min(SEG, i + 1);
+        var tx = p[b * 3] - p[a * 3], ty = p[b * 3 + 1] - p[a * 3 + 1], tz = p[b * 3 + 2] - p[a * 3 + 2];
+        var vx = cam.x - p[i * 3], vy = cam.y - p[i * 3 + 1], vz = cam.z - p[i * 3 + 2];
+        sx = ty * vz - tz * vy; sy = tz * vx - tx * vz; sz = tx * vy - ty * vx;
+        var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1; sx /= sl; sy /= sl; sz /= sl;
+        P[v * 3] = p[i * 3] + sx * w; P[v * 3 + 1] = p[i * 3 + 1] + sy * w; P[v * 3 + 2] = p[i * 3 + 2] + sz * w; v++;
+        P[v * 3] = p[i * 3] - sx * w; P[v * 3 + 1] = p[i * 3 + 1] - sy * w; P[v * 3 + 2] = p[i * 3 + 2] - sz * w; v++;
+        if (i < SEG) { var q = base + i * 2; I[ix++] = q; I[ix++] = q + 1; I[ix++] = q + 2; I[ix++] = q + 1; I[ix++] = q + 3; I[ix++] = q + 2; }
+      }
+      // arrow head: a fixed size on screen, pointing along the last stretch of the curve
+      var he = SEG * 3, hp = (SEG - 1) * 3, dx = p[he] - p[hp], dy = p[he + 1] - p[hp + 1], dz = p[he + 2] - p[hp + 2], dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      var hl = Math.min(w * 9, it.len * 0.3), hw = w * 3.6, bx = p[he] - dx / dl * hl, by = p[he + 1] - dy / dl * hl, bz = p[he + 2] - dz / dl * hl;
+      P[v * 3] = bx + sx * hw; P[v * 3 + 1] = by + sy * hw; P[v * 3 + 2] = bz + sz * hw; v++;
+      P[v * 3] = bx - sx * hw; P[v * 3 + 1] = by - sy * hw; P[v * 3 + 2] = bz - sz * hw; v++;
+      P[v * 3] = p[he]; P[v * 3 + 1] = p[he + 1]; P[v * 3 + 2] = p[he + 2]; v++;
+      I[ix++] = v - 3; I[ix++] = v - 2; I[ix++] = v - 1;
+    }
+    var g = mesh.geometry;
+    g.setAttribute('position', new T.BufferAttribute(P.subarray(0, v * 3), 3));
+    g.setIndex(new T.BufferAttribute(I.subarray(0, ix), 1));
+    g.setDrawRange(0, ix);
+    void flat;
+  }
+
+  var q = { x: 0, y: 0, z: 0 }, q2 = { x: 0, y: 0, z: 0 };
+  Sat.frame = function (dt, time) {
+    if (!world || !packets) return;
+    if ((OS.Cam && OS.Cam.kind() === 'cine') || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
+    var R = Rr(), mode = OS.state.mode, map = mode === 'map', settled = !R.moving();
+    var flat = map, cam = R.camera.position, i, it;
+    mark();
+    // curves for everything that is drawn this frame
+    var hotList = [], n = items.length;
+    for (i = 0; i < n; i++) {
+      it = items[i];
+      if (it.hot || map) curve(it, flat); else it.ok = false;
+      if (it.hot && it.ok) hotList.push(it);
+    }
+    // outside satellite view, with nothing selected: let one document at a time travel, so the floor shows work moving
+    var ambOn = !map && !Sat.active && settled && OS.state.started, ambList = [], g2, k2;
+    if (!ambOn && amb.run) { amb.run.orders.forEach(function (g) { g.forEach(function (x) { x.amb = false; }); }); amb.run = null; amb.next = 2; }
+    if (ambOn && !amb.run) {
+      amb.next -= dt;
+      if (amb.next <= 0) {
+        amb.next = 1.5;
+        // every step of every workflow whose two ends are both in view is a candidate
+        var cands2 = [];
+        runs.forEach(function (cr) {
+          if (cr.wait > 1) return;
+          cr.orders.forEach(function (g, k) {
+            for (var x = 0; x < g.length; x++) { curve(g[x], false); if (g[x].ok && !g[x].via) { cands2.push([cr, k]); break; } }
+          });
+        });
+        if (cands2.length) {
+          var pk = cands2[Math.floor(amb.rng() * cands2.length)], cr2 = pk[0];
+          g2 = cr2.orders[pk[1]];
+          for (k2 = 0; k2 < g2.length; k2++) { curve(g2[k2], false); if (g2[k2].ok && !g2[k2].via) g2[k2].amb = true; }
+          amb.run = cr2; cr2.k = pk[1]; cr2.ambK = pk[1]; cr2.t = 0; cr2.wait = 0; Sat.ambStarts = (Sat.ambStarts || 0) + 1;
+        }
+      }
+    }
+    if (amb.run) {
+      g2 = amb.run.orders[amb.run.ambK];
+      if (amb.run.k !== amb.run.ambK) { g2.forEach(function (x) { x.amb = false; }); amb.run = null; amb.next = 1.2 + amb.rng() * 2.6; }
+      else for (k2 = 0; k2 < g2.length; k2++) if (g2[k2].amb) { curve(g2[k2], false); if (g2[k2].ok) ambList.push(g2[k2]); }
+    }
+    // all arrows, faintly (satellite only): rebuilt when the zoom changes enough
+    faint.visible = (map && settled) || ambList.length > 0;
+    if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.7, false); mats.faint.opacity = 0.55; }
+    else if (faint.visible) {
+      var key = world.org.id + world.sizeIdx + ':' + Math.round(Math.log(OS.Cam.state.dist) * 5) + ':' + Math.round(OS.Cam.state.yaw * 8);
+      if (key !== faintKey) { faintKey = key; ribbons(items.filter(function (x) { return x.ok; }), faint, 1.5, true); }
+      mats.faint.opacity = (R.theme() === 'dark' ? 0.3 : 0.22) * (Sat.active ? 0.45 : 1);
+    }
+    hot.visible = hotList.length > 0;
+    if (hot.visible) ribbons(hotList, hot, map ? 2.6 : 3.2, flat);
+
+    // packets: each workflow plays its steps in order, again and again
+    var arr = packets.instanceMatrix.array, pc = 0, focus = !!Sat.active;
+    act.length = 0;
+    for (i = 0; i < runs.length; i++) {
+      var r = runs[i], grp = r.orders[r.k], live = false, maxLen = 1, j;
+      for (j = 0; j < grp.length; j++) { it = grp[j]; if (it.ok && (it.hot || it.amb || (map && !focus))) { live = true; if (it.len > maxLen) maxLen = it.len; } }
+      if (r.wait > 0) { r.wait -= dt; continue; }
+      if (!live) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? 0.4 : 0.02; continue; }
+      r.dur = OS.clamp(maxLen / (map ? 26 : 11), 1.5, 3.4);
+      r.t += dt / r.dur;
+      var u = OS.easeInOut(Math.min(1, r.t));
+      for (j = 0; j < grp.length; j++) {
+        it = grp[j]; if (!it.ok || !(it.hot || it.amb || (map && !focus)) || pc + 2 > packCap) continue;
+        at(it, u, q);
+        var d = Math.sqrt((q.x - cam.x) * (q.x - cam.x) + (q.y - cam.y) * (q.y - cam.y) + (q.z - cam.z) * (q.z - cam.z));
+        var m = 1 / R.ppm(d), sz = Math.max(0.42, (it.hot ? 13 : 9) * m), pop = Math.min(1, r.t * 6, (1 - Math.min(1, r.t)) * 6 + 0.4);
+        sheet(arr, pc++, q.x, q.y + 0.05, q.z, sz * pop, sz * 1.28 * pop, time + i);
+        sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
+        act.push({ it: it, x: q.x, y: q.y, z: q.z });
+        var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
+        if (la > 0.02) R.label(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
+      }
+      if (r.t >= 1.12) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
+    }
+    for (i = pc; i < packets.count; i++) for (var z0 = 0; z0 < 16; z0++) arr[i * 16 + z0] = 0;
+    packets.count = Math.max(pc, 1); if (!pc) for (var z1 = 0; z1 < 16; z1++) arr[z1] = 0;
+    packets.instanceMatrix.needsUpdate = true;
+    packets.visible = pc > 0;
+
+    // step numbers on the arrows of one workflow
+    if (Sat.active && Sat.active.wfId) {
+      for (i = 0; i < hotList.length; i++) {
+        it = hotList[i]; if (it.f.copy) continue;
+        at(it, 0.5, q2);
+        R.label(R.labelCell(String(Math.min(9, it.f.order + 1)), 'step'), q2.x, q2.y, q2.z, 1, 1, -11);
+      }
+    }
+  };
+  /* a flat sheet lying in the plane the camera looks at (top-down: on the ground; otherwise: facing the viewer) */
+  function sheet(a, i, x, y, z, w, h, t) {
+    var o = i * 16, cam = OS.Cam.state, top = cam.pitch > 1.3;
+    var sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), wob = Math.sin(t * 3) * 0.12;
+    if (top) {
+      var c = Math.cos(cam.yaw + wob), s = Math.sin(cam.yaw + wob);
+      a[o] = c * w; a[o + 1] = 0; a[o + 2] = -s * w; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = 0.04; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = s * h; a[o + 9] = 0; a[o + 10] = c * h; a[o + 11] = 0;
+    } else {
+      // x axis: screen right; y axis: up; thin along the view direction
+      a[o] = cy * w; a[o + 1] = 0; a[o + 2] = -sy * w; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = h; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = sy * 0.04; a[o + 9] = 0; a[o + 10] = cy * 0.04; a[o + 11] = 0;
+    }
+    a[o + 12] = x; a[o + 13] = y + (top ? 0 : h * 0.5); a[o + 14] = z; a[o + 15] = 1;
+  }
+
+  /* the flow under the cursor: a moving document first, then an arrow */
+  Sat.pick = function (cx, cy) {
+    if (!world) return null;
+    var R = Rr(), best = null, bd = 22, i, dx, dy, d;
+    for (i = 0; i < act.length; i++) {
+      if (!R.project(act[i].x, act[i].y, act[i].z, pr)) continue;
+      dx = pr.x - cx; dy = pr.y - cy; d = Math.sqrt(dx * dx + dy * dy) - (act[i].it.hot ? 4 : 0);
+      if (d < bd) { bd = d; best = act[i].it; }
+    }
+    if (best) return best.f;
+    // arrows: the emphasized ones always; the faint ones only when zoomed in far enough to tell them apart
+    bd = 9;
+    for (i = 0; i < items.length; i++) {
+      var it = items[i]; if (!it.ok) continue;
+      if (!it.hot && !it.amb && OS.state.mode !== 'map') continue;
+      var p = it.pts, lim = it.hot || it.amb ? 10 : 5;
+      for (var k = 0; k <= SEG; k += 1) {
+        if (!R.project(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], pr)) continue;
+        if (!it.hot && !it.amb && R.ppm(pr.d) < 5) break;
+        dx = pr.x - cx; dy = pr.y - cy; d = Math.sqrt(dx * dx + dy * dy) * (9 / lim);
+        if (d < bd) { bd = d; best = it; }
+      }
+    }
+    return best ? best.f : null;
+  };
+  Sat.hover = function (flow) { var it = flow ? items[flow.id] : null; if (it !== hoverItem) { hoverItem = it; } };
+  /* the world position of a flow's sender and receiver, to frame them */
+  Sat.bounds = function (flt) {
+    var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0, R = Rr();
+    items.forEach(function (it) {
+      if (!matches(it.f, flt)) return;
+      [it.f.fromId, it.f.toId].forEach(function (id) {
+        var e = OS.Sim.ents[id], t = R.tile(e.tile); if (!t) return;
+        var x = t.tx + e.home.x, z = t.tz + e.home.z;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); n++;
+      });
+    });
+    return n ? { x: (x0 + x1) / 2, z: (z0 + z1) / 2, hw: (x1 - x0) / 2 + 6, hd: (z1 - z0) / 2 + 6 } : null;
+  };
+})();

@@ -1,0 +1,270 @@
+/* Cutaway: shadowing. Three pieces over the 3D model while one person is being followed:
+   a talk bubble pinned to that person's head, a dialogue panel at the bottom (a sheet on phones)
+   and a header strip at the top. Tokens come from css/base.css; js/ui/shadow.js places the
+   bubble and the header and publishes --sh-dock-h (the height the panel takes from the bottom) and
+   --sh-head-b (where the header ends) on the root element. */
+
+.sh-root[hidden] { display: none; }
+.sh-root { --sh-w: 760px; }
+.sh-root .ico { flex: none; }
+.sh-rest { visibility: hidden; }
+
+/* ---------- the bubble: a callout on the drawing, ink outline, tail on the speaker ---------- */
+.sh-bubble {
+  position: fixed; left: 0; top: 0; z-index: 14; pointer-events: none; will-change: transform;
+  width: max-content; max-width: min(300px, calc(100vw - 24px));
+}
+.sh-bubble.is-off { display: none; }
+.sh-bubble__in {
+  position: relative; padding: 8px 12px 10px;
+  background: var(--panel); color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 14px; box-shadow: var(--shadow);
+  transform-origin: var(--sh-tail, 50%) 100%;
+}
+.sh-bubble.is-new .sh-bubble__in { animation: sh-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+.sh-bubble__who { display: block; margin-bottom: 3px; font: 600 var(--fs-micro)/1.2 var(--font-mono); letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); }
+.sh-bubble__text { margin: 0; font: 500 14px/1.4 var(--font-body); overflow-wrap: anywhere; }
+.sh-bubble__tail {
+  position: absolute; left: var(--sh-tail, 50%); bottom: -7.5px; width: 13px; height: 13px; margin-left: -6.5px;
+  background: var(--panel); border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink);
+  border-bottom-right-radius: 3px; transform: rotate(45deg);
+}
+.sh-bubble.is-loose .sh-bubble__tail { display: none; }
+body.is-laptop .sh-bubble { display: none; }
+
+/* ---------- header strip ---------- */
+.sh-head {
+  position: fixed; z-index: 46; top: var(--sh-head-top, 8px); left: var(--sh-head-x, 50%); transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+  width: max-content; max-width: calc(100vw - 16px); min-height: 44px; padding: 5px 6px 5px 14px;
+  pointer-events: auto;
+}
+.sh-head__who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sh-head__who .kicker { color: var(--accent); }
+.sh-head__name { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 20px/0.95 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
+.sh-head__facts { display: flex; margin: 0; }
+.sh-fact { display: flex; flex-direction: column; gap: 4px; padding: 1px 12px; border-left: 1px solid var(--rule); }
+.sh-fact[hidden] { display: none; }
+.sh-fact dt { font: 500 9.5px/1.1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.sh-fact dd { margin: 0; font: 600 13px/1.1 var(--font-body); white-space: nowrap; }
+.sh-head__acts { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.sh-ok { height: 34px; padding: 0 12px 0 8px; gap: 8px; font-size: 13px; }
+.sh-ok__box { display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid currentColor; border-radius: 4px; }
+.sh-ok__box .ico { opacity: 0; stroke-width: 2.6; }
+.sh-ok[aria-pressed="true"] { background: var(--good-soft); border-color: var(--good); color: var(--good); }
+.sh-ok[aria-pressed="true"] .sh-ok__box { background: var(--good); border-color: var(--good); color: var(--panel); }
+.sh-ok[aria-pressed="true"] .sh-ok__box .ico { opacity: 1; }
+.sh-stop { height: 34px; color: var(--ink-2); }
+.sh-stop:hover { color: var(--ink); }
+.sh-head__worth { flex: 1 0 100%; width: 0; min-width: 100%; margin: 0 0 2px; padding: 5px 8px 0 0; border-top: 1px solid var(--rule); font: 500 12px/1.3 var(--font-body); color: var(--good); text-align: right; }
+.sh-head__worth[hidden] { display: none; }
+
+/* ---------- dialogue panel ---------- */
+.sh-dock {
+  position: fixed; z-index: 46; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; flex-direction: column; gap: 7px;
+  width: min(var(--sh-w), calc(100vw - 16px)); padding: 9px 14px 12px;
+  pointer-events: auto;
+}
+.sh-dock__top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sh-who { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.sh-who .lvdot { align-self: center; }
+.sh-who b { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.sh-who__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: var(--fs-small); }
+.sh-ctl { flex: none; display: flex; align-items: center; gap: 2px; }
+.sh-ctl__b { height: 32px; min-width: 32px; }
+.sh-ctl__play { border-radius: 50%; }
+.sh-ctl__play.is-paused { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.sh-ctl__speed { padding: 0 6px; min-width: 44px; font: 600 12px/1 var(--font-mono); color: var(--ink-2); }
+.sh-kick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 14px; margin-top: -2px; }
+.sh-kick__ai { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 var(--fs-micro)/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.sh-kick__ai[hidden] { display: none; }
+.sh-line { margin: 0; min-height: calc(3 * 1.45em); font: 400 var(--fs-lead)/1.45 var(--font-body); color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; -webkit-user-select: text; user-select: text; }
+.sh-dock.is-typing .sh-typed::after { content: ''; display: inline-block; width: 7px; height: 1.05em; margin-left: 2px; vertical-align: -0.16em; background: var(--accent); }
+.sh-dock.is-waiting .sh-typed::after { content: ' ...'; color: var(--ink-3); animation: sh-blink 1.1s steps(2, start) infinite; }
+.sh-prog { display: flex; gap: 2px; height: 3px; }
+.sh-prog i { position: relative; flex: 1 1 0; min-width: 2px; max-width: 40px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+.sh-prog i.is-done { background: var(--ink-3); }
+.sh-prog i.is-now::after { content: ''; position: absolute; inset: 0; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
+.sh-opts { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+.sh-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sh-chips[hidden] { display: none; }
+.sh-chips__label { flex: none; margin-right: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 12px;
+  border: 1px solid var(--rule); border-radius: 999px; background: var(--panel); color: var(--ink);
+  font: 500 12.5px/1.2 var(--font-body); white-space: nowrap;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.sh-chip:hover { border-color: var(--ink-3); }
+.sh-chip:active { transform: translateY(1px); }
+.sh-chip[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.sh-chip--ctx { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+.sh-chip--ctx:hover { border-color: var(--accent); }
+.sh-chip--out { background: transparent; border-color: var(--accent); }
+.sh-chip__n { padding-left: 7px; border-left: 1px solid currentColor; font: 500 11px/1 var(--font-mono); opacity: 0.85; }
+.sh-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0; padding-top: 7px; border-top: 1px solid var(--rule); }
+.sh-ask[hidden] { display: none; }
+.sh-ask .btn { color: var(--accent); }
+.sh-ask__note { grid-column: 1 / -1; margin: 0; font-size: var(--fs-small); color: var(--warn); }
+.sh-ask__note:empty { display: none; }
+
+/* ---------- with the laptop open: both panels stay on top of it and the panel gets shorter ---------- */
+body.is-laptop .sh-head, body.is-laptop .sh-dock { z-index: 52; }   /* over the laptop (50), under the industry map (55) and overlays (60) */
+body.is-laptop .sh-root[data-place="bottom"] .sh-line { min-height: calc(2 * 1.45em); font-size: 15px; }
+body.is-laptop .sh-root[data-place="bottom"] .sh-opts { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+body.is-laptop .sh-root[data-place="bottom"] .sh-opts::-webkit-scrollbar { display: none; }
+body.is-laptop .sh-root[data-place="bottom"] .sh-chips { flex-wrap: nowrap; }
+
+/* ---------- the engine's touch controls and the toasts keep clear of the panels ---------- */
+body.is-shadowing .stage-joy { bottom: calc(var(--sh-dock-h, 0px) + 12px); }
+body.is-shadowing .stage-use { bottom: calc(var(--sh-dock-h, 0px) + 20px); }
+body.is-shadowing .stage-pad { bottom: calc(var(--sh-dock-h, 0px) + 150px); }
+body.is-shadowing .toast-stack { top: calc(var(--sh-head-b, 58px) + 8px); }
+
+/* ---------- phones: the panel is a bottom sheet, the chips scroll sideways ---------- */
+@media (max-width: 640px) {
+  .sh-head { left: 8px; right: 8px; transform: none; width: auto; max-width: none; gap: 6px 10px; padding: 6px 6px 6px 10px; }
+  .sh-head__who { flex: 1 1 auto; }
+  .sh-head__name { max-width: 100%; font-size: 18px; }
+  .sh-head__facts { order: 3; flex: 1 1 100%; padding-top: 6px; border-top: 1px solid var(--rule); }
+  .sh-fact { padding: 0 10px; }
+  .sh-fact:first-child { padding-left: 0; border-left: 0; }
+  .sh-head__acts { order: 2; margin-left: 0; }
+  .sh-stop span { display: none; }
+  .sh-stop { width: 34px; padding: 0; }
+  .sh-ok { padding: 0 10px 0 7px; font-size: 12.5px; }
+  .sh-head__worth { order: 4; text-align: left; }
+  .sh-dock {
+    left: 0; right: 0; bottom: 0; transform: none; width: auto; gap: 6px;
+    padding: 8px 12px max(10px, env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-width: 1px 0 0;
+  }
+  .sh-line { min-height: calc(3 * 1.42em); font-size: 15px; line-height: 1.42; }
+  .sh-opts { flex-direction: row; gap: 6px; margin: 0 -12px; padding: 2px 12px 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .sh-opts::-webkit-scrollbar { display: none; }
+  .sh-chips { flex: none; flex-wrap: nowrap; }
+  .sh-chip { min-height: 36px; }
+  .sh-bubble { max-width: min(240px, calc(100vw - 24px)); }
+  .sh-bubble__text { font-size: 13.5px; }
+}
+@media (max-width: 380px) {
+  .sh-ctl__speed { min-width: 38px; }
+  .sh-who__title { display: none; }
+}
+/* a strip on a window that is not tall: two lines of text and one row of chips that scrolls sideways */
+@media (max-height: 760px) and (min-width: 641px) {
+  .sh-root[data-place="bottom"] .sh-line { min-height: calc(2 * 1.45em); }
+  .sh-root[data-place="bottom"] .sh-opts { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .sh-root[data-place="bottom"] .sh-opts::-webkit-scrollbar { display: none; }
+  .sh-root[data-place="bottom"] .sh-chips { flex-wrap: nowrap; }
+}
+
+@keyframes sh-pop { from { opacity: 0; transform: scale(0.92) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes sh-blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .sh-bubble.is-new .sh-bubble__in, .sh-dock.is-waiting .sh-typed::after { animation: none; }
+}
+
+/* On a wide screen the XP toasts step to the left edge while shadowing: in the middle they landed on the talk bubble. */
+@media (min-width: 900px) {
+  body.is-shadowing .toast-stack { left: 12px; transform: none; align-items: flex-start; width: min(380px, calc(100% - 24px)); }
+}
+
+/* ---------- folded (the chevron in the controls): the name, previous, pause, next and the timeline stay ---------- */
+.sh-ctl__min { gap: 4px; margin-left: 2px; padding: 0 6px; color: var(--ink-2); }
+.sh-ctl__min > span { display: inline-flex; align-items: center; }
+.sh-ctl__minlabel { display: none !important; font: 600 12px/1 var(--font-body); }
+.sh-root.is-min .sh-ctl__minlabel { display: inline-flex !important; }
+.sh-root.is-min .sh-kick, .sh-root.is-min .sh-line, .sh-root.is-min .sh-opts, .sh-root.is-min .sh-ask { display: none; }
+.sh-root.is-min .sh-head__facts, .sh-root.is-min .sh-head__worth, .sh-root.is-min .sh-head__who .kicker { display: none; }
+.sh-root.is-min .sh-ok > span:last-child, .sh-root.is-min .sh-stop > span { display: none; }
+.sh-root.is-min .sh-ok, .sh-root.is-min .sh-stop { width: 32px; height: 32px; padding: 0; justify-content: center; flex: none; }
+.sh-root.is-min .sh-head { min-height: 0; flex-wrap: nowrap; gap: 8px; padding: 5px 6px 5px 12px; }
+.sh-root.is-min .sh-head__name { font-size: 17px; }
+.sh-root.is-min[data-place="bottom"] .sh-dock { width: min(430px, calc(100vw - 16px)); gap: 6px; padding: 6px 10px 8px 12px; }
+.sh-root.is-min .sh-who__title { display: none; }
+
+/* ---------- wide screens (data-place="side", set by js/ui/shadow.js from 900 px): header and conversation form one
+   slim column on the right, where the person card sits otherwise, and the scene keeps the rest of the window ---------- */
+.sh-root[data-place="side"] { --sh-col: clamp(292px, 25vw, 336px); }
+.sh-root[data-place="side"] .sh-head {
+  left: auto; right: 10px; top: var(--sh-head-top, 58px); transform: none;
+  width: var(--sh-col); max-width: none; min-height: 0; gap: 6px; padding: 8px 10px 9px 12px;
+}
+.sh-root[data-place="side"] .sh-head__who { order: 1; flex: 1 1 100%; flex-direction: row; align-items: baseline; gap: 8px; }
+.sh-root[data-place="side"] .sh-head__who .kicker { flex: none; }
+.sh-root[data-place="side"] .sh-head__name { flex: 1; min-width: 0; max-width: none; font-size: 19px; }
+.sh-root[data-place="side"] .sh-head__facts { order: 2; flex: 1 1 100%; flex-wrap: wrap; row-gap: 5px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.sh-root[data-place="side"] .sh-fact { padding: 0 8px; gap: 3px; }
+.sh-root[data-place="side"] .sh-fact:first-child { padding-left: 0; border-left: 0; }
+.sh-root[data-place="side"] .sh-fact dt { font-size: 9px; letter-spacing: 0.06em; }
+.sh-root[data-place="side"] .sh-fact dd { font-size: 12.5px; }
+.sh-root[data-place="side"] .sh-head__acts { order: 3; flex: 1 1 100%; margin-left: 0; gap: 6px; }
+.sh-root[data-place="side"] .sh-ok { flex: 1 1 auto; min-width: 0; justify-content: center; height: 32px; padding: 0 8px 0 6px; font-size: 12.5px; }
+.sh-root[data-place="side"] .sh-ok > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-root[data-place="side"] .sh-stop { flex: none; height: 32px; padding: 0 9px; border: 1px solid var(--rule); font-size: 12.5px; }
+.sh-root[data-place="side"] .sh-stop__long { display: none; }
+.sh-root[data-place="side"] .sh-head__worth { order: 4; margin: 0; padding: 5px 0 0; font-size: 11.5px; text-align: left; }
+
+.sh-root[data-place="side"] .sh-dock {
+  left: auto; right: 10px; bottom: auto; top: calc(var(--sh-head-b, 180px) + 6px); transform: none;
+  width: var(--sh-col); max-height: calc(100vh - var(--sh-head-b, 180px) - 16px); gap: 6px; padding: 9px 10px 10px 12px;
+}
+.sh-root[data-place="side"] .sh-dock > * { flex: none; }
+.sh-root[data-place="side"] .sh-kick { order: 1; margin-top: 0; }
+.sh-root[data-place="side"] .sh-line { order: 2; min-height: calc(3 * 1.42em); max-height: calc(9 * 1.42em); overflow-y: auto; font-size: 14px; line-height: 1.42; scrollbar-width: thin; }
+.sh-root[data-place="side"] .sh-dock__top { order: 3; gap: 10px; }
+.sh-root[data-place="side"] .sh-who { display: none; }
+.sh-root[data-place="side"] .sh-dock__top .sh-prog { flex: 1 1 0; min-width: 0; }
+.sh-root[data-place="side"] .sh-prog i { max-width: none; }
+.sh-root[data-place="side"] .sh-ctl__b { height: 28px; min-width: 28px; }
+.sh-root[data-place="side"] .sh-ctl__speed { min-width: 36px; padding: 0 4px; }
+.sh-root[data-place="side"] .sh-dock > .sh-opts { order: 4; flex: 0 1 auto; min-height: 62px; gap: 5px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 1px 2px 1px 0; }
+.sh-root[data-place="side"] .sh-chips { gap: 5px; }
+.sh-root[data-place="side"] .sh-chip { min-height: 27px; padding: 3px 10px; font-size: 12px; white-space: normal; text-align: left; }
+.sh-root[data-place="side"] .sh-ask { order: 5; padding-top: 6px; }
+.sh-root[data-place="side"] .sh-ask .field, .sh-root[data-place="side"] .sh-ask .btn { height: 32px; font-size: 12.5px; }
+@media (max-height: 560px) {
+  .sh-root[data-place="side"] .sh-head__who .kicker { display: none; }
+  .sh-root[data-place="side"] .sh-line { min-height: calc(2 * 1.42em); max-height: calc(6 * 1.42em); }
+}
+.sh-root.is-min[data-place="side"] { --sh-col: 286px; }
+.sh-root.is-min .sh-ctl__speed { display: none; }
+.sh-root.is-min[data-place="side"] .sh-head__who { flex: 1 1 0; min-width: 0; }
+.sh-root.is-min[data-place="side"] .sh-head__acts { flex: none; order: 2; }
+.sh-root.is-min[data-place="side"] .sh-dock { padding: 6px 8px 6px 12px; }
+
+/* strip layout: the header keeps to one row where it can (no kicker, no clock, a short Stop) */
+.sh-root[data-place="bottom"] .sh-head__who .kicker { display: none; }
+.sh-root[data-place="bottom"] .sh-head__facts > .sh-fact:first-child { display: none; }
+.sh-root[data-place="bottom"] .sh-head__facts > .sh-fact:nth-child(2) { border-left: 0; padding-left: 0; }
+.sh-root[data-place="bottom"] .sh-stop__long { display: none; }
+
+/* ---------- the Voice button (a speaker) between the speed and the fold: on, off, and not available here ----------
+   On is the resting state, so it is drawn quietly: the full speaker on a faint ground. Off and unavailable show the
+   crossed speaker, dimmed. js/ui/shadow.js swaps the icon and the title. */
+.sh-ctl .sh-ctl__voice { color: var(--ink-3); }
+.sh-ctl .sh-ctl__voice[aria-pressed="true"] { background: var(--panel-2); border-color: transparent; color: var(--ink); }
+.sh-ctl .sh-ctl__voice:hover { color: var(--ink); }
+.sh-ctl .sh-ctl__voice.is-na { opacity: 0.55; cursor: help; }
+.sh-ctl .sh-ctl__voice.is-na:hover { background: transparent; color: var(--ink-3); }
+/* room for it in the slim column: tighter controls, and a timeline that draws many lines closer instead of spilling */
+.sh-root[data-place="side"] .sh-dock__top { gap: 8px; }
+.sh-root[data-place="side"] .sh-ctl { gap: 1px; }
+.sh-root[data-place="side"] .sh-ctl__speed { min-width: 32px; padding: 0 2px; }
+.sh-root[data-place="side"] .sh-ctl__min { margin-left: 0; padding: 0 4px; }
+.sh-root[data-place="side"] .sh-dock__top .sh-prog { overflow: hidden; }
+.sh-root[data-place="side"] .sh-prog.is-dense { gap: 1px; }
+.sh-root[data-place="side"] .sh-prog.is-dense i { min-width: 1px; }
+/* phones: one more button in the row. The title gives way first, then a long name is cut instead of running under
+   the controls; folded on the narrowest screens the fold button keeps its arrow and drops its word. */
+.sh-who b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sh-who__title { flex: 1 1 0; }
+@media (max-width: 380px) {
+  .sh-root.is-min .sh-ctl__minlabel { display: none !important; }
+  .sh-dock__top { gap: 6px; }
+  .sh-ctl { gap: 1px; }
+  .sh-ctl__speed { min-width: 34px; padding: 0 2px; }
+  .sh-ctl__min { margin-left: 0; }
+}

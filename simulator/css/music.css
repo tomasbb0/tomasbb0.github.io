@@ -1,0 +1,217 @@
+/* Cutaway: the music control (js/ui/music.js).
+   A note button for the top bar and its popover: a small title block with what is playing, the transport,
+   the track schedule and the volume. On phones the popover is a sheet at the bottom of the screen.
+   Tokens only (css/base.css), so both themes come for free. Prefix: mu-. */
+
+.mu-root { position: relative; display: inline-flex; align-items: center; flex: none; }
+.mu-layer[hidden], .mu-hint[hidden], .mu-pop [hidden] { display: none !important; }
+.mu-root .ico, .mu-layer .ico, .mu-hint .ico { display: block; flex: none; }
+
+/* ---------- the button in the bar ---------- */
+.mu-btn { position: relative; -webkit-tap-highlight-color: transparent; }
+.hud-bar .mu-btn { width: 34px; height: 34px; }      /* level with the HUD's own tools, which are 2 px taller than a plain .btn */
+.mu-btn[aria-expanded="true"] { background: var(--panel-2); }
+/* status light: nothing while off, a solid dot while playing, an open ring while waiting for a click */
+.mu-dot {
+  position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s;
+}
+.mu-root[data-state="on"] .mu-dot { opacity: 1; background: var(--ink); box-shadow: 0 0 0 1.5px var(--panel); }
+.mu-root[data-state="wait"] .mu-dot {
+  opacity: 1; background: var(--panel); box-shadow: 0 0 0 1.5px var(--warn);
+  animation: mu-blink 1.8s ease-in-out infinite;
+}
+.mu-root[data-state="wait"] .mu-btn { color: var(--ink-2); }
+
+/* ---------- "Click to turn music on": shown under the bar after the browser refused a start ---------- */
+.mu-hint {
+  position: fixed; z-index: 46; display: inline-flex; align-items: center; gap: 2px; max-width: calc(100% - 16px);
+  padding: 2px; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--panel); color: var(--ink); box-shadow: var(--shadow);
+  -webkit-user-select: none; user-select: none; animation: mu-drop 0.2s ease-out;
+}
+.mu-hint__go, .mu-hint__no {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; min-width: 32px;
+  border: 0; border-radius: 999px; background: transparent; color: inherit;
+  font: 600 12.5px/1 var(--font-body); white-space: nowrap; -webkit-tap-highlight-color: transparent;
+}
+.mu-hint__go { padding: 0 10px 0 10px; min-width: 0; }
+.mu-hint__go > span { overflow: hidden; text-overflow: ellipsis; }
+.mu-hint__go .ico { color: var(--warn); }
+.mu-hint__no { color: var(--ink-3); }
+.mu-hint__go:hover, .mu-hint__no:hover { background: var(--panel-2); color: var(--ink); }
+
+/* ---------- the popover ---------- */
+.mu-layer { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.mu-scrim { display: none; }
+.mu-pop {
+  position: fixed; display: flex; flex-direction: column; width: 304px; max-width: calc(100% - 16px);
+  background: var(--panel); color: var(--ink); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; pointer-events: auto;
+  -webkit-user-select: none; user-select: none;
+  animation: mu-drop 0.16s ease-out;
+}
+.mu-pop[data-side="up"] { animation-name: mu-lift; }
+.mu-pop > * { flex: none; }
+
+.mu-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--rule); }
+.mu-status { margin-left: auto; color: var(--ink-2); white-space: nowrap; }
+.mu-layer[data-state="on"] .mu-status { color: var(--ink); }
+.mu-layer[data-state="wait"] .mu-status { color: var(--warn); }
+.mu-close { flex: none; width: 28px; height: 28px; }
+
+/* what is playing */
+.mu-now { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px; }
+.mu-now__t { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.mu-now__name { font-size: 24px; letter-spacing: 0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.mu-now__mood { font-size: var(--fs-small); line-height: 1.3; color: var(--ink-2); }
+/* four level bars: still while silent, moving while music plays */
+.mu-eq { display: flex; align-items: flex-end; gap: 3px; width: 21px; height: 22px; flex: none; color: var(--ink-3); }
+.mu-eq > i { display: block; width: 3px; height: 100%; background: currentColor; border-radius: 1px; transform-origin: 50% 100%; transform: scaleY(0.2); }
+.mu-eq > i:nth-child(2) { transform: scaleY(0.38); }
+.mu-eq > i:nth-child(3) { transform: scaleY(0.28); }
+.mu-eq > i:nth-child(4) { transform: scaleY(0.16); }
+.mu-layer[data-state="on"] .mu-eq { color: var(--ink); }
+/* while it plays the bars stand tall; the animation moves them, and where motion is off they simply stay tall */
+.mu-layer[data-state="on"] .mu-eq > i { transform: scaleY(0.75); animation: mu-level 1.9s ease-in-out infinite; }
+.mu-layer[data-state="on"] .mu-eq > i:nth-child(2) { transform: scaleY(1); animation-duration: 2.6s; animation-delay: -0.7s; }
+.mu-layer[data-state="on"] .mu-eq > i:nth-child(3) { transform: scaleY(0.55); animation-duration: 2.2s; animation-delay: -1.3s; }
+.mu-layer[data-state="on"] .mu-eq > i:nth-child(4) { transform: scaleY(0.85); animation-duration: 3.1s; animation-delay: -0.4s; }
+
+/* transport */
+.mu-transport { display: flex; align-items: center; gap: 6px; padding: 0 14px 14px; }
+.mu-play { flex: 1; min-width: 0; }
+.mu-skip { flex: none; }
+/* "Click to turn music on": the browser has not let the sound start yet */
+.mu-wait {
+  margin: -4px 14px 12px; padding: 7px 10px; border: 1px solid var(--rule); border-left: 2px solid var(--warn); border-radius: var(--radius);
+  font-size: var(--fs-small); line-height: 1.3; color: var(--ink);
+}
+
+/* the track schedule */
+.mu-rule { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 14px 6px; border-top: 1px solid var(--rule); }
+.mu-list { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-height: 84px; padding: 0 6px 6px; overflow-y: auto; overscroll-behavior: contain; }
+.mu-track {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 5px 8px; flex: none;
+  border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.mu-track:hover, .mu-track:focus-visible { background: var(--panel-2); }
+.mu-track[disabled] { opacity: 0.45; cursor: not-allowed; }
+.mu-track__n { flex: none; width: 22px; font: 800 18px/1 var(--font-display); letter-spacing: 0.02em; color: var(--ink-3); }
+.mu-track__t { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.mu-track__t > b { font: 600 13.5px/1.2 var(--font-body); }
+.mu-track__t > span { font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+.mu-track__on { flex: none; width: 16px; color: var(--ink); visibility: hidden; }
+.mu-track[aria-pressed="true"] { background: var(--panel-2); }
+.mu-track[aria-pressed="true"] .mu-track__n { color: var(--ink); }
+.mu-track[aria-pressed="true"] .mu-track__on { visibility: visible; }
+
+/* volume */
+.mu-vol { display: flex; align-items: center; gap: 12px; padding: 4px 14px; border-top: 1px solid var(--rule); }
+.mu-vol__val { flex: none; width: 3ch; text-align: right; font: 500 12px/1 var(--font-mono); color: var(--ink-2); }
+.mu-vol__range {
+  -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; width: 100%; height: 32px; margin: 0; padding: 0;
+  background: transparent; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
+}
+.mu-vol__range::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 2px;
+  background: linear-gradient(to right, var(--ink) 0, var(--ink) var(--mu-vol, 60%), var(--rule) var(--mu-vol, 60%), var(--rule) 100%);
+}
+.mu-vol__range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%;
+  background: var(--panel); border: 2px solid var(--ink); box-sizing: border-box;
+}
+.mu-vol__range::-moz-range-track { height: 3px; border-radius: 2px; background: var(--rule); }
+.mu-vol__range::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--ink); }
+.mu-vol__range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--panel); border: 2px solid var(--ink); box-sizing: border-box; }
+.mu-vol__range:focus-visible { outline: 0; }
+.mu-vol__range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mu-vol__range:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* sound effects (js/ui/sfx.js): a switch, a small level slider that shares the volume slider's look, one line of small print */
+.mu-sfx { display: flex; align-items: center; gap: 12px; padding: 4px 14px; border-top: 1px solid var(--rule); }
+.mu-sfx > .kicker { flex: none; }
+.mu-switch {
+  position: relative; flex: none; width: 34px; height: 32px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* the track is drawn smaller than the button, so the touch target stays 32 px high */
+.mu-switch::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 18px; margin-top: -9px; box-sizing: border-box;
+  border: 1px solid var(--ink-3); border-radius: 999px; background: var(--panel-2); transition: background 0.15s, border-color 0.15s;
+}
+.mu-switch > i {
+  position: absolute; left: 3px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%;
+  background: var(--ink-3); transition: transform 0.15s, background 0.15s;
+}
+.mu-switch[aria-checked="true"]::before { background: var(--ink); border-color: var(--ink); }
+.mu-switch[aria-checked="true"] > i { transform: translateX(16px); background: var(--panel); }
+.mu-switch:focus-visible { outline: 0; }
+.mu-switch:focus-visible::before { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mu-switch[disabled] { opacity: 0.45; cursor: not-allowed; }
+.mu-sfx__range[disabled] { opacity: 0.35; cursor: default; }
+.mu-sfx[data-on="0"] .mu-sfx__val { color: var(--ink-3); }
+@media (max-width: 560px) {
+  .mu-sfx { padding: 6px 16px; }
+  .mu-switch { width: 40px; height: 40px; }
+  .mu-switch::before { height: 22px; margin-top: -11px; }
+  .mu-switch > i { width: 16px; height: 16px; margin-top: -8px; }
+  .mu-switch[aria-checked="true"] > i { transform: translateX(18px); }
+}
+@media (prefers-reduced-motion: reduce) { .mu-switch::before, .mu-switch > i { transition: none; } }
+
+/* the small print */
+.mu-note { margin: 0; padding: 2px 14px 12px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.mu-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; padding: 8px 14px 10px; border-top: 1px solid var(--rule); font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+.mu-keys > span { margin-right: 8px; }
+.mu-keys kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--panel); color: var(--ink); font: 600 11px/1 var(--font-mono);
+}
+
+/* ---------- phones: the popover is a sheet at the bottom (same breakpoint as sheet() in the script) ---------- */
+@media (max-width: 560px) {
+  .mu-layer { pointer-events: auto; }
+  .mu-scrim { display: block; position: absolute; inset: 0; background: var(--scrim); animation: mu-fade 0.18s ease-out; }
+  .mu-pop {
+    position: absolute; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none;
+    max-height: min(88%, 660px); border-width: 1px 0 0; border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: mu-sheet 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .mu-head { min-height: 46px; padding: 6px 8px 6px 16px; }
+  .mu-close { width: 34px; height: 34px; }
+  .mu-now { padding: 14px 16px 12px; }
+  .mu-transport { gap: 8px; padding: 0 16px 14px; }
+  .mu-transport .btn { height: 40px; }
+  .mu-transport .mu-skip { width: 44px; }
+  .mu-wait { margin: -4px 16px 12px; }
+  .mu-rule { padding: 9px 16px 6px; }
+  .mu-list { padding: 0 8px 6px; }
+  .mu-track { min-height: 46px; }
+  .mu-vol { padding: 6px 16px; }
+  .mu-vol__range { height: 40px; }
+  .mu-vol__range::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8.5px; }
+  .mu-vol__range::-moz-range-thumb { width: 20px; height: 20px; }
+  .mu-note { padding: 2px 16px 14px; }
+  .mu-keys { display: none; }
+  /* under everything the HUD keeps at the top (it publishes that height), so the view switch stays free */
+  .mu-hint { left: 8px; right: 8px; top: calc(var(--hud-top-h, 52px) + 8px); justify-content: space-between; }
+}
+/* no keyboard on a touch screen: leave the key line out */
+@media (hover: none) and (pointer: coarse) { .mu-keys { display: none; } }
+
+@keyframes mu-drop { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+@keyframes mu-lift { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes mu-sheet { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes mu-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mu-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+@keyframes mu-level {
+  0%, 100% { transform: scaleY(0.25); } 20% { transform: scaleY(0.9); } 45% { transform: scaleY(0.45); } 70% { transform: scaleY(1); } 85% { transform: scaleY(0.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mu-pop, .mu-scrim, .mu-hint { animation: none; }
+  .mu-root[data-state="wait"] .mu-dot { animation: none; }
+  .mu-layer[data-state="on"] .mu-eq > i { animation: none; }
+}

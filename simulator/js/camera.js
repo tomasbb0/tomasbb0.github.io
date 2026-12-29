@@ -1,0 +1,610 @@
+/* Cutaway: the camera and everything the player does with mouse, touch and keys on the canvas.
+   Ways of looking: orbit (floor plan and all floors), top-down (satellite), walk (third or first person,
+   on foot or flying) and a fixed desk shot used while shadowing someone.
+   The rig is a target point plus yaw, pitch and distance; the current values chase goal values. */
+(function () {
+  'use strict';
+  var OS = window.OS, PI = Math.PI;
+  var C = (OS.Cam = {});
+
+  var s = { tx: 0, ty: 0, tz: 0, yaw: 0.5, pitch: 0.5, dist: 80 };   // where the camera is
+  var g = { tx: 0, ty: 0, tz: 0, yaw: 0.5, pitch: 0.5, dist: 80 };   // where it is going
+  var lim = { dmin: 5, dmax: 400, pmin: 0.3, pmax: 1.54 };
+  var kind = 'orbit';                  // orbit | top | walk | cine
+  var canvas = null, keys = {}, pointers = {}, npointers = 0, gesture = null;
+  var joy = { x: 0, y: 0, el: null, knob: null, id: null }, useBtn = null, pad = null, btn = { up: false, down: false };
+  var inset = { top: 0, right: 0, bottom: 0, left: 0 }, insetNow = { x: 0, y: 0 };
+  var auto = null;                     // path the player follows after a tap: { pts, i }
+  var prompt = null, lastDept = null;
+  var mv = { fly: false, vy: 0, grounded: true, sprint: false, fall: false, lastSpace: -9999, lastFwd: -9999 };
+  var fp = false;                      // first person
+  var follow = { id: null, t: 0 };     // the person the player's avatar walks behind
+  var cine = null;                     // saved rig while a desk shot is on: { kind, lim, g, fp }
+  var fovNow = 35, distNow = 80;
+  /* Mouse look in walk view: the view turns toward where the cursor is, with no button held. x and y are the
+     cursor's offset from the middle of the free part of the screen (-1..1); vx and vy the turn speed it gives. */
+  var look = { on: true, active: false, x: 0, y: 0, vx: 0, vy: 0 };
+  var lastTap = { t: -9999, x: 0, y: 0 };   // the last plain click, to recognise double-click-and-drag
+  var EYE = 1.6, BODY = 1.78, SLAB = 0.3, WALL = 1.25, GROUND = -0.3;
+  C.idle = false;
+  C.onClick = null; C.onHover = null; C.onUse = null; C.onFloor = null; C.onMove = null; C.onPress = null;
+  C.state = s; C.goal = g;
+
+  function R() { return OS.Render; }
+  function fov() { return R().camera.fov * PI / 180; }
+  function freeSize() { var z = R().size(); return { w: Math.max(120, z.w - inset.left - inset.right), h: Math.max(120, z.h - inset.top - inset.bottom) }; }
+
+  /* distance at which a box of the given half extents fits the free part of the screen */
+  C.fitDist = function (hw, hh, hd, pitch, yaw) {
+    var f = freeSize(), tv = Math.tan(35 * PI / 360), th = tv * f.w / f.h * (f.h / R().size().h), tvv = tv * (f.h / R().size().h);
+    var sp = Math.sin(pitch), cp = Math.cos(pitch), y = yaw == null ? g.yaw : yaw, cy = Math.abs(Math.cos(y)), sy = Math.abs(Math.sin(y));
+    var across = hw * cy + hd * sy, deep = hw * sy + hd * cy;   // half extents across the screen and into it
+    var vExt = deep * sp + hh * cp;
+    return Math.max(vExt / tvv, across / th) * 1.07 + deep * cp * 0.55;
+  };
+
+  C.set = function (o, instant) {
+    for (var k in o) if (k in g) g[k] = o[k];
+    g.dist = OS.clamp(g.dist, lim.dmin, lim.dmax); g.pitch = OS.clamp(g.pitch, lim.pmin, lim.pmax);
+    if (instant) { for (var q in g) s[q] = g[q]; }
+  };
+  C.kind = function () { return kind; };
+
+  /* the standard view of each mode */
+  C.preset = function (mode, instant) {
+    var L = OS.layout; if (!L) return;
+    var W = L.W, D = L.D;
+    auto = null; cine = null;
+    if (mode === 'map') {
+      kind = 'top'; lim = { dmin: 14, dmax: 2000, pmin: 1.555, pmax: 1.555 };
+      var d = C.fitDist(L.mapSize.w / 2, 0, L.mapSize.d / 2, 1.555, 0);
+      lim.dmax = d * 1.5;
+      C.set({ tx: 0, ty: 0, tz: 0, yaw: 0, pitch: 1.555, dist: d }, instant);
+    } else if (mode === 'stack') {
+      kind = 'orbit'; var H = (L.floors.length - 1) * L.floorH * R().EXPLODE;
+      var ds = C.fitDist(W / 2, H / 2 + 3, D / 2, 0.5, 0.62);
+      lim = { dmin: 8, dmax: ds * 2.2, pmin: 0.16, pmax: 1.5 };
+      C.set({ tx: 0, ty: H / 2 - 2, tz: 0, yaw: 0.62, pitch: 0.5, dist: ds * 1.06 }, instant);
+    } else if (mode === 'walk') {
+      kind = 'walk'; walkLimits();
+      C.set({ yaw: PI, pitch: 0.52, dist: 9.5 }, instant);
+    } else {
+      kind = 'orbit';
+      var df = C.fitDist(W / 2 + 1, 1, D / 2 + 1, 0.92, 0);
+      lim = { dmin: 5, dmax: df * 2.4, pmin: 0.2, pmax: 1.5 };
+      C.set({ tx: 0, ty: 0, tz: 0.5, yaw: 0, pitch: 0.92, dist: df }, instant);
+    }
+  };
+  function walkLimits() { lim = fp ? { dmin: 0.05, dmax: 0.05, pmin: -1.35, pmax: 1.35 } : { dmin: 2.6, dmax: 90, pmin: 0.06, pmax: 1.45 }; }
+  /* move the view to a point, zooming in if it is far away */
+  C.focus = function (x, y, z, maxDist) {
+    if (kind === 'walk' || kind === 'cine') return;
+    g.tx = x; g.ty = kind === 'top' ? 0 : y; g.tz = z;
+    if (maxDist && g.dist > maxDist) g.dist = Math.max(lim.dmin, maxDist);
+  };
+  C.command = function (cmd) {
+    if (kind === 'cine') return;
+    if (cmd === 'zoomIn') g.dist = OS.clamp(g.dist * 0.72, lim.dmin, lim.dmax);
+    else if (cmd === 'zoomOut') g.dist = OS.clamp(g.dist * 1.38, lim.dmin, lim.dmax);
+    else if (cmd === 'rotateLeft') g.yaw -= PI / 4;
+    else if (cmd === 'rotateRight') g.yaw += PI / 4;
+    else if (cmd === 'fit') C.preset(OS.state.mode);
+    else if (cmd === 'view') C.setFirstPerson(!fp);
+    else if (cmd === 'fly') toggleFly();
+    else if (cmd === 'look') C.setMouseLook(!look.on);
+    else if (cmd === 'lock') { if (locked) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } else C.lockPointer(); }
+  };
+  C.setInsets = function (i) { if (i) inset = i; };
+  C.insets = function () { return inset; };   // read by tests
+
+  /* first person on or off (walk view only) */
+  C.setFirstPerson = function (on) {
+    fp = !!on;
+    if (kind === 'walk') { walkLimits(); if (fp) { g.pitch = OS.clamp(g.pitch * 0.3, lim.pmin, lim.pmax); g.dist = 0.05; } else { g.dist = 9.5; g.pitch = Math.max(0.42, g.pitch); } }
+    OS.bus.emit('walk:state', C.walkState());
+  };
+  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, mouseLook: look.on, locked: locked }; };
+  /* mouse look on or off; the choice is remembered */
+  C.setMouseLook = function (on) {
+    look.on = !!on; look.vx = look.vy = 0;
+    OS.store.set('mouselook', look.on);
+    OS.bus.emit('walk:state', C.walkState());
+  };
+  C.mouseLook = function () { return look.on; };
+  /* the page says when the cursor is on a person or a document: the view holds still there, so it can be clicked */
+  C.lookHold = function (on) { look.hold = !!on; };
+  /* which cursor to show while the view is being steered: an arrow pointing the way it turns */
+  C.hoverCursor = function () {
+    if (kind !== 'walk' || !look.on || !look.active || look.hold || locked || npointers) return '';
+    var tx = lookCurve(look.x, LOOK.dx) * LOOK.rx, ty = lookCurve(look.y, LOOK.dy) * LOOK.ry, ax = Math.abs(tx), ay = Math.abs(ty);   // where the cursor is, not how far the turn has got
+    if (ax < 0.05 && ay < 0.05) return '';
+    return ax >= ay ? (tx > 0 ? 'e-resize' : 'w-resize') : (ty > 0 ? 's-resize' : 'n-resize');
+  };
+
+  /* ------------------------------------------------------------------ per frame */
+  C.apply = function (cam, dt) {
+    var Rr = R(), k = 1 - Math.exp(-(kind === 'walk' ? 10 : kind === 'cine' ? 4.5 : 6.5) * dt);
+    if (C.idle && kind === 'orbit' && !npointers && !OS.reducedMotion()) g.yaw += dt * 0.07;
+    var pl = OS.Sim.player;
+    if (kind === 'walk') {
+      var t = Rr.tile(pl.tile);
+      if (t) { g.tx = t.x + pl.x; g.ty = t.y + (pl.y || 0) + (fp ? EYE : 1.45); g.tz = t.z + pl.z; }
+    }
+    s.tx += (g.tx - s.tx) * k; s.ty += (g.ty - s.ty) * k; s.tz += (g.tz - s.tz) * k;
+    s.yaw += (g.yaw - s.yaw) * k; s.pitch += (g.pitch - s.pitch) * k; s.dist += (g.dist - s.dist) * k;
+    var cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
+    var wantFov = kind === 'walk' ? (fp ? 70 : mv.fly ? 46 : 40) : kind === 'cine' ? 34 : 35;
+    fovNow += (wantFov - fovNow) * (1 - Math.exp(-5 * dt));
+    if (Math.abs(cam.fov - fovNow) > 0.02) cam.fov = fovNow;
+    if (kind === 'walk' && fp) {
+      cam.position.set(s.tx, s.ty, s.tz); cam.up.set(0, 1, 0);
+      cam.lookAt(s.tx - sy * cp, s.ty - sp, s.tz - cy * cp);
+    } else {
+      // walking inside the stacked building: keep the camera under the slab above the player
+      var dist = s.dist;
+      if (kind === 'walk' && Rr.walkAll && sp > 0.02) {
+        var tl = Rr.tiles();
+        for (var i = 0; i < tl.length; i++) {
+          var ft = tl[i]; if (ft.plan.type !== 'floor' || !ft.shown) continue;
+          var bottom = ft.y - SLAB - 0.4;
+          if (ft.y - SLAB > s.ty + 0.15 && over(ft, s.tx, s.tz) && s.ty + dist * sp > bottom) dist = Math.min(dist, Math.max(1.3, (bottom - s.ty) / sp));
+        }
+      }
+      distNow += (dist - distNow) * (dist < distNow ? 1 : k);
+      cam.position.set(s.tx + distNow * sy * cp, s.ty + distNow * sp, s.tz + distNow * cy * cp);
+      cam.up.set(-sy * sp, cp, -cy * sp);
+      cam.lookAt(s.tx, s.ty, s.tz);
+    }
+    pl.hide = (kind === 'walk' && fp) || kind === 'cine';
+    // keep the subject in the part of the screen the HUD leaves free
+    var z = Rr.size(), ox = (inset.right - inset.left) / 2, oy = (inset.bottom - inset.top) / 2;
+    insetNow.x += (ox - insetNow.x) * k; insetNow.y += (oy - insetNow.y) * k;
+    if (Math.abs(insetNow.x) > 0.5 || Math.abs(insetNow.y) > 0.5) cam.setViewOffset(z.w, z.h, insetNow.x, insetNow.y, z.w, z.h);
+    else if (cam.view && cam.view.enabled) cam.clearViewOffset();
+    cam.near = kind === 'walk' && fp ? 0.12 : Math.max(0.3, s.dist * 0.02); cam.far = Math.max(1200, s.dist * 6);
+    cam.updateProjectionMatrix();
+  };
+
+  /* meters per pixel at the target */
+  function mpp() { return 2 * s.dist * Math.tan(fov() / 2) / R().size().h; }
+  function pan(dx, dy) {
+    var m = mpp(), sy = Math.sin(s.yaw), cy = Math.cos(s.yaw), f = 1 / Math.max(0.35, Math.sin(s.pitch));
+    var x = -cy * dx * m - sy * dy * m * f, z = sy * dx * m - cy * dy * m * f;
+    g.tx += x; g.tz += z; s.tx += x; s.tz += z;
+    var L = OS.layout, lim2 = L ? Math.max(L.mapSize.w, L.mapSize.d) * 0.7 + 40 : 400;
+    g.tx = OS.clamp(g.tx, -lim2, lim2); g.tz = OS.clamp(g.tz, -lim2, lim2);
+  }
+  function rotate(dx, dy) {
+    var f = fp && kind === 'walk' ? 0.6 : 1;
+    if (kind === 'walk') follow.t = Math.max(follow.t, 2.5);          // looking around by hand pauses the auto follow
+    g.yaw -= dx * 0.0062 * f; s.yaw = g.yaw;
+    if (kind !== 'top') { g.pitch = OS.clamp(g.pitch + dy * 0.0052 * f, lim.pmin, lim.pmax); s.pitch = g.pitch; }
+  }
+  function zoomAt(f, cx, cy) {
+    if (kind === 'cine' || (kind === 'walk' && fp)) return;
+    var nd = OS.clamp(g.dist * f, lim.dmin, lim.dmax), real = nd / g.dist;
+    if (kind !== 'walk' && cx != null) {
+      var p = R().groundPoint(cx, cy, s.ty);
+      if (p && p.t < s.dist * 6) { g.tx += (p.x - g.tx) * (1 - real); g.tz += (p.z - g.tz) * (1 - real); }
+    }
+    g.dist = nd;
+  }
+
+  /* ------------------------------------------------------------------ walking, jumping, flying */
+  C.placePlayer = function (floorIdx, where) {
+    var plan = OS.layout.floors[floorIdx], pl = OS.Sim.player, q = where === 'stairUp' ? plan.stairUp : where === 'stairDown' ? plan.stairDown : null;
+    if (where && typeof where === 'object') q = where;
+    if (!q) q = plan.lobby;
+    var cell = plan.nav.nearestOpen(q.x, q.z, 10);
+    pl.tile = plan.tile; pl.x = cell ? plan.nav.cx(cell[0]) : q.x; pl.z = cell ? plan.nav.cz(cell[1]) : q.z; pl.y = 0;
+    pl.ry = 0; pl.moving = false; pl.active = true; auto = null; lastDept = null;
+    mv.fly = false; mv.vy = 0; mv.grounded = true; mv.fall = false; mv.sprint = false;
+    OS.bus.emit('walk:state', C.walkState());
+  };
+  function inRect(r, x, z, pad) { return r && x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad; }
+  function setPrompt(p) {
+    var key = p ? p.text : null;
+    if ((prompt ? prompt.text : null) === key) { prompt = p; return; }
+    prompt = p;
+    OS.bus.emit('walk:prompt', { text: key });
+    if (useBtn) useBtn.hidden = !p || !OS.isTouch();     // with a keyboard the prompt line names the key, and the button would sit on the details card
+  }
+  C.use = function (down) {
+    if (kind !== 'walk' || !prompt) return;
+    var f = OS.state.floor, n = OS.layout.floors.length, to = f, where = 'lobby';
+    if (prompt.type === 'up') { to = f + 1; where = 'stairDown'; }
+    else if (prompt.type === 'down') { to = f - 1; where = 'stairUp'; }
+    else if (prompt.type === 'lift') to = down ? (f - 1 + n) % n : (f + 1) % n;
+    if (to === f || to < 0 || to >= n) return;
+    if (C.onUse) C.onUse(to, where);
+  };
+  function toggleFly() {
+    if (kind !== 'walk') return;
+    mv.fly = !mv.fly;
+    if (mv.fly) { mv.vy = Math.max(mv.vy, 2.6); mv.grounded = false; mv.fall = false; auto = null; }
+    else mv.fall = true;
+    OS.bus.emit('walk:state', C.walkState());
+  }
+  function space() {
+    var now = performance.now();
+    if (now - mv.lastSpace < 320) { mv.lastSpace = -9999; toggleFly(); return; }
+    mv.lastSpace = now;
+    if (!mv.fly && mv.grounded) { mv.vy = 5.6; mv.grounded = false; auto = null; }
+  }
+  C.jump = space;
+  function floorsShown() {
+    var out = [], tl = R().tiles();
+    for (var i = 0; i < tl.length; i++) if (tl[i].plan.type === 'floor' && tl[i].shown) out.push(tl[i]);
+    return out;
+  }
+  function over(t, x, z) { return Math.abs(x - t.x) <= t.plan.W / 2 && Math.abs(z - t.z) <= t.plan.D / 2; }
+
+  function stepWalk(dt) {
+    var pl = OS.Sim.player, tl = R().tiles(), cur = tl[pl.tile];
+    if (!pl.active || !cur || R().moving()) { pl.moving = false; return; }
+    var ax = cur.x + pl.x, az = cur.z + pl.z, ay = cur.y + (pl.y || 0);
+    var floors = floorsShown(), i, t;
+    // the floor being walked on: feet close to its slab
+    var wt = null;
+    for (i = 0; i < floors.length; i++) { t = floors[i]; if (over(t, ax, az) && ay - t.y > -0.05 && ay - t.y < WALL) wt = t; }
+
+    var mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + joy.x;
+    var mz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - joy.y;
+    if (keys.q) g.yaw += dt * 1.9;
+    var len = Math.sqrt(mx * mx + mz * mz), dx = 0, dz = 0;
+    var run = mv.sprint || len > 1.6;
+    var speed = mv.fly && !mv.grounded ? (run ? 18 : 9.5) : (run ? 6.8 : 3.8);
+    var manual = len > 0.08;
+    if (manual) {
+      auto = null; follow.t = 2.5;
+      if (len > 1) { mx /= len; mz /= len; }
+      var sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
+      dx = (cy * mx - sy * mz) * speed * dt; dz = (-sy * mx - cy * mz) * speed * dt;
+    } else if (wt && mv.grounded) {
+      if (!auto && follow.id != null) stepFollow(dt, pl, wt);
+      if (auto) {
+        var q = auto.pts[auto.i], ex = q[0] - pl.x, ez = q[1] - pl.z, el = Math.sqrt(ex * ex + ez * ez), st = (auto.fast ? 4.4 : 3.6) * dt;
+        if (el < Math.max(0.12, st)) { auto.i++; if (auto.i >= auto.pts.length) auto = null; }
+        else { dx = ex / el * st; dz = ez / el * st; }
+      }
+    }
+    // sideways: furniture and walls when on a floor, otherwise only the edges of slabs
+    var nx = ax, nz = az;
+    if (dx || dz) {
+      if (wt) {
+        var lx = ax - wt.x, lz = az - wt.z, W2 = wt.plan.W / 2, D2 = wt.plan.D / 2;
+        var tx2 = lx + dx, tz2 = lz + dz, np;
+        var leaving = Math.abs(tx2) > W2 - 0.3 || Math.abs(tz2) > D2 - 0.3;
+        if (leaving && wt.plan.nav.openAt(OS.clamp(lx, -W2 + 0.1, W2 - 0.1), OS.clamp(lz, -D2 + 0.1, D2 - 0.1)) && (Math.abs(lx) > W2 - 0.55 || Math.abs(lz) > D2 - 0.55)) np = [tx2, tz2];
+        else if (auto && !manual && wt.plan.nav.openAt(tx2, tz2)) np = [tx2, tz2];      // on a planned path: go where the path goes
+        else np = wt.plan.nav.slide(lx, lz, dx, dz, 0.27);
+        nx = wt.x + np[0]; nz = wt.z + np[1];
+      } else {
+        nx = ax + dx; nz = az + dz;
+        for (i = 0; i < floors.length; i++) {
+          t = floors[i];
+          var hitsSlab = ay < t.y - 0.02 && ay + BODY > t.y - SLAB;
+          var intoFloor = ay >= t.y - 0.02 && ay - t.y < WALL && !t.plan.nav.openAt(nx - t.x, nz - t.z) && Math.abs(nx - t.x) < t.plan.W / 2 - 0.2 && Math.abs(nz - t.z) < t.plan.D / 2 - 0.2;
+          if (over(t, nx, nz) && ((hitsSlab && !over(t, ax, az)) || intoFloor)) { nx = ax; nz = az; break; }
+        }
+      }
+    }
+    // up and down
+    if (mv.fly) {
+      var v = ((keys.space || btn.up) ? 1 : 0) - ((keys.shift || btn.down) ? 1 : 0);
+      mv.vy += (v * (run ? 12 : 7.5) - mv.vy) * (1 - Math.exp(-9 * dt));
+    } else mv.vy -= (mv.fall ? 38 : 18) * dt;
+    var ny = ay + mv.vy * dt, support = GROUND, ceil = 1e9, top = 0;
+    for (i = 0; i < floors.length; i++) {
+      t = floors[i]; top = Math.max(top, t.y);
+      if (!over(t, nx, nz)) continue;
+      if (t.y <= ay + 0.4 && t.y > support) support = t.y;
+      if (t.y - SLAB >= ay + 1.0 && t.y - SLAB - BODY - 0.05 < ceil) ceil = t.y - SLAB - BODY - 0.05;
+    }
+    ceil = Math.min(ceil, top + 60);
+    var wasGrounded = mv.grounded;
+    if (ny <= support) { ny = support; if (mv.vy < 0) mv.vy = 0; mv.grounded = true; mv.fall = false; }
+    else mv.grounded = false;
+    if (ny > ceil) { ny = ceil; if (mv.vy > 0) mv.vy = 0; }
+    if (mv.grounded !== wasGrounded) OS.bus.emit('walk:state', C.walkState());
+    // which floor carries the player now
+    var best = null;
+    for (i = 0; i < floors.length; i++) { t = floors[i]; if (over(t, nx, nz) && t.y <= ny + 0.4 && (!best || t.y > best.y)) best = t; }
+    if (!best) { best = floors[0] || cur; for (i = 0; i < floors.length; i++) if (floors[i].plan.index === 0) best = floors[i]; }
+    var mvx = nx - ax, mvz = nz - az, moved = Math.sqrt(mvx * mvx + mvz * mvz);
+    var prevTile = pl.tile;
+    pl.tile = best.plan.tile; pl.x = nx - best.x; pl.z = nz - best.z; pl.y = ny - best.y;
+    if (dx || dz) pl.ry = OS.dampAngle(pl.ry, Math.atan2(dx, dz), 14, dt);
+    else if (((look.on && look.active) || locked) && !auto && follow.id == null && mv.grounded) pl.ry = OS.dampAngle(pl.ry, s.yaw + PI, 9, dt);
+    pl.moving = moved > 0.0005 && mv.grounded; pl.phase = (pl.phase || 0) + (mv.grounded ? moved * 3.4 : dt * 2);
+    pl.arms = mv.grounded ? 'idle' : 'fly';
+    if (auto && moved < 0.0004 && (dx || dz)) auto = null;
+    if (pl.tile !== prevTile && best.plan.index !== OS.state.floor && over(best, nx, nz) && C.onFloor) C.onFloor(best.plan.index);
+    if (C.onMove) C.onMove(nx, ny, nz);
+
+    // stairs, lift, and which department the player is standing in
+    var plan = best.plan, n = OS.layout.floors.length, p = null, onFloor = mv.grounded && over(best, nx, nz) && pl.y < 0.3;
+    if (onFloor) {
+      if (inRect(plan.stairUp, pl.x, pl.z, 0.2)) p = { type: 'up', text: 'Press E to take the stairs up to floor ' + OS.layout.floors[plan.index + 1].label };
+      else if (inRect(plan.stairDown, pl.x, pl.z, 0.2)) p = { type: 'down', text: 'Press E to take the stairs down to floor ' + OS.layout.floors[plan.index - 1].label };
+      else if (n > 1 && inRect(plan.lift, pl.x, pl.z, 0.4)) p = { type: 'lift', text: 'Lift: press E to go up, Shift + E to go down, or pick a floor in the list' };
+      if (p && OS.isTouch()) p.text = p.type === 'lift' ? 'Lift: tap Use to go up, or pick a floor in the list' : p.text.replace('Press E', 'Tap Use');
+      for (i = 0; i < plan.zones.length; i++) {
+        var zn = plan.zones[i];
+        if (pl.x >= zn.x0 && pl.x <= zn.x1 && pl.z >= zn.z0 - 0.5) { if (lastDept !== zn.deptId) { lastDept = zn.deptId; OS.bus.emit('dept:visited', { deptId: zn.deptId }); } break; }
+      }
+    }
+    setPrompt(p);
+    if (follow.t > 0) follow.t -= dt;
+  }
+
+  /* keep the avatar a couple of steps behind the person being shadowed */
+  function stepFollow(dt, pl, wt) {
+    var e = OS.Sim.ents[follow.id]; if (!e) return;
+    if (follow.t > 0) return;
+    if (e.tile !== pl.tile) return;
+    var ddx = e.x - pl.x, ddz = e.z - pl.z, d = Math.sqrt(ddx * ddx + ddz * ddz);
+    if (d > 2.7 || (e.moving && d > 2.0)) {
+      follow.next = (follow.next || 0) - dt;
+      if (follow.next <= 0) {
+        follow.next = 0.45;
+        // walk toward where they are now and stop a step and a half short
+        var nav = wt.plan.nav, path = nav.path(pl.x, pl.z, e.x, e.z, 30000);
+        if (!path || path.length < 2) { var bx = e.x - Math.sin(e.ry) * 1.5, bz = e.z - Math.cos(e.ry) * 1.5, cell = nav.nearestOpen(bx, bz, 8); if (cell) path = nav.path(pl.x, pl.z, nav.cx(cell[0]), nav.cz(cell[1]), 30000); }
+        if (path && path.length > 1) {
+          var last = path[path.length - 1], prev = path[path.length - 2], lx = last[0] - prev[0], lz = last[1] - prev[1], ll = Math.sqrt(lx * lx + lz * lz);
+          if (ll > 1.5) path[path.length - 1] = [last[0] - lx / ll * 1.4, last[1] - lz / ll * 1.4]; else if (path.length > 2) path.pop();
+          auto = { pts: path, i: 1, fast: d > 5 };
+        }
+      }
+    } else if (!e.moving) {
+      pl.ry = OS.dampAngle(pl.ry, Math.atan2(ddx, ddz), 6, dt);
+    }
+    // the view swings round slowly so the person stays ahead of the avatar
+    if (d > 1.3 && !locked && npointers === 0) g.yaw = OS.dampAngle(g.yaw, Math.atan2(-ddx, -ddz), 1.6, dt);
+  }
+  C.follow = function (id) {
+    follow.id = id == null ? null : +id; follow.t = 0; follow.next = 0;
+    OS.bus.emit('walk:state', C.walkState());
+  };
+  /* a close shot over a person's shoulder at their desk. null goes back to what was before. */
+  C.deskView = function (id) {
+    if (id == null) {
+      if (!cine) return;
+      kind = cine.kind; lim = cine.lim; fp = cine.fp;
+      for (var k in cine.g) g[k] = cine.g[k];
+      cine = null;
+      return;
+    }
+    var e = OS.Sim.ents[id], t = e && R().tile(e.tile); if (!t) return;
+    if (!cine) cine = { kind: kind, lim: lim, fp: fp, g: { tx: g.tx, ty: g.ty, tz: g.tz, yaw: g.yaw, pitch: g.pitch, dist: g.dist } };
+    kind = 'cine'; lim = { dmin: 1, dmax: 30, pmin: 0.05, pmax: 1.5 };
+    var h = e.at || e.home, x = t.x + h.x, z = t.z + h.z, ry = h.ry || 0;
+    var yaw = ry + PI + 0.42;
+    while (yaw - s.yaw > PI) yaw -= 2 * PI; while (yaw - s.yaw < -PI) yaw += 2 * PI;
+    g.tx = x + Math.sin(ry) * 0.55; g.tz = z + Math.cos(ry) * 0.55; g.ty = t.y + 1.02;
+    g.yaw = yaw; g.pitch = 0.36; g.dist = 3.3;
+  };
+  C.walkTo = function (x, z) {
+    var pl = OS.Sim.player, plan = OS.layout.tiles[pl.tile];
+    if (!plan || !plan.nav || !plan.nav.nearestOpen(x, z, 4) || !mv.grounded) return false;
+    var path = plan.nav.path(pl.x, pl.z, x, z, 30000);
+    if (!path || path.length < 2) return false;
+    auto = { pts: path, i: 1 };
+    return true;
+  };
+
+  /* Turn the view toward the cursor. Nothing happens near the middle; the further out, the faster. */
+  /* mouse look: the still zone in the middle (as a share of half the free screen) and the top speed in radians a second, sideways and up-down */
+  var LOOK = { dx: 0.12, dy: 0.28, rx: 2.4, ry: 0.95 };   // up and down is calmer: the bars and buttons sit at the top and bottom
+  function lookCurve(v, dead) { var a = Math.abs(v); if (a <= dead) return 0; a = (a - dead) / (1 - dead); return (v < 0 ? -1 : 1) * Math.pow(a, 1.5); }
+  function stepLook(dt) {
+    var ae = document.activeElement, typing = !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);   // writing a question: the view holds still
+    var want = look.on && look.active && !look.hold && !locked && npointers === 0 && !typing && !blocked() && !document.body.classList.contains('is-laptop');
+    var tx = want ? lookCurve(look.x, LOOK.dx) * LOOK.rx : 0, ty = want ? lookCurve(look.y, LOOK.dy) * LOOK.ry : 0;
+    // A cursor that hovers steers at once. One that is travelling (to a person, to a button) does not: at more than 900
+    // pixels a second nothing, below 300 everything. It counts as stopped 35 ms after its last move.
+    var sp = performance.now() - (look.pt || 0) > 35 ? 0 : (look.sp || 0), go = sp <= 300 ? 1 : sp >= 900 ? 0 : 1 - (sp - 300) / 600;
+    tx *= go; ty *= go;
+    var k = 1 - Math.exp(-(want ? 30 : 40) * dt);                     // a thirtieth of a second to get going: no visible wait, no jerk
+    look.vx += (tx - look.vx) * k; look.vy += (ty - look.vy) * k;
+    if (Math.abs(look.vx) < 0.004 && Math.abs(look.vy) < 0.004) { look.vx = look.vy = 0; return; }
+    var dyaw = look.vx * dt, p0 = g.pitch;                            // cursor to the right: turn right
+    g.yaw -= dyaw; s.yaw -= dyaw;                                     // straight into the view as well as the goal, as a drag does: no easing on top
+    g.pitch = OS.clamp(g.pitch + look.vy * dt * (fp ? 1 : 0.7), lim.pmin, lim.pmax); s.pitch += g.pitch - p0;
+    follow.t = Math.max(follow.t, 1.5);                               // steering by hand pauses the auto follow
+  }
+
+  C.step = function (dt) {
+    if (kind === 'walk') { stepLook(dt); stepWalk(dt); }
+    else {
+      if (prompt) setPrompt(null);
+      if (kind === 'cine') return;
+      var px = (keys.arrowright ? 1 : 0) - (keys.arrowleft ? 1 : 0), py = (keys.arrowdown ? 1 : 0) - (keys.arrowup ? 1 : 0);
+      if (px || py) pan(-px * 620 * dt, -py * 620 * dt);
+      if (keys.q) g.yaw -= dt * 1.6;
+      if (keys.e) g.yaw += dt * 1.6;
+    }
+  };
+
+  /* ------------------------------------------------------------------ input */
+  function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
+  function blocked() { return OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen(); }
+  var locked = false, cross = null;
+  C.lockPointer = function () {
+    if (!canvas || !canvas.requestPointerLock) return false;
+    try { var r = canvas.requestPointerLock(); if (r && r.catch) r.catch(function () { /* refused */ }); } catch (e) { return false; }
+    return true;
+  };
+
+  C.attach = function (cv, uiRoot) {
+    canvas = cv;
+    cv.style.touchAction = 'none';
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    document.addEventListener('pointerlockerror', function () { OS.bus.emit('walk:lockrefused', {}); });   // a frame or a browser that will not hand over the mouse
+    document.addEventListener('pointerlockchange', function () { locked = document.pointerLockElement === cv; look.active = false; if (cross) cross.hidden = !locked; OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState()); });
+    try { look.on = OS.store.get('mouselook', true) !== false; } catch (e) { look.on = true; }
+    document.addEventListener('mousemove', function (e) { if (locked && kind === 'walk') rotate(e.movementX || 0, e.movementY || 0); });
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button > 2) return;
+      if (locked) return;
+      try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      look.active = false;
+      if (C.onPress) C.onPress();
+      // a second press right after a click, held down: dragging now turns the view instead of moving it
+      var nowT = performance.now(), turnDrag = e.button === 0 && (kind === 'orbit' || kind === 'top') && nowT - lastTap.t < 380 && Math.abs(e.clientX - lastTap.x) < 28 && Math.abs(e.clientY - lastTap.y) < 28;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: nowT, btn: e.button, mod: e.shiftKey || e.altKey || e.ctrlKey || e.metaKey, moved: 0, turn: turnDrag };
+      if (turnDrag) { lastTap.t = -9999; cv.style.cursor = 'grabbing'; }
+      npointers = Object.keys(pointers).length;
+      gesture = npointers === 2 ? twoStart() : null;
+      C.idle = false;
+    });
+    cv.addEventListener('pointermove', function (e) {
+      var p = pointers[e.pointerId], rect = cv.getBoundingClientRect();
+      if (!p) {
+        if (e.pointerType === 'mouse' && !locked) {
+          if (kind === 'walk' && look.on) {
+            // where the cursor is, measured from the middle of the part of the screen the panels leave free
+            var fw = Math.max(120, rect.width - inset.left - inset.right), fh = Math.max(120, rect.height - inset.top - inset.bottom);
+            look.x = OS.clamp((e.clientX - rect.left - inset.left - fw / 2) / (fw / 2), -1, 1);
+            look.y = OS.clamp((e.clientY - rect.top - inset.top - fh / 2) / (fh / 2), -1, 1);
+            look.active = true;
+            // how fast the cursor is travelling, in pixels a second (stepLook holds the turn back while it is on its way somewhere)
+            var tn = performance.now(), fresh = !!look.pt && tn - look.pt < 60, ddx = fresh ? e.clientX - look.px : 0, ddy = fresh ? e.clientY - look.py : 0;
+            var inst = fresh ? Math.sqrt(ddx * ddx + ddy * ddy) / Math.max(4, tn - look.pt) * 1000 : 0;
+            look.sp = fresh ? (look.sp || 0) * 0.4 + inst * 0.6 : 0;
+            look.px = e.clientX; look.py = e.clientY; look.pt = tn;
+          }
+          if (C.onHover) hoverAt(e.clientX - rect.left, e.clientY - rect.top);
+        }
+        return;
+      }
+      var dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY; p.moved += Math.abs(dx) + Math.abs(dy);
+      if (kind === 'cine') return;
+      if (npointers === 1) {
+        if (p.moved < 4) return;
+        var turn = p.btn === 2 || p.btn === 1 || p.mod || p.turn;
+        if (kind === 'walk') rotate(dx, dy);
+        else if (turn) rotate(dx, dy);
+        else pan(dx, dy);
+      } else if (npointers === 2 && gesture) twoMove();
+    });
+    function up(e) {
+      var p = pointers[e.pointerId]; if (!p) return;
+      delete pointers[e.pointerId]; npointers = Object.keys(pointers).length; gesture = null;
+      var rect = cv.getBoundingClientRect(), wasClick = npointers === 0 && p.moved < 7 && performance.now() - p.t < 600 && p.btn === 0;
+      if (p.turn) {
+        cv.style.cursor = '';
+        // a plain double-click (no drag) zooms in on that spot, as on a map
+        if (wasClick) zoomAt(0.58, e.clientX - rect.left, e.clientY - rect.top);
+        return;
+      }
+      if (wasClick) {
+        lastTap.t = performance.now(); lastTap.x = e.clientX; lastTap.y = e.clientY;
+        if (C.onClick) C.onClick(e.clientX - rect.left, e.clientY - rect.top, e);
+      }
+    }
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('click', function (e) { if (locked && C.onClick) { var z = R().size(); C.onClick(z.w / 2, z.h / 2, e); } });
+    cv.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var rect = cv.getBoundingClientRect(), d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
+      zoomAt(Math.exp(OS.clamp(d, -240, 240) * (e.ctrlKey ? 0.009 : 0.0016)), e.clientX - rect.left, e.clientY - rect.top);
+      C.idle = false;
+    }, { passive: false });
+    cv.addEventListener('pointerleave', function () { look.active = false; look.hold = false; if (C.onHover) C.onHover(null); });
+
+    window.addEventListener('keydown', function (e) {
+      if (typing(e) || blocked() || e.metaKey || e.ctrlKey || e.altKey) return;
+      var k = e.key.toLowerCase();
+      if (k === 'shift') { keys.shift = true; return; }
+      if (k === ' ' || k === 'spacebar') {
+        if (kind === 'walk') { e.preventDefault(); if (!e.repeat) space(); keys.space = true; }
+        return;
+      }
+      if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) >= 0) {
+        if (k === 'e' && kind === 'walk') { if (!e.repeat) C.use(e.shiftKey); e.preventDefault(); return; }
+        if ((k === 'w' || k === 'a' || k === 's' || k === 'd') && kind !== 'walk') return;
+        if ((k === 'w' || k === 'arrowup') && kind === 'walk' && !e.repeat) {
+          var now = performance.now();
+          if (now - mv.lastFwd < 320 && !mv.sprint) { mv.sprint = true; OS.bus.emit('walk:state', C.walkState()); }
+          mv.lastFwd = now;
+        }
+        keys[k] = true; if (k.indexOf('arrow') === 0) e.preventDefault();
+      } else if (k === '+' || k === '=') C.command('zoomIn');
+      else if (k === '-' || k === '_') C.command('zoomOut');
+      else if (k === 'f' && kind !== 'walk') C.command('fit');
+      else if (k === 'v' && kind === 'walk' && !e.repeat) C.setFirstPerson(!fp);
+      else if (k === 'l' && kind === 'walk' && !e.repeat) { if (locked) document.exitPointerLock(); else C.lockPointer(); }
+      else if (k === 't' && kind === 'walk' && !e.repeat && !document.body.classList.contains('is-laptop')) C.setMouseLook(!look.on);   // T for turn: M is the music, Q and E turn the view
+    });
+    window.addEventListener('keyup', function (e) {
+      var k = e.key.toLowerCase();
+      if (k === 'shift') keys.shift = false;
+      else if (k === ' ' || k === 'spacebar') keys.space = false;
+      else {
+        keys[k] = false;
+        if ((k === 'w' || k === 'arrowup') && mv.sprint && !keys.w && !keys.arrowup) { mv.sprint = false; OS.bus.emit('walk:state', C.walkState()); }
+      }
+    });
+    window.addEventListener('blur', function () { keys = {}; mv.sprint = false; btn.up = btn.down = false; look.active = false; });
+
+    // on-screen controls for touch screens: a stick, Use, and a small pad to jump, fly, go down and change the view
+    if (uiRoot) {
+      joy.el = document.createElement('div'); joy.el.className = 'stage-joy'; joy.el.hidden = true;
+      joy.knob = document.createElement('div'); joy.knob.className = 'stage-joy__knob'; joy.el.appendChild(joy.knob);
+      joy.el.setAttribute('aria-label', 'Walk');
+      uiRoot.appendChild(joy.el);
+      var jmove = function (e) {
+        var r = joy.el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, m = r.width / 2 - 14;
+        var x = (e.clientX - cx) / m, y = (e.clientY - cy) / m, l = Math.sqrt(x * x + y * y);
+        var over2 = l > 1.25 ? 1.75 : 1;                          // pushing past the rim runs
+        if (l > 1) { x /= l; y /= l; }
+        joy.x = x * over2; joy.y = y * over2; joy.knob.style.transform = 'translate(' + x * m + 'px,' + y * m + 'px)';
+      };
+      joy.el.addEventListener('pointerdown', function (e) { joy.id = e.pointerId; joy.el.setPointerCapture(e.pointerId); jmove(e); e.preventDefault(); });
+      joy.el.addEventListener('pointermove', function (e) { if (joy.id === e.pointerId) jmove(e); });
+      var jend = function (e) { if (joy.id !== e.pointerId) return; joy.id = null; joy.x = 0; joy.y = 0; joy.knob.style.transform = ''; };
+      joy.el.addEventListener('pointerup', jend); joy.el.addEventListener('pointercancel', jend);
+      useBtn = document.createElement('button'); useBtn.type = 'button'; useBtn.className = 'stage-use'; useBtn.textContent = 'Use'; useBtn.hidden = true;
+      useBtn.addEventListener('click', function () { C.use(false); });
+      uiRoot.appendChild(useBtn);
+      cross = document.createElement('div'); cross.className = 'stage-cross'; cross.hidden = true; uiRoot.appendChild(cross);
+      pad = document.createElement('div'); pad.className = 'stage-pad'; pad.hidden = true;
+      var mk = function (label, cls, down, upFn, title) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'stage-pad__btn ' + cls; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+        b.addEventListener('pointerdown', function (e) { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } down(); });
+        var end = function () { if (upFn) upFn(); };
+        b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+        pad.appendChild(b); return b;
+      };
+      mk('Up', 'is-up', function () { space(); btn.up = true; }, function () { btn.up = false; }, 'Jump. Double tap to fly, hold to rise');
+      mk('Down', 'is-down', function () { btn.down = true; }, function () { btn.down = false; }, 'Hold to sink while flying');
+      mk('View', 'is-view', function () { C.setFirstPerson(!fp); }, null, 'Switch between first and third person');
+      uiRoot.appendChild(pad);
+    }
+  };
+  C.showStick = function (on) {
+    var touch = OS.isTouch();
+    if (joy.el) joy.el.hidden = !(on && touch);
+    if (pad) pad.hidden = !(on && touch);
+    if (useBtn && !on) useBtn.hidden = true;
+    if (!on) { joy.x = 0; joy.y = 0; btn.up = btn.down = false; if (locked) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }
+  };
+
+  var hoverQueued = false, hx = 0, hy = 0;
+  function hoverAt(x, y) { hx = x; hy = y; if (hoverQueued) return; hoverQueued = true; requestAnimationFrame(function () { hoverQueued = false; if (C.onHover) C.onHover({ x: hx, y: hy }); }); }
+
+  function two() { var ids = Object.keys(pointers), a = pointers[ids[0]], b = pointers[ids[1]]; return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) }; }
+  function twoStart() { for (var id in pointers) pointers[id].moved = 99; return two(); }
+  function twoMove() {
+    var n = two(), rect = canvas.getBoundingClientRect();
+    if (gesture.d > 10 && n.d > 10) zoomAt(gesture.d / n.d, n.cx - rect.left, n.cy - rect.top);
+    var da = n.ang - gesture.ang; if (da > PI) da -= 2 * PI; if (da < -PI) da += 2 * PI;
+    g.yaw -= da; s.yaw = g.yaw;
+    if (kind !== 'walk') pan(n.cx - gesture.cx, n.cy - gesture.cy);
+    s.dist = g.dist;
+    gesture = n;
+  }
+})();
