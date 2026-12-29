@@ -116,7 +116,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-filter__pick { flex: none; }
 
 /* ---------- floor picker: reads like a section through the building ---------- */
-.hud-floors { grid-area: floors; justify-self: start; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.hud-floors { grid-area: floors; justify-self: start; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-top: var(--hud-bar-h, 0px); }
 .hud-floors__panel { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 5px; }
 .hud-floors__head { padding: 4px 4px 6px; }
 .hud-floors__list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
@@ -614,6 +614,9 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 .hud-lift__head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 6px 6px; }
 .hud-lift__note { flex: 1; font-size: 12px; color: var(--ink-3); }
 .hud-lift__list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.hud-lift[data-many="1"] { width: 520px; }
+.hud-lift[data-many="1"] .hud-lift__list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row; gap: 2px 6px; }
+.hud-lift[data-many="1"] .hud-lift__here { display: none; }
 .hud-lift__f { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 36px; padding: 2px 8px 2px 2px; flex: none; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: 500 12.5px/1.2 var(--font-body); text-align: left; cursor: pointer; }
 .hud-lift__f:hover, .hud-lift__f:focus-visible { background: var(--panel-2); }
 .hud-lift__f[disabled] { cursor: default; color: var(--ink-3); }
@@ -630,3 +633,19 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 .hud-doors.is-shut .hud-doors__n { opacity: 1; }
 .hud-doors__n b { font: 800 54px/1 var(--font-display); }
 .hud-doors__n em { font: 500 11px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; font-style: normal; color: #B9C4CF; }
+
+
+/* ---------- the Workflows bar under the view switch: just its button until some documents are singled out ---------- */
+.hud-filter[data-say="0"] { min-height: 0; padding: 4px; gap: 0; }
+.hud[data-size="narrow"] .hud-filter[data-say="0"] { width: max-content; }
+.hud[data-size="mid"] .hud-filter { max-width: min(560px, calc(100vw - 336px)); }      /* clear of the card on the right */
+.hud-filter__pick { display: inline-flex; align-items: center; gap: 6px; }
+.hud-filter__pick > span { white-space: nowrap; }
+.hud-menu__tip { display: flex; align-items: flex-start; gap: 8px; margin: 0 2px 8px; padding: 8px 10px; flex: none; border-radius: var(--radius); background: var(--panel-2); font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.hud-menu__tip > svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+/* satellite: the 3D button of the camera column (the other views tilt freely already) */
+.hud-view__t { font: 700 11.5px/1 var(--font-mono); letter-spacing: 0.02em; }
+.hud:not([data-mode="map"]) .hud-view [data-v="tilt"] { display: none; }
+/* the view switch: three layouts, a rule, and Walk, which is on or off in whichever layout shows */
+.hud-modes__sep { flex: none; width: 1px; align-self: stretch; margin: 5px 3px; background: var(--rule); }
+.hud-bar .seg > button.hud-modes__walk[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

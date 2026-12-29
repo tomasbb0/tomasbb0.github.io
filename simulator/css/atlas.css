@@ -261,7 +261,10 @@
 .at-pos__note { font: 600 9px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .at-pos__title .at-seat { align-self: center; flex: none; }
 .at-detail__foot { flex: none; display: grid; gap: 8px; padding: 11px 18px 14px 22px; border-top: 1px solid var(--rule); }
-.at-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px; }
+/* four sizes: side by side where the row is wide enough for the longest name, otherwise two by two */
+.at-detail__enter { container-type: inline-size; }
+.at-sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 7px; }
+@container (min-width: 480px) { .at-sizes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .at-size {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 50px; padding: 7px 9px 8px 10px;
   border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink); text-align: left;

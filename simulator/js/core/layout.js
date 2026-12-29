@@ -7,7 +7,7 @@
   var OS = (root.OS = root.OS || {});
   var PI = Math.PI;
   var CELL = 0.5, RB = 6, WH = 1.15, COR = 2;
-  var DIMS = [{ W: 30, D: 22 }, { W: 38, D: 26 }, { W: 48, D: 30 }];
+  var DIMS = [{ W: 30, D: 22 }, { W: 38, D: 26 }, { W: 48, D: 30 }, { W: 80, D: 34 }];   // the floor plate per company size
   var PHYSICAL = { factory: 1, warehouse: 1, dock: 1, lot: 1, garage: 1, store: 1, ward: 1, clinic: 1 };
   var GROUND = { factory: 'concrete', warehouse: 'concrete', dock: 'concrete', garage: 'concrete', lot: 'asphalt' };
 
@@ -156,21 +156,24 @@
   FP.planZones = function () {
     var self = this, W = this.W, world = this.L.world;
     var x0 = this.ox + 0.75, x1 = -this.ox - 0.75;
-    var ds = this.fl.deptIds.map(function (id) { return world.deptById[id]; });
-    var weights = ds.map(function (d) {
-      var vis = self.fl.visitors.filter(function (id) { return world.people[id].deptId === d.id; }).length;
-      return Math.max(5, d.people.length + vis * 0.6) * (PHYSICAL[d.kind] ? 1.5 : 1);
+    // one zone per unit of the floor: a whole department, or the part of a department that sits on this floor
+    var us = this.fl.units || this.fl.deptIds.map(function (id) {
+      return { deptId: id, staff: world.deptById[id].people, visitors: self.fl.visitors.filter(function (v) { return world.people[v].deptId === id; }) };
     });
-    var tot = weights.reduce(function (a, b) { return a + b; }, 0), span = x1 - x0, minW = Math.min(8, span / ds.length);
+    var weights = us.map(function (u) {
+      return Math.max(5, u.staff.length + u.visitors.length * 0.6) * (PHYSICAL[world.deptById[u.deptId].kind] ? 1.5 : 1);
+    });
+    var tot = weights.reduce(function (a, b) { return a + b; }, 0), span = x1 - x0, minW = Math.min(8, span / us.length);
     var widths = weights.map(function (w) { return Math.max(minW, span * w / tot); });
     var sum = widths.reduce(function (a, b) { return a + b; }, 0);
     widths = widths.map(function (w) { return w * span / sum; });
     var x = x0;
-    ds.forEach(function (d, i) {
-      var xe = i === ds.length - 1 ? x1 : Math.round((x + widths[i]) * 2) / 2;
-      var staff = d.people.map(function (id) { return world.people[id]; });
-      var vis = self.fl.visitors.map(function (id) { return world.people[id]; }).filter(function (p) { return p.deptId === d.id; });
-      self.zones.push({ deptId: d.id, dept: d, kind: d.kind, x0: x, x1: xe, z0: self.zA, z1: self.zS - 0.25, staff: staff, visitors: vis, first: i === 0, last: i === ds.length - 1, southDone: false });
+    us.forEach(function (u, i) {
+      var d = world.deptById[u.deptId];
+      var xe = i === us.length - 1 ? x1 : Math.round((x + widths[i]) * 2) / 2;
+      var staff = u.staff.map(function (id) { return world.people[id]; });
+      var vis = u.visitors.map(function (id) { return world.people[id]; });
+      self.zones.push({ deptId: d.id, dept: d, kind: d.kind, x0: x, x1: xe, z0: self.zA, z1: self.zS - 0.25, staff: staff, visitors: vis, first: i === 0, last: i === us.length - 1, southDone: false });
       x = xe;
     });
     if (W < 1) this.warn.push('bad plate');
@@ -278,6 +281,14 @@
     want.push({ kind: 'special', w: small ? 4 : 5, pri: 5, name: SPECIAL[kinds[0]] || 'STORE', zoneKind: kinds[0] });
     if (this.fl.staff.length > 14) want.push({ kind: 'meeting', w: 5, pri: 6, name: 'MEETING 2' });
     if (this.fl.staff.length > 28) want.push({ kind: 'meeting', w: 4.5, pri: 7, name: 'MEETING 3' });
+    if (this.W >= 60) {
+      // a corporation floor is long and holds up to a hundred people: more rooms along the north side
+      var nst = this.fl.staff.length;
+      if (nst > 40) want.push({ kind: 'kitchen', w: 4.5, pri: 8, name: 'KITCHEN 2', far: true });
+      if (nst > 44) want.push({ kind: 'meeting', w: 5, pri: 8, name: 'MEETING 4' });
+      if (nst > 60) want.push({ kind: 'meeting', w: 4.5, pri: 9, name: 'MEETING 5' });
+      want.push({ kind: 'special', w: 5, pri: 9, name: 'PHONE ROOMS', zoneKind: 'quiet' });
+    }
     function total() { return want.reduce(function (a, r) { return a + r.w; }, 0); }
     // too much to fit: drop the least needed rooms, then shrink offices, then move the last offices onto the open floor
     want.sort(function (a, b) { return a.pri - b.pri || (a.order || 0) - (b.order || 0); });
@@ -287,7 +298,7 @@
     // split between the two sides: kitchen and first meeting room next to the core, offices outward
     var L = [], R = [], lw = 0, rw = 0, capL = xl1 - xl0, capR = xr1 - xr0;
     want.forEach(function (r) {
-      var toLeft = r.kind === 'kitchen' ? true : r.kind === 'meeting' && r.pri === 1 ? false : lw <= rw;
+      var toLeft = r.kind === 'kitchen' ? !r.far : r.kind === 'meeting' && r.pri === 1 ? false : lw <= rw;
       if (toLeft && lw + r.w > capL) toLeft = false;
       if (!toLeft && rw + r.w > capR) toLeft = true;
       if (toLeft) { L.push(r); lw += r.w; } else { R.push(r); rw += r.w; }
@@ -392,10 +403,21 @@
     var podD = 2 * fd + 2 * 1.1, left = [], groups = [], cur = [];
     people.forEach(function (p) { if ((p.reports.length && cur.length) || cur.length >= 10) { groups.push(cur); cur = []; } cur.push(p); });
     if (cur.length) groups.push(cur);
-    var x = rect.x0, z = rect.z0, self = this;
+    var x = rect.x0, z = rect.z0, self = this, pitch = podD + 0.9, maxInRow = 0, inRow = 0;
+    if (this.F.D > 31) {
+      // the deep plate of a corporation: rows of pods of even length, spread over the zone instead of crowding the corridor side
+      var rowsFor = function (cap) {
+        var xx = rect.x0, n = 1, k = 0;
+        groups.forEach(function (g) { var gw = Math.ceil(g.length / 2) * fw; if ((xx + gw > rect.x1 + 0.01 && xx > rect.x0) || (cap && k >= cap)) { xx = rect.x0; n++; k = 0; } xx += gw + 1.6; k++; });
+        return n;
+      };
+      var rowsN = rowsFor(0);
+      if (rowsN > 1) { maxInRow = Math.ceil(groups.length / rowsN); rowsN = rowsFor(maxInRow); pitch = OS.clamp((rect.z1 - rect.z0 - podD) / (rowsN - 1) * 0.8, podD + 0.9, podD + 4.6); }
+    }
     groups.forEach(function (g) {
       var cols = Math.ceil(g.length / 2), w = cols * fw;
-      if (x + w > rect.x1 + 0.01 && x > rect.x0) { x = rect.x0; z += podD + 0.9; }
+      if ((x + w > rect.x1 + 0.01 && x > rect.x0) || (maxInRow && inRow >= maxInRow)) { x = rect.x0; z += pitch; inRow = 0; }
+      inRow++;
       g.forEach(function (p, k) {
         if (z + podD > rect.z1 + 0.01 || x + w > rect.x1 + 0.01) { left.push(p); return; }
         var col = Math.floor(k / 2), north = k % 2 === 0;
@@ -550,7 +572,7 @@
         pts.push({ x: nav.cx(i), z: nav.cz(j) });
       }
       if (!pts.length) pts.push({ x: self.lobby.x, z: self.lobby.z });
-      self.roam[z.deptId] = pts;
+      self.roam[z.deptId] = (self.roam[z.deptId] || []).concat(pts);
       // roaming staff and browsing visitors start on one of those points
       z.staff.concat(z.visitors).forEach(function (p, k) {
         if (self.stations[p.id]) return;
@@ -620,7 +642,7 @@
     });
     // where each tile stands: stacked as a building, or unfolded flat as a map
     var nF = world.floors.length, nS = world.stakeholders.length, FH = OS.Layout.FLOOR_H, W = L.W, D = L.D, gap = 7;
-    var cols = nF <= 2 ? nF : nF <= 4 ? 2 : nF <= 9 ? 3 : 4, rows = Math.ceil(nF / cols);
+    var cols = nF <= 2 ? nF : nF <= 4 ? 2 : nF <= 9 || W > D * 2 ? 3 : 4, rows = Math.ceil(nF / cols);   // a wide plate unfolds in three columns
     var gw = cols * W + (cols - 1) * gap, gd = rows * D + (rows - 1) * gap;
     var ringStack = [], ringMap = [];
     (function () {

@@ -87,13 +87,22 @@
 
   function findDept(world, deptId) {
     var d = world.deptById[deptId];
-    if (d) return { id: d.id, name: d.name, purpose: d.purpose, workflows: d.workflows || [], present: true, floor: d.floor, headId: d.headId };
+    if (d) return { id: d.id, name: d.name, purpose: d.purpose, workflows: d.workflows || [], present: true, floor: d.floor, floors: d.floors && d.floors.length ? d.floors : [d.floor], headId: d.headId };
     var raw = (world.org.departments || []).filter(function (x) { return x.id === deptId; })[0];
     return raw ? { id: raw.id, name: raw.name, purpose: raw.purpose, workflows: raw.workflows || [], present: false, floor: -1, headId: null } : null;
   }
   function floorWords(world, idx) {
     var f = world.floors[idx];
     return !f ? '' : f.label === 'G' ? 'the ground floor' : 'floor ' + f.label;
+  }
+  /* several floors at once (a corporation's department, or visitors spread over it): 'floors 4 and 5', 'floors G to 2' */
+  function floorsWords(world, list) {
+    var seen = {}, idx = (list || []).filter(function (i) { if (seen[i] || !world.floors[i]) return false; seen[i] = 1; return true; }).sort(function (a, b) { return a - b; });
+    if (idx.length < 2) return idx.length ? floorWords(world, idx[0]) : '';
+    var labels = idx.map(function (i) { return world.floors[i].label; });
+    var run = idx[idx.length - 1] - idx[0] === idx.length - 1;
+    if (idx.length === 2) return 'floors ' + labels[0] + ' and ' + labels[1];
+    return 'floors ' + (run ? labels[0] + ' to ' + labels[labels.length - 1] : labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1]);
   }
   function vacant(world, ent) { return ent.kind === 'role' && !ent.people.length; }
 
@@ -341,6 +350,7 @@
         (vacantTitles.length === 1 ? 'Its handoffs' : 'Their handoffs') + ' are not on the map.</span></p>' : '') +
       '<ol class="wf-doclist">' + items + '</ol>' +
       '<button type="button" class="btn btn--primary wf-mapbtn" data-wf-map="' + esc(wf.id) + '"' + (live ? '' : ' disabled') + '>' + icon('satellite', 16) + '<span>Show these documents on the map</span></button>' +
+      '<button type="button" class="btn wf-mapbtn wf-herebtn" data-wf-here="' + esc(wf.id) + '"' + (live ? '' : ' disabled') + '>' + icon('stack', 16) + '<span>See it in the building, the rest see-through</span></button>' +
       (live ? '' : '<p class="wf-docs__off">Nobody sends these documents at this company size.</p>') +
       '</section>';
   }
@@ -375,7 +385,7 @@
   function deptHTML(world, dept, prefix, heading) {
     var wfs = dept.workflows, s = W.summary(dept.id);
     var head = dept.present && dept.headId != null ? world.people[dept.headId] : null;
-    var where = !dept.present ? 'not staffed at this size' : world.floors[dept.floor] ? (world.floors[dept.floor].label === 'G' ? 'ground floor' : 'floor ' + world.floors[dept.floor].label) : '';
+    var where = !dept.present ? 'not staffed at this size' : dept.floors && dept.floors.length > 1 ? floorsWords(world, dept.floors) : world.floors[dept.floor] ? (world.floors[dept.floor].label === 'G' ? 'ground floor' : 'floor ' + world.floors[dept.floor].label) : '';
     var out = '<div class="wf-pad">' +
       '<header class="wf-head">' +
         '<p class="wf-head__kick">Department' + (where ? '<span class="wf-sep" aria-hidden="true"> · </span><span class="sr-only">, </span>' + esc(where) : '') + '</p>' +
@@ -442,6 +452,8 @@
       }
       var map = e.target.closest('[data-wf-map]');
       if (map && inst.root.contains(map) && !map.disabled) OS.showWorkflowOnMap(map.getAttribute('data-wf-map'));
+      var here = e.target.closest('[data-wf-here]');
+      if (here && inst.root.contains(here) && !here.disabled && OS.showWorkflowHere) OS.showWorkflowHere(here.getAttribute('data-wf-here'));
     });
     /* up, down, home and end move between the card headers, as in any accordion */
     inst.on(inst.root, 'keydown', function (e) {
@@ -509,7 +521,7 @@
     var where;
     if (visitors.length) {
       var place = sh.raw && sh.raw.onsite ? PLACES[sh.raw.onsite.place] : '';
-      var dept = world.deptById[sh.onsiteDept], fl = floorWords(world, visitors[0].floor);
+      var dept = world.deptById[sh.onsiteDept], fl = floorsWords(world, visitors.map(function (p) { return p.floor; }));
       where = '<p class="wf-where__t">' + icon('building', 15) + '<span>In the building: <b>' + esc(OS.plural(visitors.length, 'visitor')) + '</b>' +
         (place ? ' ' + esc(place) : '') + (fl ? ' on ' + esc(fl) : '') + (dept ? ' (' + esc(dept.name) + ')' : '') + '</span></p>' +
         '<div class="wf-people">' + visitors.map(function (p) { return OS.ui.personLink(p, { nameOnly: true }); }).join('') + '</div>';

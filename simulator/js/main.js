@@ -53,7 +53,9 @@
     if (['floor', 'stack', 'walk', 'map'].indexOf(mode) < 0 || !OS.world) return;
     if (mode === st.mode) { C.preset(mode); return; }
     // walking keeps what was on screen: one floor after the floor plan, the whole building after "all floors"
-    R.walkAll = mode === 'walk' && st.mode === 'stack';
+    // Walking is done in one of the three layouts: the floor plan, all floors, or the satellite map. It starts in the one that was showing.
+    if (mode === 'walk' && st.mode !== 'walk') R.walkLayout = st.mode === 'stack' || st.mode === 'map' ? st.mode : 'floor';
+    R.walkAll = mode === 'walk' && R.walkLayout === 'stack';
     st.mode = mode;
     R.peel = false;
     S.player.active = mode === 'walk';
@@ -62,8 +64,8 @@
     R.arrange(mode, st.floor);
     C.preset(mode);
     if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
-    if (walkFlows && mode !== 'walk') { walkFlows = false; OS.setFlowFilter(null); }
-    else if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);
+    if (mode === 'map') endFocus();                                 // a singled-out document belongs to the views of the building
+    if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);   // what the Workflows menu picked stays from view to view
     Sat.refresh();
     OS.bus.emit('mode:changed', { mode: mode });
     if (mode === 'floor') visitFloor(st.floor);
@@ -75,7 +77,7 @@
     var changed = i !== st.floor, L = OS.layout, t;
     st.floor = i;
     if (st.mode === 'floor' || st.mode === 'walk') {
-      if (changed && !(st.mode === 'walk' && R.walkAll)) { R.arrange(st.mode, i); if (st.mode === 'floor') C.set({ tx: 0, ty: 0, tz: 0.5 }); }
+      if (changed && !(st.mode === 'walk' && (R.walkAll || R.walkLayout === 'map'))) { R.arrange(st.mode, i); if (st.mode === 'floor') C.set({ tx: 0, ty: 0, tz: 0.5 }); }
       else if (changed) R.focusFloor(i);
       if (st.mode === 'walk' && !(opts && opts.keepPlayer)) C.placePlayer(i, 'lobby');
     } else if (st.mode === 'stack') {
@@ -157,12 +159,31 @@
     if (!sel || sel.deptId !== d.id) OS.selectPerson(d.headId, { locate: st.mode !== 'map' });
     OS.bus.emit('workflow:request', { deptId: d.id, wfId: wfId });
   };
-  OS.setFlowFilter = function (f) {
-    if (f && !(f.all || f.wfId || f.deptId || f.level || f.stage || f.personId != null || f.floor != null)) f = null;
-    st.flowFilter = f || null;
+  /* Which documents are shown. picked: chosen in the Workflows menu or by a click, so it stays from view to view.
+     back: what to return to when a click on one document ends (undefined: nothing was singled out by a click). */
+  var walkFlows = false, focusBack;
+  function applyFilter(f, picked, back) {
+    if (f && !(f.all || f.wfId || f.deptId || f.level || f.stage || f.shId || f.personId != null || f.floor != null || f.flowId != null)) f = null;
+    st.flowFilter = f || null; walkFlows = !!(picked && f); focusBack = back;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });
-  };
+  }
+  OS.setFlowFilter = function (f) { applyFilter(f, false, undefined); };
+  /* A click on one flying document, or on its line, in a view of the building: only that hand-off stays, with the person who
+     sends it, the person who receives it and what they work at. Everything else turns to glass until something else is clicked. */
+  function pickFlow(flow) {
+    Sat.pin(flow); OS.bus.emit('flow:clicked', { flow: flow });
+    if (!flow || st.mode === 'map' || (st.flowFilter && st.flowFilter.flowId === flow.id)) return;
+    applyFilter({ flowId: flow.id }, true, focusBack !== undefined ? focusBack : { f: st.flowFilter, picked: walkFlows });
+  }
+  function endFocus() {
+    if (focusBack === undefined) return false;
+    var b = focusBack; Sat.pin(null); applyFilter(b.f, b.picked, undefined); return true;
+  }
+  OS.focusFlow = function (id) { var f = OS.world && OS.world.flows[id]; if (f) pickFlow(f); };
+  OS.focusedFlow = function () { return focusBack !== undefined && st.flowFilter ? st.flowFilter.flowId : null; };
+  /* the cross on the Workflows bar: a singled-out document gives back what was shown before, anything else clears */
+  OS.clearFlows = function () { if (!endFocus()) applyFilter(null, false, undefined); };
   /* How the workflow lines and documents are coloured: 'none' (one colour), 'stage', 'team' or 'level'. Kept. */
   OS.setFlowColor = function (m) { Sat.setColorBy(m); OS.store.set('flowcolor', Sat.colorBy()); OS.bus.emit('flowcolor:changed', { by: Sat.colorBy() }); };
   /* Between floors: straight through the slabs, or by the lift. Kept. */
@@ -170,17 +191,27 @@
   /* One workflow picked in a view of the building: everything else turns to pale glass, the people who take part stay solid */
   function syncXray() {
     var f = st.flowFilter, ids = null, w = OS.world;
-    if (f && f.wfId && w && w.workflows[f.wfId] && (st.mode === 'walk' || st.mode === 'stack' || st.mode === 'floor') && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) {
-      var seen = {}; ids = [];
-      w.workflows[f.wfId].flows.forEach(function (fid) { var fl = w.flows[fid]; if (!fl) return; [fl.fromId, fl.toId].forEach(function (id) { if (id != null && !seen[id] && w.people[id]) { seen[id] = 1; ids.push(id); } }); });
+    if (f && w && (st.mode === 'walk' || st.mode === 'stack' || st.mode === 'floor') && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) {
+      var list = f.flowId != null ? [f.flowId] : f.wfId && w.workflows[f.wfId] ? w.workflows[f.wfId].flows : null;
+      if (list) {
+        var seen = {}; ids = [];
+        list.forEach(function (fid) { var fl = w.flows[fid]; if (!fl) return; [fl.fromId, fl.toId].forEach(function (id) { if (id != null && !seen[id] && w.people[id]) { seen[id] = 1; ids.push(id); } }); });
+        if (!ids.length) ids = null;
+      }
     }
     if (R.setXray) R.setXray(ids);
+    if (Sat.setOnTop) Sat.setOnTop(!!ids);
   }
   /* Walk view: which documents fly between the desks while the player walks (the Workflows button in the walk options).
      { all: true }, { floor }, { deptId }, { wfId }, { personId } or null for none. It ends when the walk view is left. */
-  var walkFlows = false;
-  OS.setWalkFlows = function (f) { walkFlows = !!f; OS.setFlowFilter(f || null); };
-  OS.walkFlows = function () { return walkFlows && st.mode === 'walk' ? st.flowFilter : null; };
+  OS.setWalkFlows = function (f) { applyFilter(f || null, true, undefined); };
+  OS.walkFlows = function () { return walkFlows ? st.flowFilter : null; };
+  /* from a workflow's card: single that workflow out in a view of the building */
+  OS.showWorkflowHere = function (wfId) {
+    if (!OS.world || !OS.world.workflows[wfId] || !OS.world.workflows[wfId].flows.length) { toast('This workflow is not running at this company size.', 'Not here'); return; }
+    if (st.mode === 'map') OS.setMode('stack');
+    OS.setWalkFlows({ wfId: wfId });
+  };
   OS.showWorkflowOnMap = function (wfId) {
     if (!OS.world || !OS.world.workflows[wfId]) { toast('This workflow is not running at this company size.', 'Not here'); return; }
     if (st.mode !== 'map') OS.setMode('map');
@@ -232,11 +263,23 @@
   }
   OS.camera = function (cmd) { C.command(cmd); };
   /* walking with the whole building on screen, or only the floor the player is on */
-  OS.setWalkAll = function (on) {
-    if (st.mode !== 'walk' || !!on === !!R.walkAll) return;
-    R.walkAll = !!on;
+  /* Which layout is walked in: 'floor' (the floor the player is on), 'stack' (all floors, spread) or 'map' (every floor and
+     every outside party laid flat, as in the satellite view). null when not walking. */
+  OS.walkLayout = function () { return st.mode === 'walk' ? (R.walkLayout || 'floor') : null; };
+  OS.setWalkLayout = function (l) {
+    if (st.mode !== 'walk' || (l !== 'floor' && l !== 'stack' && l !== 'map') || l === (R.walkLayout || 'floor')) return;
+    R.walkLayout = l; R.walkAll = l === 'stack';
     R.arrange('walk', st.floor);
+    Sat.refresh();
     OS.bus.emit('walk:state', C.walkState());
+    OS.bus.emit('walk:layout', { layout: l });
+  };
+  OS.setWalkAll = function (on) { OS.setWalkLayout(on ? 'stack' : 'floor'); };
+  /* the view switch: a layout, or walking on and off. Walking keeps the layout; leaving it gives that layout seen from outside */
+  OS.pickView = function (v) {
+    if (v === 'walk') OS.setMode(st.mode === 'walk' ? (R.walkLayout || 'floor') : 'walk');
+    else if (st.mode === 'walk') OS.setWalkLayout(v);
+    else OS.setMode(v);
   };
 
   /* ------------------------------------------------------------------ shadowing and entering */
@@ -263,7 +306,7 @@
     if (p.outside) { toast('Only employees can be shadowed. Pick someone who works here.', 'Shadow'); return; }
     if (OS.ui && OS.ui.closeOverlay) OS.ui.closeOverlay();
     enterGame();
-    R.walkAll = false;
+    R.walkAll = false; R.walkLayout = 'floor';
     // the view shadowing starts from is handed back when it ends (not when one shadow replaces another)
     if (!(OS.Shadow.active && OS.Shadow.active())) shadowFrom = st.mode !== 'walk' ? { mode: st.mode, orgId: st.orgId, sizeIdx: st.sizeIdx } : null;
     if (st.mode !== 'walk') { st.floor = p.floor; OS.setMode('walk'); OS.bus.emit('floor:changed', { floor: st.floor }); }
@@ -323,18 +366,18 @@
     if (OS.Hud && OS.Hud.menuJustClosed && OS.Hud.menuJustClosed()) return;   // the click that closed a menu does nothing else
     if (st.mode === 'walk' && C.walkState().locked) {                // mouse captured: the click goes to whoever is being looked at
       var who = aimAt(), ap = C.aimPoint(), wf = who == null ? Sat.pick(ap.x, ap.y) : null;
-      if (who != null) { OS.selectPerson(who); var hh = S.ents[who].at || S.ents[who].home; if (hh && hh.ax != null) C.walkTo(hh.ax, hh.az); }
-      else if (wf) { Sat.pin(wf); OS.bus.emit('flow:clicked', { flow: wf }); }
+      if (who != null) { endFocus(); OS.selectPerson(who); var hh = S.ents[who].at || S.ents[who].home; if (hh && hh.ax != null) C.walkTo(hh.ax, hh.az); }
+      else if (wf) pickFlow(wf);
       else dismiss();
       return;
     }
     var id = R.pickPerson(x, y), flow = id == null ? Sat.pick(x, y) : null;
     if (id != null) {
-      OS.selectPerson(id);
+      endFocus(); OS.selectPerson(id);
       if (st.mode === 'walk' && S.ents[id].tile === S.player.tile) { var h = S.ents[id].at || S.ents[id].home; if (h && h.ax != null) C.walkTo(h.ax, h.az); }
       return;
     }
-    if (flow) { Sat.pin(flow); OS.bus.emit('flow:clicked', { flow: flow }); return; }
+    if (flow) { pickFlow(flow); return; }
     if (st.mode === 'walk') {
       if (C.walkState().locked) return;                             // mouse captured: handled above
       dismiss();                                                    // away from the card: it lets go of what it was showing
@@ -349,7 +392,8 @@
   /* a click away from everything: the card lets go of the person, document or workflow it was showing */
   function dismiss() {
     Sat.pin(null);
-    if (OS.Hud && OS.Hud.dismiss) return OS.Hud.dismiss();
+    var ended = endFocus();                                         // a click on nothing: the singled-out document lets go
+    if (OS.Hud && OS.Hud.dismiss) return OS.Hud.dismiss() || ended;
     if (st.selectedId != null) { OS.selectPerson(null); return true; }
     return false;
   }
@@ -424,8 +468,9 @@
     OS.aimed = function () { return aimId; };                       // who lights up while the mouse is captured (for tests)
     C.onPress = function () { if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = 0; } };
     OS.bus.on('floor:changed', function (m) {                       // 'this floor' follows the player up and down
-      if (walkFlows && st.mode === 'walk' && st.flowFilter && st.flowFilter.floor != null && m && m.floor !== st.flowFilter.floor) OS.setFlowFilter({ floor: m.floor });
+      if (walkFlows && st.mode !== 'map' && st.flowFilter && st.flowFilter.floor != null && m && m.floor !== st.flowFilter.floor) OS.setWalkFlows({ floor: m.floor });
     });
+    OS.bus.on('flow:closed', function () { endFocus(); Sat.pin(null); });      // its card was closed
     OS.bus.on('walk:lockrefused', function () { toast('Click the scene or press L to look around', 'The browser kept the cursor'); });
     OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); if (C.aimHot) C.aimHot(false); } });
     OS.bus.on('walk:lock', function (m) {                           // said once: where the cursor went and how to get it back
@@ -445,6 +490,11 @@
     C.onUse = function (to, where, walked) {
       if (fade && !(walked && R.walkAll)) { fade.classList.add('is-on'); setTimeout(function () { fade.classList.remove('is-on'); }, 380); }   // walked up with the whole building on screen: nothing to hide
       OS.setFloor(to, { keepPlayer: true }); C.placePlayer(to, where);
+    };
+    /* on the stairs with one floor on screen: at the foot of the last flight the next floor takes its place, the player stays on the step */
+    C.onStairFloor = function (to) {
+      if (fade) { fade.classList.add('is-on'); setTimeout(function () { fade.classList.remove('is-on'); }, 300); }
+      OS.setFloor(to, { keepPlayer: true }); R.arrange(st.mode, to, true);
     };
     /* the lift arrives: the player stands in the car on the floor that was picked (the doors are the page's, js/hud.js) */
     OS.takeLift = function (to) {
@@ -505,6 +555,7 @@
     if (dbg.atlas && OS.Atlas) setTimeout(function () { if (dbg.atlas === 'rank') OS.Atlas.openRanking({}); else OS.Atlas.openMap({}); }, 350);
     if (dbg.desk != null) setTimeout(function () { var q = OS.world.people[+dbg.desk]; if (!q) return; st.floor = q.floor; OS.setMode('walk'); C.placePlayer(q.floor, { x: S.ents[q.id].home.ax, z: S.ents[q.id].home.az + 1.2 }); OS.selectPerson(q.id); C.deskView(q.id); }, 350);
     if (dbg.walkall) setTimeout(function () { OS.setWalkAll(true); }, 350);
+    if (dbg.walklayout) setTimeout(function () { OS.setWalkLayout(dbg.walklayout); }, 350);
     if (dbg.fly) setTimeout(function () { C.command('fly'); S.player.y = +dbg.fly; }, 450);
     if (dbg.fp) setTimeout(function () { C.setFirstPerson(true); }, 450);
     if (dbg.dept) setTimeout(function () { OS.setFlowFilter({ deptId: dbg.dept }); }, 300);

@@ -18,10 +18,13 @@
   OS.levelIndex = function (id) { for (var i = 0; i < OS.LEVELS.length; i++) if (OS.LEVELS[i].id === id) return i; return id === 'outside' ? 6 : -1; };
   OS.level = function (id) { return id === 'outside' ? OS.OUTSIDE : OS.LEVELS[OS.levelIndex(id)] || OS.LEVELS[4]; };
 
+  /* Four company sizes. `n` is the exact number of employees (outside parties and visitors come on top);
+     OS.headcount in js/core/expand.js turns the three numbers of a dataset into exactly that many people per role. */
   OS.SIZES = [
-    { id: 'startup', name: 'Startup', people: 'about 15 people' },
-    { id: 'mid', name: 'Mid-size', people: 'about 60 people' },
-    { id: 'large', name: 'Large', people: 'about 220 people' }
+    { id: 'startup', name: 'Startup', people: '16 people', n: 16 },
+    { id: 'mid', name: 'Mid-size', people: '64 people', n: 64 },
+    { id: 'large', name: 'Large', people: '256 people', n: 256 },
+    { id: 'corp', name: 'Corporation', people: '1,024 people', n: 1024 }
   ];
   OS.ORG_ORDER = ['insurance', 'bank', 'hospital', 'software', 'lawfirm', 'consulting', 'manufacturer', 'retailer', 'logistics', 'carrental'];
   OS.SH_KINDS = { customer: 'Customer', supplier: 'Supplier', partner: 'Partner', authority: 'Authority', payer: 'Payer' };
@@ -83,7 +86,7 @@
   OS.fmtNum = function (v) { return (Math.round(v * 10) / 10).toLocaleString('en-US'); };
   /* {value: 25, unit: 'min'} -> "25 min"; {value: 3.5, unit: 'h'} -> "3.5 h"; days -> "2 days" */
   OS.fmtTime = function (t) { if (!t) return ''; var u = t.unit === 'days' ? (t.value === 1 ? ' day' : ' days') : ' ' + t.unit; return OS.fmtNum(t.value) + u; };
-  OS.plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); };
+  OS.plural = function (n, one, many) { return (typeof n === 'number' && n >= 1000 ? n.toLocaleString('en-US') : n) + ' ' + (n === 1 ? one : many || one + 's'); };
   OS.initials = function (name) { var p = String(name).split(/\s+/); return ((p[0] || '')[0] || '') + ((p[p.length - 1] || '')[0] || ''); };
 
   OS.reducedMotion = function () { try { return root.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };

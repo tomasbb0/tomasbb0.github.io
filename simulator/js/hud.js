@@ -22,8 +22,8 @@
       hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. The mouse looks around while it is captured: <kbd>Esc</kbd> switches between looking and the cursor, and walking or clicking the scene captures it too (<kbd>T</kbd> off). <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>V</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
       touch: 'Stick to walk, push it past the rim to run. Up jumps, twice flies: hold Up to rise and Down to sink. View switches to first person. Drag to look, tap a person to talk.' },
     { id: 'map', name: 'Satellite', icon: 'satellite', what: 'Every document on the move',
-      hint: 'Every arrow is a document on its way. Click a moving document to see what it is.',
-      touch: 'Every arrow is a document on its way. Tap a moving document to see what it is.' }
+      hint: 'Every arrow is a document on its way. Click a moving document to see what it is. Drag to move. Double-click and keep holding, then drag, to turn and tilt the map.',
+      touch: 'Every arrow is a document on its way. Tap a moving document to see what it is. Twist two fingers to rotate, double-tap and drag to tilt.' }
   ];
   var ACTIVITY = { working: 'Working', walking: 'Walking', meeting: 'In a meeting', 'break': 'On a break' };
   var PLACES = { counter: 'at a service counter', waiting: 'in the waiting area', bed: 'in a treatment bay', browsing: 'looking around', vehicle: 'beside their vehicle', meeting: 'in a meeting room', lobby: 'near the entrance' };
@@ -33,7 +33,8 @@
     { cmd: 'zoomOut', label: 'Zoom out', icon: 'minus' },
     { cmd: 'rotateLeft', label: 'Rotate left', icon: 'rotL' },
     { cmd: 'rotateRight', label: 'Rotate right', icon: 'rotR' },
-    { cmd: 'fit', label: 'Fit the building in view', icon: 'fit' }
+    { cmd: 'fit', label: 'Fit the building in view', icon: 'fit' },
+    { cmd: 'tilt', label: 'Flat from above, and back to 3D. Double-click, keep holding and drag turns and tilts by hand', text: '2D' }
   ];
   var COACH = [
     { title: 'Click a person', touchTitle: 'Tap a person', text: 'The card shows what they are doing right now, who they report to and how their department works, by hand and with AI.' },
@@ -130,17 +131,15 @@
       + '</div>';
 
     h += '<div class="hud-view panel" id="hud-view" role="group" aria-label="Camera">'
-      + CAMERA.map(function (c) { return '<button type="button" class="btn btn--ghost btn--icon" data-hud="cam" data-v="' + c.cmd + '" title="' + c.label + '" aria-label="' + c.label + '">' + ico(c.icon, 18) + '</button>'; }).join('')
+      + CAMERA.map(function (c) { return '<button type="button" class="btn btn--ghost btn--icon" data-hud="cam" data-v="' + c.cmd + '" title="' + c.label + '" aria-label="' + c.label + '">' + (c.text ? '<b class="hud-view__t">' + c.text + '</b>' : ico(c.icon, 18)) + '</button>'; }).join('')
       + '</div>';
 
     h += '<div class="hud-walk panel" id="hud-walk" role="group" aria-label="Moving">'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly (Space twice)">' + ico('send', 16) + '<span>Fly</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-view" aria-pressed="false" title="First person (V)">' + ico('eye', 16) + '<span>First person</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-all" aria-pressed="false" title="Show the whole building while you move (B)">' + ico('stack', 16) + '<span>Whole building</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-follow" aria-pressed="true" title="Auto follow: when you stand still, you follow the person you are shadowing">' + ico('locate', 16) + '<span>Auto follow</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-look" aria-pressed="true" title="Mouse look: walking, clicking the scene or Esc captures the mouse, and it then turns the view. Off: the mouse is never captured by itself (T)">' + ico('hand', 16) + '<span>Mouse look</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="false" title="Capture the mouse now: it turns the view, without limit. Esc gives the cursor back (L)">' + ico('lock', 16) + '<span>Lock mouse</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="menu" data-v="flows" aria-haspopup="true" aria-expanded="false" aria-pressed="false" title="Workflows: choose which documents fly between the desks while you walk">' + ico('route', 16) + '<span>Workflows</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-panels" aria-pressed="false" title="Show the side panels (H)">' + ico('grid', 16) + '<span>Panels</span></button>'
       + '</div>';
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
@@ -153,9 +152,12 @@
       'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey', 'lift', 'doors'].forEach(function (k) { R[k] = $('hud-' + k); });
     R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
 
-    R.modes.innerHTML = MODES.map(function (m, i) {
-      return '<button type="button" data-hud="mode" data-v="' + m.id + '" aria-pressed="false" title="' + m.name + ': ' + m.what.toLowerCase() + ' (' + (i + 1) + ')">' + ico(m.icon) + '<span>' + m.name + '</span></button>';
-    }).join('');
+    // three layouts, and walking: on or off in whichever layout is showing
+    R.modes.innerHTML = ['floor', 'stack', 'map'].map(function (id) {
+      var m = modeInfo(id);
+      return '<button type="button" data-hud="mode" data-v="' + m.id + '" aria-pressed="false" title="' + m.name + ': ' + m.what.toLowerCase() + ' (' + (MODES.indexOf(m) + 1) + ')">' + ico(m.icon) + '<span>' + m.name + '</span></button>';
+    }).join('') + '<i class="hud-modes__sep" aria-hidden="true"></i>'
+      + '<button type="button" class="hud-modes__walk" data-hud="mode" data-v="walk" aria-pressed="false" title="Walk: go inside on foot, in the layout that is showing. Press again to look from outside (3)">' + ico('walk') + '<span>Walk</span></button>';
     R.size.innerHTML = sizeButtons();
 
     R.walk = $('hud-walk');
@@ -198,6 +200,9 @@
         + '<span class="hud-floor__label">' + esc(f.label) + '</span><span class="hud-lift__name">' + esc(f.name) + '</span><span class="hud-lift__here">' + (here ? 'You are here' : '') + '</span></button>';
     });
     R.lift.innerHTML = h + '</div>'; R.lift.hidden = false; S.liftKeys = '';
+    R.lift.setAttribute('data-many', w.floors.length > 8 ? '1' : '0');      // a tall building: two columns, so that every floor is on show
+    var here = R.lift.querySelector('[aria-current]'), list = R.lift.querySelector('.hud-lift__list');
+    if (here && list && list.scrollHeight > list.clientHeight) list.scrollTop = here.offsetTop - list.offsetTop - list.clientHeight / 2 + here.offsetHeight / 2;
     layoutSoon();
   }
   function closeLift() { if (R.lift && !R.lift.hidden) { R.lift.hidden = true; R.lift.innerHTML = ''; layoutSoon(); } clearTimeout(S.liftKeyT); S.liftKeys = ''; }
@@ -241,14 +246,15 @@
   /* the Workflows button in the walk options: lit while documents are being shown, and its tooltip says which */
   function syncFlowsBtn() {
     var b = R.walk && R.walk.querySelector('[data-v="flows"]'); if (!b) return;
-    var f = OS.walkFlows ? OS.walkFlows() : null, o = f ? filterInfo() : null;
+    var f = state().flowFilter, o = f ? filterInfo() : null;
     b.setAttribute('aria-pressed', f ? 'true' : 'false');
     b.title = f ? 'Workflows: showing ' + (o.kind ? o.kind.toLowerCase() + ' ' : '') + o.label + ', ' + OS.plural(o.n, 'document') + '. Click to change' : 'Workflows: choose which documents fly between the desks while you walk';
   }
   function syncMode() {
     var mode = state().mode || 'floor';
-    R.root.setAttribute('data-mode', mode);
-    pressed(R.modes, mode);
+    var lay = mode === 'walk' ? ((OS.walkLayout && OS.walkLayout()) || 'floor') : mode;
+    R.root.setAttribute('data-mode', mode); R.root.setAttribute('data-layout', lay);
+    Array.prototype.forEach.call(R.modes.querySelectorAll('button'), function (b) { var v = b.getAttribute('data-v'); b.setAttribute('aria-pressed', (v === 'walk' ? mode === 'walk' : v === lay) ? 'true' : 'false'); });
     syncFold(); syncFlowsBtn(); syncPins();
     renderHint(); renderFilter(); layout();
   }
@@ -516,23 +522,28 @@
     var w = world(), f = state().flowFilter, o = { kind: '', label: 'All documents', n: w.flows.length };
     if (!f) return o;
     if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
+    else if (f.flowId != null && w.flows[f.flowId]) { var fl0 = w.flows[f.flowId], pa0 = w.people[fl0.fromId], pb0 = w.people[fl0.toId]; o.kind = 'Document'; o.label = fl0.doc; o.n = 1; o.sub = (pa0 ? pa0.title : 'Somebody') + ' to ' + (pb0 ? pb0.title : 'somebody'); }
     else if (f.stage) { o.kind = 'Stage'; o.label = ((OS.Sat.STAGES || []).filter(function (x) { return x.id === f.stage; })[0] || { name: f.stage }).name; o.n = w.flows.filter(function (x) { return x.stage === f.stage; }).length; }
     else if (f.level) { o.kind = 'Level'; o.label = OS.level(f.level).name; o.n = w.flows.filter(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === f.level) || (b && !b.outside && b.level === f.level); }).length; }
+    else if (f.shId) { var sh0 = (w.stakeholders || []).filter(function (x) { return x.id === f.shId; })[0]; o.kind = 'Stakeholder'; o.label = sh0 ? sh0.name : f.shId; o.n = w.flows.filter(function (x) { return x.fromRef === f.shId || x.toRef === f.shId; }).length; }
     else if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
     else if (f.wfId && w.workflows[f.wfId]) { o.kind = 'Workflow'; o.label = w.workflows[f.wfId].wf.name; o.n = w.workflows[f.wfId].flows.length; }
     else if (f.floor != null && w.floors[f.floor]) { o.kind = 'Floor'; o.label = floorName(w.floors[f.floor]) + ': ' + w.floors[f.floor].name; o.n = w.flows.filter(function (x) { return OS.Sat.onFloor(x, f.floor); }).length; }
     else if (f.personId != null && w.people[f.personId]) { o.kind = 'Person'; o.label = w.people[f.personId].name; o.n = w.flows.filter(function (x) { return x.fromId === f.personId || x.toId === f.personId; }).length; }
     return o;
   }
+  /* The Workflows bar hangs under the view switch in every view. It always carries the Workflows button; on the satellite
+     map, and whenever some documents are singled out, it also says which, with a cross that ends it. */
   function renderFilter() {
-    var w = world(), show = !!w && state().mode === 'map';
+    var w = world(), mode = state().mode, show = !!w && !S.start && !doc.body.classList.contains('is-shadowing');
     R.filter.hidden = !show;
     if (!show) return;
-    var o = filterInfo();
-    R.filter.innerHTML = '<span class="hud-filter__what"><span class="kicker">' + (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing') + '</span><b>' + esc(o.label) + '</b></span>'
-      + '<span class="hud-filter__n num">' + OS.plural(o.n, 'document') + '</span>'
-      + (o.kind ? '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="filter-clear" title="Show all documents" aria-label="Clear the filter and show all documents">' + ico('close', 14) + '</button>' : '')
-      + '<button type="button" class="btn btn--sm hud-filter__pick" data-hud="menu" data-v="filter" aria-haspopup="true" aria-expanded="false">Filter by department' + ico('chevDown', 12) + '</button>';
+    var o = filterInfo(), f = state().flowFilter, map = mode === 'map', say = map || !!f;
+    R.filter.setAttribute('data-say', say ? '1' : '0');
+    R.filter.innerHTML = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing') + '</span><b>' + esc(o.label) + '</b></span>'
+        + '<span class="hud-filter__n num">' + (o.sub ? esc(o.sub) : OS.plural(o.n, 'document')) + '</span>'
+        + (o.kind ? '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="filter-clear" title="' + (f && f.flowId != null ? 'Back to what was shown before' : map ? 'Show all documents' : 'Stop showing these documents') + '" aria-label="Stop showing these documents">' + ico('close', 14) + '</button>' : '') : '')
+      + '<button type="button" class="btn btn--sm hud-filter__pick" data-hud="menu" data-v="flows" aria-haspopup="true" aria-expanded="' + (S.menu === 'flows' ? 'true' : 'false') + '" title="Workflows: which documents fly between the desks, how they are coloured, and how they pass between floors">' + ico('route', 14) + '<span>Workflows</span>' + ico('chevDown', 12) + '</button>';
   }
 
   /* ---------- menus: organization type, satellite filter, phone overflow ---------- */
@@ -559,21 +570,24 @@
       });
       h += '</div>';
     } else if (kind === 'flows') {
-      var ff = OS.walkFlows ? OS.walkFlows() : null, selP = selected(), fl = w.floors[state().floor];
+      var ff = state().flowFilter, mapV = state().mode === 'map', selP = selected(), fl = w.floors[state().floor];
       var opt = function (v, title, sub, on, off) {
         return '<button type="button" class="hud-opt" data-hud="flows" data-v="' + esc(v) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (off ? ' disabled' : '') + '><span class="hud-opt__t"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></span><span class="hud-opt__on">' + (on ? ico('check', 16) : '') + '</span></button>';
       };
       var nOf = function (test) { return w.flows.filter(test).length; };
-      h += '<div class="hud-menu__head"><span class="kicker">Workflows on the move</span><span class="hud-menu__note">While you walk</span></div><div class="hud-menu__list scroll">';
+      h += '<div class="hud-menu__head"><span class="kicker">Workflows</span><span class="hud-menu__note">' + (mapV ? 'Documents on the map' : state().mode === 'walk' ? 'Documents on the move while you walk' : 'Documents on the move in the building') + '</span></div><div class="hud-menu__list scroll">';
+      if (!mapV) h += '<p class="hud-menu__tip">' + ico('info', 14) + '<span>Click a flying document or its line: only that hand-off, its two people and their desks stay solid. Everything else turns to glass until you click something else.</span></p>';
       var cb = OS.Sat.colorBy ? OS.Sat.colorBy() : 'none';
       h += '<div class="hud-menu__color"><span class="kicker">Colour by</span><div class="seg" role="group" aria-label="Colour the workflow lines by">' + (OS.Sat.COLOR_MODES || []).map(function (m) {
         return '<button type="button" data-hud="flowcolor" data-v="' + m.id + '" aria-pressed="' + (cb === m.id ? 'true' : 'false') + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>';
-      var vl = OS.Sat.viaLift ? OS.Sat.viaLift() : false;
-      h += '<div class="hud-menu__color"><span class="kicker">Between floors</span><div class="seg" role="group" aria-label="How documents travel between floors">'
-        + '<button type="button" data-hud="flowlift" data-v="0" aria-pressed="' + (vl ? 'false' : 'true') + '" title="A straight line from desk to desk, through the floors">Straight</button>'
-        + '<button type="button" data-hud="flowlift" data-v="1" aria-pressed="' + (vl ? 'true' : 'false') + '" title="To the lift, up or down the shaft, and out of the lift">By the lift</button></div></div>';
-      h += opt('off', 'None', 'Only one document at a time drifts by', !ff);
-      h += opt('all', 'All workflows', OS.plural(w.flows.length, 'document') + ' in ' + OS.plural(Object.keys(w.workflows).length, 'workflow'), !!(ff && ff.all));
+      if (!mapV) {
+        var vl = OS.Sat.viaLift ? OS.Sat.viaLift() : false;
+        h += '<div class="hud-menu__color"><span class="kicker">Between floors</span><div class="seg" role="group" aria-label="How documents travel between floors">'
+          + '<button type="button" data-hud="flowlift" data-v="0" aria-pressed="' + (vl ? 'false' : 'true') + '" title="A straight line from desk to desk, through the floors">Straight</button>'
+          + '<button type="button" data-hud="flowlift" data-v="1" aria-pressed="' + (vl ? 'true' : 'false') + '" title="To the lift, up or down the shaft, and out of the lift">By the lift</button></div></div>';
+      }
+      h += mapV ? opt('off', 'All documents', 'Every document of every workflow', !ff) : opt('off', 'None', 'Only one document at a time drifts by', !ff);
+      if (!mapV) h += opt('all', 'All workflows', OS.plural(w.flows.length, 'document') + ' in ' + OS.plural(Object.keys(w.workflows).length, 'workflow'), !!(ff && ff.all));
       if (fl) h += opt('floor', 'This floor', floorName(fl) + ': ' + OS.plural(nOf(function (x) { return OS.Sat.onFloor(x, fl.index); }), 'document') + ' leave from it or arrive on it', !!(ff && ff.floor != null));
       h += selP ? opt('person', selP.name, 'The person you picked: ' + OS.plural(nOf(function (x) { return x.fromId === selP.id || x.toId === selP.id; }), 'document'), !!(ff && ff.personId === selP.id))
         : opt('person', 'One person', 'Click somebody first, then come back here', false, true);
@@ -583,22 +597,26 @@
         return '<button type="button" class="hud-menu__fold" data-hud="flows-sec" data-v="' + key + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span class="kicker">' + esc(title) + '</span><span class="hud-menu__foldn num">' + count + '</span>' + ico('chevDown', 14) + '</button>'
           + '<div class="hud-menu__group"' + (on ? ' style="max-height:none"' : ' inert') + '>' + body() + '</div>';      // always there, so that opening and closing can glide
       };
+      var wfs = []; w.depts.forEach(function (d) { d.workflows.forEach(function (wf) { var e = w.workflows[wf.id]; if (e && e.flows.length) wfs.push({ wf: wf, d: d, n: e.flows.length }); }); });
+      h += sec('wf', mapV ? 'By workflow' : 'One workflow, the rest see-through', wfs.length, ff && ff.wfId, function () {
+        return wfs.map(function (o) { return opt('wf:' + o.wf.id, o.wf.name, o.d.name + ' · ' + OS.plural(o.n, 'document'), !!(ff && ff.wfId === o.wf.id)); }).join('');
+      });
       var stg = (OS.Sat.STAGES || []).map(function (x) { return { x: x, n: nOf(function (f) { return f.stage === x.id; }) }; }).filter(function (o) { return o.n > 0; });
       var stgSub = { first: 'Where each workflow starts', mid: 'Hand-offs on the way', last: 'What each workflow delivers' };
       h += sec('stage', 'By stage', stg.length, ff && ff.stage, function () {
         return stg.map(function (o) { return opt('stage:' + o.x.id, o.x.name, stgSub[o.x.id] + ': ' + OS.plural(o.n, 'document'), !!(ff && ff.stage === o.x.id)); }).join('');
       });
       var teams = w.depts.filter(function (d) { return nOf(function (x) { return x.deptId === d.id; }) > 0; });
-      h += sec('team', 'By team', teams.length, ff && ff.deptId, function () {
+      h += sec('team', 'By department', teams.length, ff && ff.deptId, function () {
         return teams.map(function (d) { return opt('dept:' + d.id, d.name, OS.plural(nOf(function (x) { return x.deptId === d.id; }), 'document') + ' in ' + OS.plural(d.workflows.length, 'workflow'), !!(ff && ff.deptId === d.id)); }).join('');
+      });
+      var shs = (w.stakeholders || []).map(function (x) { return { x: x, n: nOf(function (f) { return f.fromRef === x.id || f.toRef === x.id; }) }; }).filter(function (o) { return o.n > 0; });
+      if (shs.length) h += sec('sh', 'By stakeholder', shs.length, ff && ff.shId, function () {
+        return shs.map(function (o) { return opt('sh:' + o.x.id, o.x.name, (o.x.kind ? o.x.kind.charAt(0).toUpperCase() + o.x.kind.slice(1) + ' · ' : '') + OS.plural(o.n, 'document') + ' in and out', !!(ff && ff.shId === o.x.id)); }).join('');
       });
       var lv = OS.LEVELS.map(function (L) { return { L: L, n: nOf(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === L.id) || (b && !b.outside && b.level === L.id); }) }; }).filter(function (o) { return o.n > 0; });
       h += sec('level', 'By seniority', lv.length, ff && ff.level, function () {
         return lv.map(function (o) { return opt('level:' + o.L.id, o.L.name, OS.plural(o.n, 'document') + ' sent or received at this level', !!(ff && ff.level === o.L.id)); }).join('');
-      });
-      var wfs = []; w.depts.forEach(function (d) { d.workflows.forEach(function (wf) { var e = w.workflows[wf.id]; if (e && e.flows.length) wfs.push({ wf: wf, d: d, n: e.flows.length }); }); });
-      h += sec('wf', 'By workflow', wfs.length, ff && ff.wfId, function () {
-        return wfs.map(function (o) { return opt('wf:' + o.wf.id, o.wf.name, o.d.name + ' · ' + OS.plural(o.n, 'document'), !!(ff && ff.wfId === o.wf.id)); }).join('');
       });
       h += '</div>';
     } else if (kind === 'more') {
@@ -612,7 +630,13 @@
     }
     return h;
   }
-  function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'flows' ? R.walk.querySelector('[data-v="flows"]') : R.filter.querySelector('[data-v="filter"]') || R.filter; }
+  function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'flows' ? flowsAnchor() : R.filter.querySelector('[data-v="filter"]') || R.filter; }
+  function flowsAnchor() {
+    var a = S.menuFrom, vis = function (el) { return !!(el && el.isConnected !== false && el.offsetParent !== null); };
+    if (vis(a) && a.getAttribute('data-v') === 'flows') return a;
+    a = R.filter.querySelector('[data-v="flows"]'); if (vis(a) && !(S.menuFrom && R.walk.contains(S.menuFrom) && vis(R.walk))) return a;
+    var b = R.walk.querySelector('[data-v="flows"]'); return vis(b) ? b : a;
+  }
   function openMenu(kind) {
     if (S.menu === kind) { closeMenu(true); return; }
     closeMenu(false);
@@ -640,7 +664,7 @@
     if (!a) return;
     var r = a.getBoundingClientRect(), host = (a.closest('.panel') || a).getBoundingClientRect();
     m.style.bottom = 'auto';
-    if (S.menu === 'flows') {                                        // above the walk options, which sit at the bottom of the screen
+    if (S.menu === 'flows' && R.walk.contains(a)) {                  // above the walk options, which sit at the bottom of the screen
       var topEdge = (R.top.getBoundingClientRect().bottom - hud.top) + pad;
       m.style.top = 'auto'; m.style.bottom = Math.round(hud.height - (host.top - hud.top) + 6) + 'px';
       m.style.maxHeight = Math.max(160, host.top - hud.top - topEdge - 6) + 'px';
@@ -651,7 +675,7 @@
     }
     m.style.maxHeight = Math.max(160, hud.height - host.bottom - pad - 6) + 'px';
     m.style.top = Math.round(host.bottom - hud.top + 6) + 'px';
-    var mw = m.offsetWidth, left = S.menu === 'more' ? host.right - mw : S.menu === 'org' ? host.left : r.right - mw;
+    var mw = m.offsetWidth, left = S.menu === 'more' ? host.right - mw : S.menu === 'org' || S.menu === 'flows' ? host.left : r.right - mw;
     if (size() === 'narrow') { m.style.left = pad + 'px'; m.style.right = pad + 'px'; return; }
     m.style.right = 'auto';
     m.style.left = Math.round(Math.max(pad, Math.min(left - hud.left, hud.width - mw - pad))) + 'px';
@@ -703,7 +727,7 @@
     if (!R.root) Hud.init();
     if (S.start) return;
     closeMenu(false); endCoach(false);
-    S.start = true;
+    S.start = true; renderFilter();
     R.root.setAttribute('data-start', '1');
     R.start.hidden = false;
     renderStart();
@@ -714,7 +738,7 @@
   };
   Hud.hideStart = function () {
     if (!S.start) return;
-    S.start = false;
+    S.start = false; renderFilter();
     R.root.setAttribute('data-start', '0');
     R.start.hidden = true; R.start.innerHTML = '';
     syncFold();
@@ -852,6 +876,9 @@
     }
     var tr = top.getBoundingClientRect(), rr = root.getBoundingClientRect();
     doc.documentElement.style.setProperty('--hud-top-h', Math.round(tr.bottom - rr.top) + 'px');
+    // the Workflows bar hangs under the view switch: when that is above the floor list, the list starts below it
+    var fb = R.filter.hidden ? null : R.filter.getBoundingClientRect(), fl0 = R.floors.getBoundingClientRect();
+    root.style.setProperty('--hud-bar-h', fb && sz !== 'narrow' && fb.width && fb.left < fl0.left + 80 ? Math.round(fb.height + 8) + 'px' : '0px');
     insetCache = null;
     placeMenu(); placeCoach();
     var ins = JSON.stringify(Hud.insets());
@@ -979,10 +1006,10 @@
     if (!t || t.disabled || !R.root.contains(t)) return;
     var a = t.getAttribute('data-hud'), v = t.getAttribute('data-v'), p;
     switch (a) {
-      case 'mode': OS.setMode(v); break;
+      case 'mode': if (OS.pickView) OS.pickView(v); else OS.setMode(v); break;
       case 'size': if (OS.setSize && +v !== (world() || {}).sizeIdx) OS.setSize(+v); break;
       case 'org': if (OS.setOrg && v !== ((world() || {}).org || {}).id) OS.setOrg(v); if (!S.start) closeMenu(true); break;
-      case 'menu': openMenu(v); break;
+      case 'menu': S.menuFrom = t; openMenu(v); break;
       case 'floor': OS.setFloor(+v); break;
       case 'cam': if (OS.camera) OS.camera(v); break;
       case 'theme': if (OS.setTheme) OS.setTheme(OS.theme() === 'dark' ? 'light' : 'dark'); closeMenu(false); break;
@@ -1023,17 +1050,17 @@
         if (OS.setWalkFlows) {
           var st2 = state();
           OS.setWalkFlows(v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
-            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
+            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('sh:') === 0 ? { shId: v.slice(3) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
         }
         closeMenu(true); break;
       case 'enter': Hud.hideStart(); break;
       case 'close': OS.selectPerson(null); break;
       case 'find': p = selected(); if (p) OS.selectPerson(p.id, { locate: true }); if (size() === 'narrow') setSheet('peek'); break;
       case 'reports-all': S.showAll = !S.showAll; p = selected(); var el = $('hud-reports'); if (p && el) { el.outerHTML = reportsHtml(p); var b = R.body.querySelector('[data-hud="reports-all"]'); if (b) safe(function () { b.focus({ preventScroll: true }); }); } break;
-      case 'flow-close': S.flow = null; renderBody(false); if (size() === 'narrow' && !selected()) setSheet('peek'); break;
+      case 'flow-close': S.flow = null; bus.emit('flow:closed', {}); renderBody(false); if (size() === 'narrow' && !selected()) setSheet('peek'); break;
       case 'wf-close': S.wfOpen = null; renderBody(true); break;
       case 'hint-close': S.hintOff[state().mode || 'floor'] = 1; OS.store.set('hud.hints', S.hintOff); renderHint(); layout(); break;
-      case 'filter-clear': if (OS.setFlowFilter) OS.setFlowFilter(null); closeMenu(true); break;
+      case 'filter-clear': if (OS.clearFlows) OS.clearFlows(); else if (OS.setFlowFilter) OS.setFlowFilter(null); closeMenu(true); break;
       case 'filter-dept': if (OS.setFlowFilter) OS.setFlowFilter({ deptId: v }); closeMenu(true); break;
       case 'sheet': setSheet(S.sheet === 'peek' ? 'half' : S.sheet === 'half' ? 'full' : 'peek'); break;
       case 'coach-next': startCoach(S.coach + 1); break;
@@ -1054,7 +1081,7 @@
       if (S.menu) closeMenu(true);
       else if (S.coach >= 0) endCoach(true);
       else if (S.start) { if (state().started) Hud.hideStart(); }
-      else if (S.flow) { S.flow = null; renderBody(false); }
+      else if (S.flow) { S.flow = null; bus.emit('flow:closed', {}); renderBody(false); }
       else if (state().selectedId != null || S.sel != null) OS.selectPerson(null);
       else if (S.sheet !== 'peek') setSheet('peek');
       else if (state().mode === 'walk' && !doc.body.classList.contains('is-shadowing') && OS.camera && !touch()) OS.camera('lock');   // nothing left to close: Esc takes the mouse back for looking around (it gives it up by itself, the browser sees to that)
@@ -1066,7 +1093,7 @@
       e.preventDefault(); e.stopPropagation(); return;
     }
     if (overlay || S.start) return;
-    if (k >= '1' && k <= '4' && k.length === 1) { OS.setMode(MODES[+k - 1].id); e.preventDefault(); }
+    if (k >= '1' && k <= '4' && k.length === 1) { if (OS.pickView) OS.pickView(MODES[+k - 1].id); else OS.setMode(MODES[+k - 1].id); e.preventDefault(); }
     else if (k === 'o' || k === 'O') { openChart(); e.preventDefault(); }
     else if (k === 'g' || k === 'G') { openGuide(); e.preventDefault(); }
     else if (k === '?') { help(); e.preventDefault(); }
@@ -1118,7 +1145,7 @@
     bus.on('walk:lift', function (m) { if (m && m.inside) { if (!S.liftQuiet && !S.riding) openLift(); } else { S.liftQuiet = false; closeLift(); } });
     bus.on('walk:liftask', function () { S.liftQuiet = false; if (liftOpen()) closeLift(); else openLift(); });
     ['mode:changed', 'shadow:started', 'world:built'].forEach(function (ev) { bus.on(ev, function () { closeLift(); S.liftQuiet = false; }); });
-    ['filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended'].forEach(function (ev) { bus.on(ev, function () { setTimeout(renderFlowKey, 0); }); });
+    ['filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended'].forEach(function (ev) { bus.on(ev, function () { setTimeout(function () { renderFlowKey(); if (ev.indexOf('shadow') === 0) { renderFilter(); layoutSoon(); } }, 0); }); });
     bus.on('flow:clicked', function (m) {
       if (!m || !m.flow) return;
       S.flow = m.flow; renderBody(false);
@@ -1135,14 +1162,14 @@
     });
     bus.on('walk:state', function (m) {
       if (!R.walk || !m) return;
-      var b = R.walk.querySelectorAll('button');
-      b[0].setAttribute('aria-pressed', m.flying ? 'true' : 'false');
-      b[1].setAttribute('aria-pressed', m.firstPerson ? 'true' : 'false');
-      b[2].setAttribute('aria-pressed', OS.Render && OS.Render.walkAll ? 'true' : 'false');
+      var bf = R.walk.querySelector('[data-hud="walk-fly"]'), bv = R.walk.querySelector('[data-hud="walk-view"]');
+      if (bf) bf.setAttribute('aria-pressed', m.flying ? 'true' : 'false');
+      if (bv) bv.setAttribute('aria-pressed', m.firstPerson ? 'true' : 'false');
       var bl = R.walk.querySelector('[data-hud="walk-look"]'), bk = R.walk.querySelector('[data-hud="walk-lock"]');
       if (bl) bl.setAttribute('aria-pressed', m.mouseLook ? 'true' : 'false');
       if (bk) bk.setAttribute('aria-pressed', m.locked ? 'true' : 'false');
     });
+    bus.on('walk:layout', function () { syncMode(); });
     bus.on('shadow:follow', function (m) { var b = R.walk && R.walk.querySelector('[data-hud="walk-follow"]'); if (b) b.setAttribute('aria-pressed', m && m.on ? 'true' : 'false'); });
     ['shadow:started', 'shadow:ended', 'laptop:opened', 'laptop:closed'].forEach(function (ev) { bus.on(ev, function () { setTimeout(layout, 60); }); });
     bus.on('walk:prompt', function (m) { S.prompt = m && m.text ? String(m.text) : null; renderPrompt(); layoutSoon(); });

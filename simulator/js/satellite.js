@@ -96,9 +96,11 @@
   /* which arrows are emphasized */
   function matches(f, flt) {
     if (!flt) return false;
+    if (flt.flowId != null) return f.id === flt.flowId;            // one document, the one that was clicked
     if (flt.all) return true;
     if (flt.wfId) return f.wfId === flt.wfId;
     if (flt.deptId) return f.deptId === flt.deptId;
+    if (flt.shId) return f.fromRef === flt.shId || f.toRef === flt.shId;       // an outside party: what it sends and what it receives
     if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;
     if (flt.floor != null) return onFloor(f, flt.floor);
     if (flt.stage) return f.stage === flt.stage;
@@ -181,17 +183,17 @@
 
   /* camera-facing ribbons with an arrow head, for a list of items */
   function ribbons(list, mesh, widthPx, flat) {
-    var cam = Rr().camera.position, n = list.length;
+    var cam = Rr().camera.position, n = list.length, ppm1 = Rr().ppm(1);
     var P = new Float32Array(n * ((SEG + 1) * 2 + 3) * 3), CL = new Float32Array(n * ((SEG + 1) * 2 + 3) * 3), I = new Uint32Array(n * (SEG * 6 + 3)), v = 0, ix = 0;
     for (var k = 0; k < n; k++) {
       var it = list[k], p = it.pts, base = v, cr = it.col ? it.col.r : 1, cg = it.col ? it.col.g : 1, cb = it.col ? it.col.b : 1;
-      var mx = p[SEG / 2 * 3] - cam.x, my = p[SEG / 2 * 3 + 1] - cam.y, mz = p[SEG / 2 * 3 + 2] - cam.z;
-      var w = Math.sqrt(mx * mx + my * my + mz * mz) / Rr().ppm(1) * widthPx * 0.5;   // half width in meters
+      var mpp = widthPx * 0.5 / ppm1, w = 0;                         // half width in meters per meter of distance: the same pixels all along the line
       var sx = 0, sy = 0, sz = 0;
       for (var i = 0; i <= SEG; i++) {
         var a = Math.max(0, i - 1), b = Math.min(SEG, i + 1);
         var tx = p[b * 3] - p[a * 3], ty = p[b * 3 + 1] - p[a * 3 + 1], tz = p[b * 3 + 2] - p[a * 3 + 2];
         var vx = cam.x - p[i * 3], vy = cam.y - p[i * 3 + 1], vz = cam.z - p[i * 3 + 2];
+        w = Math.max(0.5, Math.sqrt(vx * vx + vy * vy + vz * vz)) * mpp;
         sx = ty * vz - tz * vy; sy = tz * vx - tx * vz; sz = tx * vy - ty * vx;
         var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1; sx /= sl; sy /= sl; sz /= sl;
         P[v * 3] = p[i * 3] + sx * w; P[v * 3 + 1] = p[i * 3 + 1] + sy * w; P[v * 3 + 2] = p[i * 3 + 2] + sz * w; v++;
@@ -200,7 +202,7 @@
       }
       // arrow head: a fixed size on screen, pointing along the last stretch of the curve
       var he = SEG * 3, hp = (SEG - 1) * 3, dx = p[he] - p[hp], dy = p[he + 1] - p[hp + 1], dz = p[he + 2] - p[hp + 2], dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-      var hl = Math.min(w * 9, it.len * 0.3), hw = w * 3.6, bx = p[he] - dx / dl * hl, by = p[he + 1] - dy / dl * hl, bz = p[he + 2] - dz / dl * hl;
+      var hl = Math.min(w * 12, it.len * 0.3), hw = w * 4.4, bx = p[he] - dx / dl * hl, by = p[he + 1] - dy / dl * hl, bz = p[he + 2] - dz / dl * hl;
       P[v * 3] = bx + sx * hw; P[v * 3 + 1] = by + sy * hw; P[v * 3 + 2] = bz + sz * hw; v++;
       P[v * 3] = bx - sx * hw; P[v * 3 + 1] = by - sy * hw; P[v * 3 + 2] = bz - sz * hw; v++;
       P[v * 3] = p[he]; P[v * 3 + 1] = p[he + 1]; P[v * 3 + 2] = p[he + 2]; v++;
@@ -259,14 +261,14 @@
     }
     // all arrows, faintly (satellite only): rebuilt when the zoom changes enough
     faint.visible = (map && settled) || ambList.length > 0;
-    if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.7, false); mats.faint.opacity = 0.55; }
+    if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.3, false); mats.faint.opacity = 0.6; }
     else if (faint.visible) {
       var key = world.org.id + world.sizeIdx + ':' + Math.round(Math.log(OS.Cam.state.dist) * 5) + ':' + Math.round(OS.Cam.state.yaw * 8);
-      if (key !== faintKey) { faintKey = key; ribbons(items.filter(function (x) { return x.ok; }), faint, 1.5, true); }
+      if (key !== faintKey) { faintKey = key; ribbons(items.filter(function (x) { return x.ok; }), faint, 1.1, true); }
       mats.faint.opacity = (R.theme() === 'dark' ? 0.3 : 0.22) * (Sat.active ? 0.45 : 1);
     }
     hot.visible = hotList.length > 0;
-    if (hot.visible) ribbons(hotList, hot, map ? 2.6 : 3.2, flat);
+    if (hot.visible) ribbons(hotList, hot, onTop ? 2.6 : map ? 1.9 : 2.1, flat);
 
     // packets: each workflow plays its steps in order, again and again
     var arr = packets.instanceMatrix.array, pc = 0, focus = !!Sat.active;
@@ -287,9 +289,9 @@
         if (it.col) packets.setColorAt(pc, it.col);
         sheet(arr, pc++, q.x, q.y + 0.05, q.z, sz * pop, sz * 1.28 * pop, time + i);
         sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
-        act.push({ it: it, x: q.x, y: q.y, z: q.z });
+        act.push({ it: it, x: q.x, y: OS.Cam.state.pitch > 1.3 ? q.y : q.y + 0.05 + sz * 0.64 * pop, z: q.z, w: sz * pop, h: sz * 1.28 * pop });
         var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
-        if (la > 0.02) (R.labelBehind || R.label)(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
+        if (la > 0.02) (onTop ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
       }
       if (r.t >= 1.12) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
     }
@@ -325,31 +327,54 @@
     a[o + 12] = x; a[o + 13] = y + (top ? 0 : h * 0.5); a[o + 14] = z; a[o + 15] = 1;
   }
 
-  /* the flow under the cursor: a moving document first, then an arrow */
+  /* the flow under the cursor: a moving document first (anywhere on its sheet), then the line that passes nearest,
+     measured to the line itself. Lines that are drawn strongly are caught from a little further off than faint ones. */
   Sat.pick = function (cx, cy) {
     if (!world) return null;
-    var R = Rr(), best = null, bd = 22, i, dx, dy, d;
+    var R = Rr(), best = null, bd = 1e9, i, dx, dy, d, top = OS.Cam.state.pitch > 1.3;
     for (i = 0; i < act.length; i++) {
-      if (!R.project(act[i].x, act[i].y, act[i].z, pr)) continue;
-      dx = pr.x - cx; dy = pr.y - cy; d = Math.sqrt(dx * dx + dy * dy) - (act[i].it.hot ? 4 : 0);
-      if (d < bd) { bd = d; best = act[i].it; }
+      var a = act[i];
+      if (!R.project(a.x, a.y, a.z, pr)) continue;
+      var pm = R.ppm(pr.d), rx = Math.max(12, (top ? Math.max(a.w, a.h) : a.w) * pm / 2 + 5), ry = Math.max(14, (top ? Math.max(a.w, a.h) : a.h) * pm / 2 + 5);
+      dx = (pr.x - cx) / rx; dy = (pr.y - cy) / ry; d = dx * dx + dy * dy;
+      if (d <= 1 && d + pr.d * 1e-4 < bd) { bd = d + pr.d * 1e-4; best = a.it; }
     }
     if (best) return best.f;
-    // arrows: the emphasized ones always; the faint ones only when zoomed in far enough to tell them apart
-    bd = 9;
+    bd = 1e9;
     for (i = 0; i < items.length; i++) {
       var it = items[i]; if (!it.ok) continue;
-      if (!it.hot && !it.amb && OS.state.mode !== 'map') continue;
-      var p = it.pts, lim = it.hot || it.amb ? 10 : 5;
-      for (var k = 0; k <= SEG; k += 1) {
-        if (!R.project(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], pr)) continue;
-        if (!it.hot && !it.amb && R.ppm(pr.d) < 5) break;
-        dx = pr.x - cx; dy = pr.y - cy; d = Math.sqrt(dx * dx + dy * dy) * (9 / lim);
-        if (d < bd) { bd = d; best = it; }
+      var strong = it.hot || it.amb;
+      if (!strong && OS.state.mode !== 'map') continue;
+      var p = it.pts, lim = strong ? 7.5 : 4.5, ok0 = R.project(p[0], p[1], p[2], pr), ax = pr.x, ay = pr.y;
+      for (var k = 1; k <= SEG; k++) {
+        var ok1 = R.project(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], pr), bx = pr.x, by = pr.y;
+        if (ok0 && ok1) {
+          if (!strong && R.ppm(pr.d) < 5) break;                       // faint lines only when zoomed in far enough to tell them apart
+          var ex = bx - ax, ey = by - ay, el = ex * ex + ey * ey, t = el > 0 ? OS.clamp(((cx - ax) * ex + (cy - ay) * ey) / el, 0, 1) : 0;
+          dx = ax + ex * t - cx; dy = ay + ey * t - cy; d = Math.sqrt(dx * dx + dy * dy) / lim;
+          if (d <= 1 && d < bd) { bd = d; best = it; }
+        }
+        ok0 = ok1; ax = bx; ay = by;
       }
     }
     return best ? best.f : null;
   };
+  /* for tests: where a flow's line and the documents in the air are on screen right now */
+  Sat.screenLine = function (id) {
+    var it = items[id], out = []; if (!it || !it.ok) return out;
+    for (var k = 0; k <= SEG; k++) if (Rr().project(it.pts[k * 3], it.pts[k * 3 + 1], it.pts[k * 3 + 2], pr)) out.push([pr.x, pr.y]);
+    return out;
+  };
+  Sat.screenDocs = function () {
+    var R = Rr(), top = OS.Cam.state.pitch > 1.3, out = [];
+    act.forEach(function (a) { if (!R.project(a.x, a.y, a.z, pr)) return; var pm = R.ppm(pr.d); out.push({ id: a.it.f.id, x: pr.x, y: pr.y, hw: (top ? Math.max(a.w, a.h) : a.w) * pm / 2, hh: (top ? Math.max(a.w, a.h) : a.h) * pm / 2, hot: !!a.it.hot }); });
+    return out;
+  };
+  Sat.shown = function () { return items.filter(function (it) { return it.hot && it.ok; }).map(function (it) { return it.f.id; }); };
+  /* While the building is see-through for one workflow, its lines and documents are drawn over everything, at full strength */
+  var onTop = false;
+  Sat.setOnTop = function (on) { onTop = !!on; if (mats.hot) { mats.hot.depthTest = !onTop; mats.pack.depthTest = !onTop; mats.hot.opacity = onTop ? 1 : 0.96; } };
+  Sat.onTop = function () { return onTop; };
   Sat.hover = function (flow) { var it = flow ? items[flow.id] : null; if (it !== hoverItem) { hoverItem = it; } };
   /* the world position of a flow's sender and receiver, to frame them */
   Sat.bounds = function (flt) {

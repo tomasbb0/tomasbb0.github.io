@@ -619,7 +619,7 @@
       });
     }
     return '<span class="at-notes__item">' + (side ? '<i class="at-notes__sq" style="width:' + side.toFixed(1) + 'px;height:' + side.toFixed(1) + 'px"></i><span>= ' + esc(label) + ' a year. Plot area is drawn to scale</span>' : '<span>Plot area follows potential</span>') + '</span>'
-      + '<span class="at-notes__item at-notes__item--mid">Estimates for the large company, about 220 people</span>'
+      + '<span class="at-notes__item at-notes__item--mid">Estimates for ' + esc(largeWords()) + '</span>'
       + '<span class="at-notes__item at-notes__n"><svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true"><path class="at-notes__arrow" d="M7 1l5 15-5-3.500L2 16z"/></svg><span>N</span></span>';
   }
   var PAD = { wide: 20, mid: 10, narrow: 10 };
@@ -706,11 +706,13 @@
       + '</button>';
   }
   function posHtml(e, i) { return '<li>' + posRow(e, i, null) + '</li>'; }
+  /* every position is valued at the headcount of the Large company, whatever size the player is in (js/core/extra.js) */
+  function largeWords() { var s = (OS.SIZES || [])[2]; return 'the large company' + (s && s.people ? ', ' + s.people : ''); }
   function sizeButtons(id) {
     var cur = OS.state && typeof OS.state.sizeIdx === 'number' ? OS.state.sizeIdx : 1, here = !M.start && OS.state && OS.state.orgId === id;
     return (OS.SIZES || []).map(function (s, i) {
       var bars = '', k;
-      for (k = 0; k < [1, 3, 5][i]; k++) bars += '<i></i>';
+      for (k = 0; k < [1, 3, 5, 7][i]; k++) bars += '<i></i>';
       return '<button type="button" class="at-size' + (i === cur ? ' is-main' : '') + '" data-at="size" data-v="' + i + '" title="Enter ' + esc(data()[id].company) + ' as a ' + esc(s.name.toLowerCase()) + ' company">'
         + '<span class="at-size__bars" aria-hidden="true">' + bars + '</span><b>' + esc(s.name) + '</b><span>' + esc(s.people) + '</span>'
         + (here && i === cur ? '<em>You are here</em>' : '') + '</button>';
@@ -904,7 +906,7 @@
     return '<div class="at-rk__intro"><dl class="at-rk__defs">'
       + '<div><dt>Absolute</dt><dd>The euros a year a whole company could free up if AI took over those hours for everyone in the position.</dd></div>'
       + '<div><dt>Relative</dt><dd>The share of one person\'s ' + week + '-hour week that AI could take over.</dd></div>'
-      + '<div><dt>What it rests on</dt><dd>Estimates: ' + weeks + ' working weeks a year, an hourly cost of the salary midpoint plus ' + load + ' percent employer social security, and the headcount of the large company, about 220 people.<span data-el="est"></span></dd></div>'
+      + '<div><dt>What it rests on</dt><dd>Estimates: ' + weeks + ' working weeks a year, an hourly cost of the salary midpoint plus ' + load + ' percent employer social security, and the headcount of ' + esc(largeWords()) + '.<span data-el="est"></span></dd></div>'
       + '</dl></div>'
       + '<div class="at-rk__sum" data-el="sum"></div>'
       + '<div class="at-rk__bar"><div class="at-rk__ctl">'

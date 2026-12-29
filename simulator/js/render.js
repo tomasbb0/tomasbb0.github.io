@@ -262,6 +262,65 @@
     add(o.glass, mats.glass, false, false, 5); add(f.glass, mats.glass, false, false, 5);
   }
 
+  /* ------------------------------------------------------------------ staircases that reach the next floor
+     A floor's own geometry has the first flight (west half, rising north to a landing 1.89 m up) and, sunk under its slab,
+     the last flight of the staircase that comes from below (east half, arriving at its front edge). With the floors spread
+     apart, the two flights in between are built here, so that a staircase is whole from slab to slab. R.stairPath is the
+     line a walker takes along it: flight, landing, flight, landing, as far as the next floor. */
+  var ST_RUN = 2.7, ST_RISE = 1.89, ST_XW = 1.45, ST_XE = 3.55;
+  function stairDims(plan) {
+    var up = plan && plan.stairUp; if (!up) return null;
+    var sz = up.z0, zl1 = sz - ST_RUN, zl0 = Math.min(zl1 - 0.9, -plan.D / 2 + 0.65);     // the landing reaches the north wall
+    return { sz: sz, zl0: zl0, zl1: zl1, zl: (zl0 + zl1) / 2 };
+  }
+  function buildStairLinks() {
+    tiles.forEach(function (t) {
+      if (t.link) { t.group.remove(t.link); t.link.geometry.dispose(); t.link = null; }
+      var plan = t.plan, d = plan.type === 'floor' && L.floors[plan.index + 1] ? stairDims(plan) : null; if (!d) return;
+      var H = L.floorH * EXPLODE, g = (H - 2 * ST_RISE) / 2; if (g < 0.4) return;
+      var n = Math.max(6, Math.round(g / 0.21)), tr = ST_RUN / n, rs = g / n, b = new OS.Batch(), i, y;
+      for (i = 0; i < n; i++) {
+        y = ST_RISE + (i + 1) * rs;                                  // second flight: east half, rising to the south
+        b.box(ST_XE, y - rs, d.zl1 + (i + 0.5) * tr, 1.9, rs * 2, tr, 'stair');
+        y = ST_RISE + g + (i + 1) * rs;                              // third flight: west half, rising to the north
+        b.box(ST_XW - 0.03, y - rs, d.sz - (i + 0.5) * tr, 1.9, rs * 2, tr, 'stair');
+      }
+      b.box(2.5, ST_RISE + g - 0.07, d.sz + 0.65, 4.1, 0.14, 1.3, 'stair');                       // landing half way, over the way in
+      b.box(2.5, H - ST_RISE - 0.07, (d.zl0 + d.zl1) / 2, 4.1, 0.14, d.zl1 - d.zl0, 'stair');   // landing under the floor above
+      // a rail on the open side of each flight and round the landings, and four posts that carry the lot
+      for (i = 0; i < 4; i++) b.box(i % 2 ? 4.62 : 0.38, H / 2, i < 2 ? d.zl0 + 0.06 : d.sz + 1.24, 0.12, H, 0.12, 'wallTop');
+      b.box(2.5, ST_RISE + g + 0.5, d.sz + 1.27, 4.1, 0.06, 0.06, 'wallTop'); b.box(2.5, H - ST_RISE + 0.5, d.zl0 + 0.05, 4.1, 0.06, 0.06, 'wallTop');
+      b.box(2.5, ST_RISE + 0.5, d.zl0 + 0.05, 4.1, 0.06, 0.06, 'wallTop');
+      var bk = b.bake(pal), m = new T.Mesh(geo(bk.opaque), mats.opaque);
+      m.castShadow = true; m.receiveShadow = true; m.visible = false;
+      t.group.add(m); t.link = m;
+    });
+    showStairLinks();
+  }
+  /* they belong to the views that spread the floors: gone while the floors move, and where a floor is lifted off to look in */
+  function showStairLinks() {
+    var on = stacked() && trans.t >= 1;
+    for (var i = 0; i < tiles.length; i++) { var t = tiles[i]; if (t.link) t.link.visible = on && !(mode === 'stack' && R.peel && t.plan.index === floorSel); }
+  }
+  /* The way up from floor i to the floor above it, as points { x, z, y, st } in the lower floor's own coordinates, y counted
+     from its slab. st on a point: the number of treads of the flight that ends there. From point sw on, the walker is on
+     the upper floor's own flight. H: how far apart the two slabs are on screen right now (with one floor shown, two flights). */
+  R.stairPath = function (i) {
+    var lo = L && L.floors[i], hi = L && L.floors[i + 1], d = stairDims(lo); if (!d || !hi) return null;
+    var tl = tiles[lo.tile], th = tiles[hi.tile], spread = stacked() && !!tl && !!th && tl.shown && th.shown && th.y - tl.y > 2 * ST_RISE + 0.8;
+    var H = spread ? th.y - tl.y : 2 * ST_RISE, g = (H - 2 * ST_RISE) / 2, n = Math.max(6, Math.round(g / 0.21)), P = [];
+    function add(x, z, y, st) { P.push({ x: x, z: z, y: y, st: st || 0 }); }
+    add(ST_XW, d.sz + 0.5, 0); add(ST_XW, d.sz, 0);
+    add(ST_XW, d.zl1, ST_RISE, 9); add(ST_XW, d.zl, ST_RISE); add(ST_XE, d.zl, ST_RISE); add(ST_XE, d.zl1, ST_RISE);
+    if (spread) {
+      add(ST_XE, d.sz, ST_RISE + g, n); add(ST_XE, d.sz + 0.65, ST_RISE + g); add(ST_XW, d.sz + 0.65, ST_RISE + g); add(ST_XW, d.sz, ST_RISE + g);
+      add(ST_XW, d.zl1, H - ST_RISE, n); add(ST_XW, d.zl, H - ST_RISE); add(ST_XE, d.zl, H - ST_RISE); add(ST_XE, d.zl1, H - ST_RISE);
+    }
+    var sw = P.length - 1;
+    add(ST_XE, d.sz, H, 9); add(ST_XE, d.sz + 0.7, H);
+    return { pts: P, sw: sw, H: H, spread: spread, from: i, to: i + 1, lower: lo.tile, upper: hi.tile };
+  };
+
   /* floor lettering: room names, department names, the big floor number */
   function buildDecals() {
     decalAtlas.reset();
@@ -337,7 +396,7 @@
     theme = th === 'dark' ? 'dark' : 'light';
     applyTheme();
     if (!world) return;
-    tiles.forEach(bakeTile);
+    tiles.forEach(bakeTile); buildStairLinks();
     buildDecals(); R._flip = null;
     labelAtlas.reset(); labelCells = {};
     prepLabels();
@@ -360,6 +419,7 @@
       tiles.push(t);
       bakeTile(t);
     });
+    buildStairLinks();
     buildDecals(); R._flip = null;
     labelAtlas.reset(); labelCells = {};
     prepLabels();
@@ -436,7 +496,7 @@
     var m = new T.Mesh(geo(baked.opaque), mats.flat); m.receiveShadow = true; m.castShadow = false; env.add(m);
     if (baked.glow.count) env.add(new T.Mesh(geo(baked.glow), mats.glow));
     scene.add(env);
-    env.visible = mode !== 'map';
+    env.visible = !flatLay(mode);
   }
   /* soft pools of light on the floors at night */
   function buildPools() {
@@ -488,7 +548,8 @@
   R.setXray = function (ids) {
     var key = ids && ids.length ? ids.slice().sort(function (a, b) { return a - b; }).join(',') : '';
     if (key === xray.key) return;
-    xray.key = key; xray.ids = key ? ids.slice() : null;
+    xray.key = key; xray.ids = key ? ids.slice() : null; xray.set = null;
+    if (xray.ids) { xray.set = {}; xray.ids.forEach(function (id) { xray.set[id] = 1; }); }
     applyXray();
   };
   R.xray = function () { return xray.ids ? xray.ids.slice() : null; };
@@ -664,9 +725,10 @@
   R.lieHeight = function (prop) { return LIE_H[prop] || 0.62; };
 
   /* ------------------------------------------------------------------ arranging the tiles */
+  function flatLay(m) { return m === 'map' || (m === 'walk' && R.walkLayout === 'map'); }      // everything laid flat side by side: the satellite view, and walking in it
   function targetFor(t, m, fsel) {
     var p = t.plan;
-    if (m === 'map') return [p.map.x, 0, p.map.z, true];
+    if (flatLay(m)) return [p.map.x, 0, p.map.z, true];
     if (p.type !== 'floor') return [p.stack.x, 0, p.stack.z, true];
     if (m === 'stack' || (m === 'walk' && R.walkAll)) return [0, p.index * L.floorH * EXPLODE + (m === 'stack' && R.peel && p.index > fsel ? R.PEEL : 0), 0, true];
     if (p.index === fsel) return [0, 0, 0, true];
@@ -680,7 +742,7 @@
       t.fx = t.x; t.fy = t.y; t.fz = t.z; t.tx = g[0]; t.ty = g[1]; t.tz = g[2]; t.willShow = g[3];
       if (g[3] && !t.shown) {
         // a floor coming into view starts where it would be if it had been lifted off
-        if (m !== 'map' && t.plan.type === 'floor') { t.fx = g[0]; t.fz = g[2]; t.fy = g[1] + (t.y >= 0 ? 60 : -60); }
+        if (!flatLay(m) && t.plan.type === 'floor') { t.fx = g[0]; t.fz = g[2]; t.fy = g[1] + (t.y >= 0 ? 60 : -60); }
         t.shown = true;
       }
       if (instant) { t.x = g[0]; t.y = g[1]; t.z = g[2]; t.shown = g[3]; }
@@ -693,7 +755,8 @@
   };
   function applyTiles() {
     tiles.forEach(function (t) { t.group.position.set(t.x, t.y, t.z); t.group.visible = t.shown; });
-    if (env) env.visible = mode !== 'map';
+    if (env) env.visible = !flatLay(mode);
+    showStairLinks();
   }
   function stepTiles(dt) {
     if (trans.t >= 1) return false;
@@ -717,7 +780,7 @@
   function fitShadow() {
     if (!L) return;
     var cx = 0, cy = 0, cz = 0, rad;
-    if (mode === 'map') rad = Math.max(L.mapSize.w, L.mapSize.d) * 0.56;
+    if (flatLay(mode)) rad = Math.max(L.mapSize.w, L.mapSize.d) * 0.56;
     else if (stacked()) { var Hh = (L.floors.length - 1) * L.floorH * EXPLODE + (mode === 'stack' && R.peel ? R.PEEL : 0); cy = Hh / 2; rad = Math.max(L.W, L.D) * 0.8 + Hh * 0.45 + 30; }
     else rad = Math.max(L.W, L.D) * 0.62 + 34;
     var d = rad * 2.2 + 60;
@@ -727,7 +790,7 @@
     var sc = sun.shadow.camera;
     sc.left = -rad; sc.right = rad; sc.top = rad; sc.bottom = -rad; sc.near = 1; sc.far = d + rad * 2.4;
     sc.updateProjectionMatrix();
-    var big = mode === 'map' || stacked() ? 4096 : 2048;
+    var big = flatLay(mode) || stacked() ? 4096 : 2048;
     sun.shadow.mapSize.set(big, big);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
@@ -842,7 +905,9 @@
     for (var i = 0; i < n; i++) {
       var e = ents[i]; if (!e.vis) continue;
       var p = world.people[i];
-      var near = i === sid || i === hov || (selP && (p.managerId === sid || selP.managerId === i));
+      var inv = !!(xray.set && xray.set[i]);
+      if (xray.set && !inv && i !== sid && i !== hov) { e.lv = 0; continue; }       // see-through building: only those who take part are named
+      var near = inv || i === sid || i === hov || (selP && (p.managerId === sid || selP.managerId === i));
       if (stack && !near && p.floor >= 0 && p.floor !== floorSel) { e.lv = 0; continue; }
       var top = e.pose === 'lie' ? (e.lieH || 0.6) + 0.5 : e.pose === 'sit' ? (e.seatH || 0.46) + 1.0 : 1.82;
       var dx = e.wx - cam.x, dy = e.wy - cam.y, dz = e.wz - cam.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -850,7 +915,7 @@
       // readable when a person is at least about 14 px tall; fades out below that
       var a = near ? 1 : OS.clamp((ppm * 1.7 - (map ? 26 : walk ? 12 : 15)) / 12, 0, 1);
       if (walk && !near) a *= OS.clamp((30 - dist) / 8, 0, 1);
-      if (a <= 0.02 || (stacked() && underSlab(e.wx, e.wy + 1, e.wz))) { e.lv = 0; continue; }
+      if (a <= 0.02 || (!inv && stacked() && underSlab(e.wx, e.wy + 1, e.wz))) { e.lv = 0; continue; }
       var sc = near ? 1.08 : OS.clamp(ppm / 26, 0.72, 1);
       want(e, p._cell, e.wx, e.wy + top, e.wz, sc, a, i === sid ? 100 : i === hov ? 95 : near ? 80 : 50 - p.levelIdx * 5 - dist * 0.01);
       if (p.isYou && p._youCell) (walk && lab2.pos ? R.labelBehind : R.label)(p._youCell, e.wx, e.wy + top, e.wz, 1, Math.max(a, OS.clamp((ppm * 1.7 - 6) / 8, 0, 1)), 30);
@@ -862,20 +927,22 @@
     var cam = camera.position;
     var close = OS.Cam && OS.Cam.kind() === 'cine';
     var inside = L && Math.abs(cam.x) < L.W / 2 + 2 && Math.abs(cam.z) < L.D / 2 + 2;   // camera within the building's footprint
+    var flat = flatLay(mode);
     tiles.forEach(function (t) {
       if (!t.shown || !t.cell || close) { t.lv = 0; return; }
       var p = t.plan, x, y, z, cell = t.cell;
       if (p.type === 'floor') {
-        if (mode === 'floor' || (mode === 'walk' && !R.walkAll)) { t.lv = 0; return; }
+        if (mode === 'floor' || (mode === 'walk' && !R.walkAll && !flat)) { t.lv = 0; return; }
         x = t.x - p.W / 2; z = t.z + p.D / 2; y = t.y + 0.4;
-        if (mode === 'map') { x = t.x; z = t.z - p.D / 2; y = 0.2; }
+        if (flat) { x = t.x; z = t.z - p.D / 2; y = mode === 'walk' ? 3.4 : 0.2; }
       } else { x = t.x; y = t.y + (mode === 'map' ? 0.2 : 3.2); z = t.z - (mode === 'map' ? p.D / 2 : 0); }
       var dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       var room = R.ppm(d) * (p.W + 3), sc = OS.clamp(room / cell.w, 0.5, 1);
       if (sc < 0.72 && t.cellShort) { cell = t.cellShort; sc = OS.clamp(room / cell.w, 0.5, 1); }
       var a = p.type === 'floor' ? 1 : OS.clamp((R.ppm(d) * 16 - 30) / 30, 0, 1);
       if (stacked() && p.type !== 'floor' && underSlab(x, y, z)) a = 0;
-      if (mode === 'walk' && p.type === 'floor' && (inside || underSlab(x, y + 0.4, z))) a = 0;
+      if (mode === 'walk' && !flat && p.type === 'floor' && (inside || underSlab(x, y + 0.4, z))) a = 0;
+      if (mode === 'walk' && flat && p.type === 'floor') a = OS.clamp((d - 9) / 8, 0, 1);            // on foot among the plates: a floor's name shows from a little way off
       want(t, cell, x, y, z, sc, a, p.type === 'floor' ? (p.index === floorSel ? 78 : 72) : 64, p.type === 'floor' && mode !== 'map' ? -10 : 4);
     });
   }
@@ -924,7 +991,7 @@
     lab.pos.needsUpdate = true; lab.uv.needsUpdate = true; lab.dim.needsUpdate = true;
     mats.label.uniforms.uView.value.set(size.w, size.h);
     if (labelMesh2) { labelMesh2.geometry.instanceCount = labelN2; lab2.pos.needsUpdate = true; lab2.uv.needsUpdate = true; lab2.dim.needsUpdate = true; mats.label2.uniforms.uView.value.set(size.w, size.h); }
-    var fogFar = mode === 'map' ? 2600 : 900 + camera.position.y * 3;
+    var fogFar = flatLay(mode) ? 2600 : 900 + camera.position.y * 3;
     scene.fog.near = fogFar * 0.45; scene.fog.far = fogFar;
     if (!R.noDraw) renderer.render(scene, camera);
     return moved;

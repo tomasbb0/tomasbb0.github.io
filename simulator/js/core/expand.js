@@ -9,6 +9,14 @@
   var LAST = ['Almeida', 'Batista', 'Carvalho', 'Duarte', 'Esteves', 'Ferreira', 'Gomes', 'Henriques', 'Lopes', 'Martins', 'Nunes', 'Oliveira', 'Pereira', 'Ramos', 'Santos', 'Teixeira', 'Vieira', 'Silva', 'Costa', 'Rocha', 'Müller', 'Schmidt', 'Rossi', 'Bianchi', 'García', 'Fernández', 'Dubois', 'Laurent', 'Novak', 'Kowalski', 'Andersson', 'Nielsen', 'Jansen', 'de Vries', 'Murphy', 'Byrne', 'Smith', 'Taylor', 'Brown', 'Wilson', 'Clark', 'Lewis', 'Walker', 'Hall', 'Young', 'King', 'Wright', 'Scott', 'Green', 'Baker', 'Adams', 'Nelson', 'Hill', 'Campbell', 'Mitchell', 'Roberts', 'Carter', 'Phillips', 'Evans', 'Turner', 'Tanaka', 'Sato', 'Kim', 'Park', 'Chen', 'Wang', 'Li', 'Zhang', 'Singh', 'Patel', 'Khan', 'Ahmed', 'Hassan', 'Ali', 'Okafor', 'Mensah', 'Diallo', 'Ndlovu', 'Haddad', 'Cohen', 'Levi', 'Petrov', 'Ivanov', 'Popescu', 'Horvat', 'Yilmaz', 'Demir', 'Moreau', 'Lindqvist', 'Virtanen', 'Marques', 'Pinto', 'Sousa', 'Cardoso', 'Reis', 'Fonseca'];
   var COMPANIES = ['Alder & Pine', 'Brightside Foods', 'Calder Freight', 'Dunmore Hotels', 'Eastbank Motors', 'Fernhill Dairy', 'Greyrock Mining', 'Hollis Pharma', 'Ironbridge Steel', 'Juniper Cafes', 'Kestrel Air Cargo', 'Larkfield Textiles', 'Mossgate Builders', 'Northwind Energy', 'Oakhurst Schools', 'Pinecrest Clinics', 'Quayside Marine', 'Redfern Plastics', 'Silverline Transit', 'Thornbury Farms'];
 
+  /* Per size: how floors fill up, and how many copies of every document flow travel between different pairs of people.
+     cap: people on a floor, max: zones on a floor. Startup and mid-size companies share floors, a large company gives
+     every department a floor of its own. A corporation (`part`) also keeps every floor to one department, but a
+     department is cut into parts of at most about `part` people, two to a floor: two wings around the core. */
+  var FLOORS = [{ cap: 9, max: 4 }, { cap: 16, max: 2 }, { cap: 9999, max: 1 }, { cap: 9999, max: 2, part: 50 }];
+  var COPIES = [1, 1, 2, 4];
+  var WIDE = 14, SNAP = 4;
+
   /* fill the placeholders of a task template */
   OS.fillTask = function (tpl, r) {
     return String(tpl).replace(/\{(\w+)\}/g, function (m, k) {
@@ -58,8 +66,119 @@
     return { depts: (org.departments || []).map(function (d) { return d.id; }), roles: roles, docs: docs, workflows: wfs, stakeholders: (org.stakeholders || []).map(function (s) { return s.id; }), quests: (org.quests || []).map(function (q) { return q.id; }) };
   };
 
+  /* ------------------------------------------------------------------ headcount
+     How many people hold each role at each company size. A dataset gives three numbers per role,
+     sizes: [startup, mid, large], which are the shape of the company. The app needs exact totals
+     (OS.SIZES[i].n: 16, 64, 256 and 1,024 employees), so the numbers are fitted here:
+       sizes 0 to 2   start from the dataset and move people into (or out of) the senior and staff roles,
+                      in proportion to their size, until the total is exact. A role that has nobody stays
+                      empty, the other levels keep the dataset's numbers, and no role shrinks as the company grows.
+       size 3         grows the fitted Large company by level: C-suite and department heads stay as they are,
+                      every manager role gets one manager for every nine direct reports (a manager role nobody
+                      reports to triples), seniors, staff and interns take the rest in proportion.
+     A dataset whose own total is far from the target (the small sample) keeps its numbers, and four times
+     its Large total at size 3. Pure: depends on the dataset only. Returns { roleId: n } for execs and roles. */
+  var HC = typeof WeakMap === 'function' ? new WeakMap() : null;
+  /* n whole units split over the weights: largest remainder, ties to the bigger weight, then to the earlier one */
+  function share(n, weights) {
+    var W = 0, out = [], order = [], rest = n, i;
+    for (i = 0; i < weights.length; i++) W += weights[i];
+    if (!(W > 0) || n <= 0) return weights.map(function () { return 0; });
+    for (i = 0; i < weights.length; i++) { var q = n * weights[i] / W, f = Math.floor(q + 1e-9); out.push(f); rest -= f; order.push({ i: i, r: q - f, w: weights[i] }); }
+    order.sort(function (a, b) { return (Math.abs(b.r - a.r) > 1e-9 ? b.r - a.r : 0) || b.w - a.w || a.i - b.i; });
+    for (i = 0; i < rest; i++) out[order[i % order.length].i]++;
+    return out;
+  }
+  function hcItems(org) {
+    var items = [];
+    (org.execs || []).forEach(function (e, i) { items.push({ id: e.id, level: 'exec', sizes: e.sizes || [], top: i === 0, boss: null }); });
+    (org.departments || []).forEach(function (d) {
+      (d.roles || []).forEach(function (ro, ri) { items.push({ id: ro.id, level: ro.level, sizes: ro.sizes || [], top: false, boss: ri === 0 ? null : (ro.reportsTo || d.roles[0].id) }); });
+    });
+    return items;
+  }
+  var GROW = [['senior', 'staff'], ['intern'], ['manager'], ['director'], ['exec']];
+  function hcFit(items, v, floorOf, target) {
+    var sum = 0, t, i;
+    for (i = 0; i < v.length; i++) sum += v[i];
+    var diff = target - sum;
+    for (t = 0; t < GROW.length && diff !== 0; t++) {
+      var idx = [], w = [];
+      for (i = 0; i < items.length; i++) {
+        if (GROW[t].indexOf(items[i].level) < 0 || items[i].top) continue;
+        var room = diff > 0 ? v[i] : v[i] - floorOf(i);
+        if (room > 0) { idx.push(i); w.push(room); }
+      }
+      if (!idx.length) continue;
+      var take = diff > 0 ? diff : Math.min(-diff, w.reduce(function (a, b) { return a + b; }, 0));
+      var parts = share(take, w);
+      for (i = 0; i < idx.length; i++) v[idx[i]] += diff > 0 ? parts[i] : -parts[i];
+      diff += diff > 0 ? -take : take;
+    }
+    return v;
+  }
+  function hcCorp(items, large, target) {
+    var byId = {}, v = large.slice(), i, mgr = [], ic = [], reports = {};
+    items.forEach(function (it, k) { byId[it.id] = k; });
+    function bossOf(k) { var b = items[k].boss, guard = 0; while (b != null && byId[b] != null && large[byId[b]] === 0 && guard++ < 12) b = items[byId[b]].boss; return b != null && byId[b] != null ? byId[b] : -1; }
+    items.forEach(function (it, k) {
+      if (!large[k]) return;
+      if (it.level === 'manager') mgr.push(k); else if (it.level === 'senior' || it.level === 'staff' || it.level === 'intern') ic.push(k);
+      var b = bossOf(k); if (b >= 0) (reports[b] = reports[b] || []).push(k);
+    });
+    var fixed = 0;
+    for (i = 0; i < items.length; i++) if (mgr.indexOf(i) < 0 && ic.indexOf(i) < 0) fixed += large[i];
+    var icW = ic.map(function (k) { return large[k]; });
+    mgr.forEach(function (k) { v[k] = Math.round(large[k] * 3); });
+    for (var pass = 0; pass < 8; pass++) {
+      var m = 0; mgr.forEach(function (k) { m += v[k]; });
+      var parts = share(Math.max(0, target - fixed - m), icW);
+      ic.forEach(function (k, q) { v[k] = Math.max(large[k], parts[q]); });
+      var changed = false;
+      mgr.forEach(function (k) {
+        var R = 0; (reports[k] || []).forEach(function (q) { R += v[q]; });
+        // a manager of people: one for every nine direct reports. A manager role nobody reports to (a counsel, a risk manager) simply triples
+        var n = R > 0 ? Math.max(large[k], Math.round(R / 9)) : Math.round(large[k] * 3);
+        if (R / n > 12) n = Math.ceil(R / 12);
+        if (n !== v[k]) { v[k] = n; changed = true; }
+      });
+      if (!changed) break;
+    }
+    // the passes may stop one step short of settling: whatever is left over goes to (or comes from) seniors and staff
+    return hcFit(items, v, function (k) { return large[k]; }, target);
+  }
+  function hcBuild(org) {
+    var items = hcItems(org), all = [], prev = null, s;
+    function near(total, target) { return Math.abs(total - target) <= target * 0.25; }
+    var full = true;
+    for (s = 0; s < 3; s++) {
+      var raw = items.map(function (it) { return it.sizes[s] || 0; });
+      var v = raw.map(function (n, k) { return prev ? Math.max(n, prev[k]) : n; });
+      var target = OS.SIZES[s].n, ok = near(raw.reduce(function (a, b) { return a + b; }, 0), target);
+      if (s === 2) full = ok;
+      if (ok) hcFit(items, v, (function (p, vv) { var lo = vv.map(function (n, k) { return Math.max(p ? p[k] : 0, Math.min(n, 1)); }); return function (k) { return lo[k]; }; })(prev, v), target);
+      all.push(v); prev = v;
+    }
+    var largeTotal = prev.reduce(function (a, b) { return a + b; }, 0);
+    all.push(hcCorp(items, prev, full ? OS.SIZES[3].n : largeTotal * 4));
+    return all.map(function (v) { var o = {}; items.forEach(function (it, k) { o[it.id] = v[k]; }); return o; });
+  }
+  OS.headcounts = function (org) {
+    var c = HC && HC.get(org);
+    if (!c) { c = hcBuild(org); if (HC) HC.set(org, c); }
+    return c;
+  };
+  OS.headcount = function (org, sizeIdx) { return OS.headcounts(org)[OS.clamp(sizeIdx | 0, 0, OS.SIZES.length - 1)]; };
+  /* visitors of an outside party inside the building: the dataset gives three numbers, a corporation has one and a half times the Large one */
+  OS.visitorCount = function (onsite, sizeIdx) {
+    var c = (onsite && onsite.count) || [];
+    return sizeIdx >= 3 ? Math.round((c[2] || 0) * 1.5) : c[sizeIdx] || 0;
+  };
+
   OS.buildWorld = function (org, sizeIdx, seed) {
     if (OS.applyExtras) OS.applyExtras();
+    sizeIdx = OS.clamp(sizeIdx | 0, 0, OS.SIZES.length - 1);
+    var hc = OS.headcount(org, sizeIdx);
     var r = OS.rng(OS.hash(org.id + '|' + sizeIdx + '|' + (seed || 0)));
     var people = [], roles = {}, usedNames = {};
     var execDept = org.departments.filter(function (d) { return d.kind === 'exec'; })[0] || org.departments[org.departments.length - 1];
@@ -86,10 +205,10 @@
     org.departments.forEach(function (d) { d.roles.forEach(function (ro) { role(ro.id, ro.title, ro.level, d.id, ro); }); });
 
     // ---- staff
-    org.execs.forEach(function (e) { for (var k = 0; k < e.sizes[sizeIdx]; k++) person(roles[e.id], { isExec: true, station: 'office' }); });
+    org.execs.forEach(function (e) { for (var k = 0; k < (hc[e.id] || 0); k++) person(roles[e.id], { isExec: true, station: 'office' }); });
     org.departments.forEach(function (d) {
       d.roles.forEach(function (ro, ri) {
-        for (var k = 0; k < ro.sizes[sizeIdx]; k++) person(roles[ro.id], { isHead: ri === 0, station: ro.station || (ro.level === 'director' ? 'office' : 'desk') });
+        for (var k = 0; k < (hc[ro.id] || 0); k++) person(roles[ro.id], { isHead: ri === 0, station: ro.station || (ro.level === 'director' ? 'office' : 'desk') });
       });
     });
     var staffCount = people.length;
@@ -123,6 +242,26 @@
         people[pid].managerId = best; people[best].reports.push(pid);
       });
     });
+    // A corporation is too wide for the reporting lines of the dataset: a department head would end up with
+    // forty people. Whoever has more than WIDE direct reports hands groups of seniors, staff or interns of one
+    // role to team leads, the largest group first, until no more than WIDE report directly: a group keeps one
+    // lead for every nine people and the others report to a lead of their own role. Managers always stay direct.
+    if (sizeIdx >= 3) {
+      people.slice().forEach(function (b) {
+        if (b.reports.length <= WIDE) return;
+        var groups = {}, order = [];
+        b.reports.forEach(function (id) { var q = people[id]; if (q.levelIdx < 3) return; if (!groups[q.roleId]) { groups[q.roleId] = []; order.push(q.roleId); } groups[q.roleId].push(id); });
+        var pos = {}; order.forEach(function (rid, i) { pos[rid] = i; });
+        order.sort(function (x, y) { return groups[y].length - groups[x].length || pos[x] - pos[y]; });
+        order.forEach(function (rid) {
+          var g = groups[rid]; if (g.length < 5 || b.reports.length <= WIDE) return;
+          var k = Math.ceil(g.length / 9), moved = {};
+          g.slice(0, k).forEach(function (id) { people[id].isLead = true; });
+          g.slice(k).forEach(function (id, i) { var lead = people[g[i % k]]; people[id].managerId = lead.id; lead.reports.push(id); moved[id] = 1; });
+          b.reports = b.reports.filter(function (id) { return !moved[id]; });
+        });
+      });
+    }
 
     // ---- departments present at this size, with a seating order that keeps teams together
     var depts = [], deptById = {};
@@ -138,24 +277,48 @@
           walk(people[id].reports.slice().sort(function (a, b) { return people[a].levelIdx - people[b].levelIdx || a - b; }));
         });
       })(ids);
-      var o = { id: d.id, name: d.name, purpose: d.purpose, kind: d.kind, exec: d.exec, meetings: d.meetings || [], workflows: d.workflows || [], people: order, headId: order[0], floor: 0, raw: d };
+      var o = { id: d.id, name: d.name, purpose: d.purpose, kind: d.kind, exec: d.exec, meetings: d.meetings || [], workflows: d.workflows || [], people: order, headId: order[0], floor: 0, floors: [], raw: d };
       depts.push(o); deptById[d.id] = o;
     });
 
-    // ---- floors: large gives every department its own floor, smaller sizes share
-    var cfg = [{ cap: 9, max: 4 }, { cap: 16, max: 2 }, { cap: 9999, max: 1 }][sizeIdx];
-    var floors = [];
+    // ---- floors (see FLOORS). A floor holds units: { deptId, kind, part, parts, staff, visitors, floor }, one zone each.
+    //      floor.deptIds lists each department once, dept.floors every floor the department is on, dept.floor the first.
+    var cfg = FLOORS[sizeIdx];
+    function splitDept(d, k) {
+      var ids = d.people, n = ids.length;
+      if (k <= 1) return [ids.slice()];
+      // a team starts at everyone who reports to the head, to an executive or to somebody in another department
+      var start = ids.map(function (id, i) { var m = people[id].managerId; return i === 0 || m == null || people[m].deptId !== d.id || people[m].isHead || people[m].isExec; });
+      var cuts = [0], j, q;
+      for (j = 1; j < k; j++) {
+        var ideal = Math.round(n * j / k), best = ideal, bd = 1e9, prev = cuts[cuts.length - 1];
+        for (q = ideal - SNAP; q <= ideal + SNAP; q++) if (q > prev + SNAP && q < n - SNAP && start[q] && Math.abs(q - ideal) < bd) { bd = Math.abs(q - ideal); best = q; }
+        cuts.push(Math.max(best, prev + 1));
+      }
+      cuts.push(n);
+      var out = [];
+      for (j = 0; j < k; j++) out.push(ids.slice(cuts[j], cuts[j + 1]));
+      return out;
+    }
+    var floors = [], unitsOf = {};
     depts.forEach(function (d) {
-      var f = floors[floors.length - 1];
-      var n = d.people.length;
-      if (!f || f.deptIds.length >= cfg.max || f.count + n > cfg.cap) { f = { index: floors.length, deptIds: [], count: 0, staff: [], visitors: [] }; floors.push(f); }
-      f.deptIds.push(d.id); f.count += n; d.floor = f.index;
-      d.people.forEach(function (id) { people[id].floor = f.index; f.staff.push(id); });
+      // a corporation: full floors of cfg.max parts each (a department of a handful of people stays in one piece)
+      var nd = d.people.length, parts = splitDept(d, !cfg.part || nd < 20 ? 1 : cfg.max * Math.ceil(nd / (cfg.max * cfg.part)));
+      unitsOf[d.id] = parts.map(function (ids, i) { return { deptId: d.id, kind: d.kind, part: i, parts: parts.length, staff: ids, visitors: [], floor: 0 }; });
+      unitsOf[d.id].forEach(function (u) {
+        var f = floors[floors.length - 1], n = u.staff.length;
+        if (!f || f.units.length >= cfg.max || f.count + n > cfg.cap || (cfg.part && f.deptIds[0] !== d.id)) { f = { index: floors.length, deptIds: [], units: [], count: 0, staff: [], visitors: [] }; floors.push(f); }
+        f.units.push(u); f.count += n; u.floor = f.index;
+        if (f.deptIds.indexOf(d.id) < 0) f.deptIds.push(d.id);
+        if (d.floors.indexOf(f.index) < 0) d.floors.push(f.index);
+        u.staff.forEach(function (id) { people[id].floor = f.index; f.staff.push(id); });
+      });
+      d.floor = d.floors[0];
     });
     floors.forEach(function (f) {
       f.label = f.index === 0 ? 'G' : String(f.index);
-      f.name = f.deptIds.map(function (id) { return deptById[id].name; }).join(' + ');
-      f.kinds = f.deptIds.map(function (id) { return deptById[id].kind; });
+      f.name = f.deptIds.map(function (id) { var d = deptById[id]; return d.name + (d.floors.length > 1 ? ' (' + (d.floors.indexOf(f.index) + 1) + ' of ' + d.floors.length + ')' : ''); }).join(' + ');
+      f.kinds = f.units.map(function (u) { return u.kind; });
     });
 
     // ---- outside stakeholders: a site each, with their own people there, plus visitors inside the building
@@ -168,13 +331,15 @@
         var p = person(ro, { outside: true, stakeholderId: s.id, atSite: true, floor: -1, siteIdx: i, siteSlot: k, station: 'site', deptId: null });
         sh.repIds.push(p.id);
       }
-      var os = s.onsite;
-      if (os && deptById[os.dept] && os.count[sizeIdx] > 0) {
+      var os = s.onsite, nv = os && deptById[os.dept] ? OS.visitorCount(os, sizeIdx) : 0;
+      if (nv > 0) {
         sh.onsiteDept = os.dept;
-        for (var v = 0; v < os.count[sizeIdx]; v++) {
-          var q = person(ro, { outside: true, stakeholderId: s.id, atSite: false, floor: deptById[os.dept].floor, deptId: os.dept, place: os.place, station: 'visitor', tasks: os.doing });
+        var us = unitsOf[os.dept];                         // a department on several floors has its visitors on all of them
+        for (var v = 0; v < nv; v++) {
+          var u = us[v % us.length];
+          var q = person(ro, { outside: true, stakeholderId: s.id, atSite: false, floor: u.floor, deptId: os.dept, place: os.place, station: 'visitor', tasks: os.doing });
           q.task = OS.fillTask(os.doing[q.seed % os.doing.length], OS.rng(q.seed));
-          sh.visitorIds.push(q.id); floors[q.floor].visitors.push(q.id);
+          sh.visitorIds.push(q.id); floors[q.floor].visitors.push(q.id); u.visitors.push(q.id);
         }
       }
       stakeholders.push(sh); shById[s.id] = sh;
@@ -207,7 +372,7 @@
     depts.forEach(function (d) {
       d.workflows.forEach(function (wf) {
         var entry = (workflows[wf.id] = { wf: wf, deptId: d.id, flows: [] });
-        var copies = sizeIdx === 2 ? 2 : 1;
+        var copies = COPIES[sizeIdx];
         wf.flows.forEach(function (f, order) {
           for (var k = 0; k < copies; k++) {
             var fromSh = !!shById[f.from], toSh = !!shById[f.to];

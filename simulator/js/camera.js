@@ -28,7 +28,7 @@
   var lastTap = { t: -9999, x: 0, y: 0 };   // the last plain click, to recognise double-click-and-drag
   var EYE = 1.6, BODY = 1.78, SLAB = 0.3, WALL = 1.25, GROUND = -0.3;
   C.idle = false;
-  C.onClick = null; C.onHover = null; C.onAim = null; C.onUse = null; C.onFloor = null; C.onMove = null; C.onPress = null;
+  C.onClick = null; C.onHover = null; C.onAim = null; C.onUse = null; C.onFloor = null; C.onStairFloor = null; C.onMove = null; C.onPress = null;
   C.state = s; C.goal = g;
 
   function R() { return OS.Render; }
@@ -57,10 +57,10 @@
     var W = L.W, D = L.D;
     auto = null; cine = null;
     if (mode === 'map') {
-      kind = 'top'; lim = { dmin: 14, dmax: 2000, pmin: 1.555, pmax: 1.555 };
-      var d = C.fitDist(L.mapSize.w / 2, 0, L.mapSize.d / 2, 1.555, 0);
-      lim.dmax = d * 1.5;
-      C.set({ tx: 0, ty: 0, tz: 0, yaw: 0, pitch: 1.555, dist: d }, instant);
+      kind = 'top'; lim = { dmin: 14, dmax: 2000, pmin: 0.3, pmax: 1.555 };       // the same angle as the floor plan; it turns and tilts, down to flat from above
+      var d = C.fitDist(L.mapSize.w / 2, 0, L.mapSize.d / 2, 0.92, 0);
+      lim.dmax = d * 1.6;
+      C.set({ tx: 0, ty: 0, tz: 0, yaw: 0, pitch: 0.92, dist: d }, instant);
     } else if (mode === 'stack') {
       kind = 'orbit'; var H = (L.floors.length - 1) * L.floorH * R().EXPLODE;
       var ds = C.fitDist(W / 2, H / 2 + 3, D / 2, 0.5, 0.62);
@@ -90,6 +90,7 @@
     else if (cmd === 'rotateLeft') g.yaw -= PI / 4;
     else if (cmd === 'rotateRight') g.yaw += PI / 4;
     else if (cmd === 'fit') C.preset(OS.state.mode);
+    else if (cmd === 'tilt') { if (kind === 'top') g.pitch = g.pitch > 1.3 ? 0.92 : 1.555; }      // satellite: flat from above, and back to 3D
     else if (cmd === 'view') C.setFirstPerson(!fp);
     else if (cmd === 'fly') toggleFly();
     else if (cmd === 'look') C.setMouseLook(!look.on);
@@ -174,7 +175,7 @@
     var f = fp && kind === 'walk' ? 0.6 : 1;
     if (kind === 'walk') follow.t = Math.max(follow.t, 2.5);          // looking around by hand pauses the auto follow
     g.yaw -= dx * 0.0062 * f; s.yaw = g.yaw;
-    if (kind !== 'top') { g.pitch = OS.clamp(g.pitch + dy * 0.0052 * f, lim.pmin, lim.pmax); s.pitch = g.pitch; }
+    g.pitch = OS.clamp(g.pitch + dy * 0.0052 * f, lim.pmin, lim.pmax); s.pitch = g.pitch;
   }
   function zoomAt(f, cx, cy) {
     if (kind === 'cine' || (kind === 'walk' && fp)) return;
@@ -193,7 +194,7 @@
     if (!q) q = plan.lobby;
     var cell = plan.nav.nearestOpen(q.x, q.z, 10);
     pl.tile = plan.tile; pl.x = cell ? plan.nav.cx(cell[0]) : q.x; pl.z = cell ? plan.nav.cz(cell[1]) : q.z; pl.y = 0;
-    pl.ry = 0; pl.moving = false; pl.active = true; auto = null; lastDept = null;
+    pl.ry = 0; pl.moving = false; pl.active = true; auto = null; lastDept = null; climb = null; stairLatch = false;
     mv.fly = false; mv.vy = 0; mv.grounded = true; mv.fall = false; mv.sprint = false;
     OS.bus.emit('walk:state', C.walkState());
   };
@@ -238,27 +239,70 @@
 
   /* On the stairs: the player keeps walking and rises or sinks a step at a time until the next floor is reached.
      climb = { to, where, dy, dur, t, vz, ry }. Nothing else moves the player meanwhile. */
-  function stepClimb(dt, pl) {
-    climb.t += dt / climb.dur;
-    var u = Math.min(1, climb.t), e = u * u * (3 - 2 * u), steps = Math.max(6, Math.round(Math.abs(climb.dy) / 0.22));
-    pl.y = climb.dy * (Math.floor(e * steps) + Math.min(1, (e * steps % 1) * 2.2)) / steps;      // treads, not a ramp
-    pl.z += climb.vz * dt;
-    pl.moving = true; pl.phase = (pl.phase || 0) + dt * 12; pl.arms = 'idle';
-    pl.ry = OS.dampAngle(pl.ry, climb.ry, 12, dt);
-    mv.vy = 0; mv.grounded = true;
-    if (u >= 1) { var c = climb; climb = null; stairLatch = true; if (C.onUse) C.onUse(c.to, c.where, true); }
+  /* On the stairs the player follows the staircase itself (R.stairPath): flight, landing, flight, as far as the next floor,
+     a tread at a time. Forward keeps going the way the stairs were taken, back turns round, letting go stops on the step.
+     Taken without a key held (a click to walk there, or following somebody), the stairs are walked to their end. */
+  function climbPath(lower, ex, ez, atTop) {
+    var path = R().stairPath(lower); if (!path) return null;
+    var P = path.pts, len = [0], i;
+    if (ex != null) { var e = P[atTop ? P.length - 1 : 0]; e.x = ex; e.z = ez; }      // from where the player stands, not from the middle of the tread
+    for (i = 1; i < P.length; i++) len.push(len[i - 1] + Math.sqrt((P[i].x - P[i - 1].x) * (P[i].x - P[i - 1].x) + (P[i].z - P[i - 1].z) * (P[i].z - P[i - 1].z)));
+    path.len = len; path.L = len[len.length - 1];
+    return path;
   }
-  function startClimb(plan, up) {
-    var to = plan.index + (up ? 1 : -1), dest = OS.layout.floors[to]; if (!dest) return;
-    var here = R().tile(plan.tile), there = R().tile(dest.tile);
-    var dy = here && there && there.shown ? there.y - here.y : (up ? 2.6 : -2.6);       // with one floor on screen the flight is a short one
-    climb = { to: to, where: up ? 'stairDown' : 'stairUp', dy: dy, dur: OS.clamp(Math.abs(dy) / 5.5, 0.7, 1.7), t: 0, vz: -0.4, ry: PI };
+  function startClimb(plan, up, manual) {
+    var pl = OS.Sim.player, path = climbPath(up ? plan.index : plan.index - 1, pl.x, pl.z, !up); if (!path) return;
+    climb = { path: path, s: up ? 0 : path.L, way: up ? 1 : -1, dir: up ? 1 : -1, self: !manual, upper: !up, ex: pl.x, ez: pl.z };
     auto = null; setPrompt(null);
+    OS.bus.emit('walk:stairs', { on: true, from: plan.index, to: plan.index + (up ? 1 : -1) });
+  }
+  C.onStairs = function () { return climb ? { from: climb.path.from, to: climb.path.to, at: climb.s / climb.path.L, upper: climb.upper, spread: climb.path.spread } : null; };
+  function endClimb(pl) {
+    var c = climb; climb = null; if (!c) return;
+    stairLatch = c.upper ? 'down' : 'up';                           // standing at the head (or the foot) of the flight just walked
+    pl.y = 0; mv.vy = 0; mv.grounded = true;
+    OS.bus.emit('walk:stairs', { on: false, floor: c.upper ? c.path.to : c.path.from });
+  }
+  function stepClimb(dt, pl) {
+    var c = climb, path = c.path, P = path.pts, len = path.len, i;
+    if (mv.fly) { climb = null; return false; }                     // took off: the stairs let go
+    var spreadNow = !!(R().stairPath(path.from) || {}).spread;
+    if (spreadNow !== path.spread) {                                // the floors were spread or closed up meanwhile: same place on the new staircase
+      var fr = c.s / path.L, np = climbPath(path.from, c.ex, c.ez, c.way < 0); if (!np) { climb = null; return false; }
+      c.path = path = np; P = path.pts; len = path.len; c.s = c.upper ? Math.max(len[path.sw], fr * path.L) : Math.min(len[path.sw] - 0.01, fr * path.L);
+    }
+    var mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + joy.x;
+    var mz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - joy.y;
+    var manual = Math.sqrt(mx * mx + mz * mz) > 0.08;
+    if (manual) { c.self = false; c.dir = mz < -0.3 && Math.abs(mz) >= Math.abs(mx) ? -c.way : c.way; follow.t = 2.5; }
+    var go = manual || c.self, sp = mv.sprint ? 6.4 : 4.1;
+    if (go) c.s = OS.clamp(c.s + c.dir * sp * dt, 0, path.L);
+    // where that is on the staircase
+    var k = 0; while (k < len.length - 2 && c.s > len[k + 1]) k++;
+    var a = P[k], b = P[k + 1], sl = len[k + 1] - len[k], u = sl > 1e-6 ? (c.s - len[k]) / sl : 1, y = a.y;
+    if (b.st) { var e = u * b.st, f = Math.floor(e); y = a.y + (b.y - a.y) * Math.min(b.st, f + Math.min(1, (e - f) * 2.4)) / b.st; }   // treads, not a ramp
+    else y = a.y + (b.y - a.y) * u;
+    var upper = c.s >= len[path.sw] - 1e-4;
+    if (upper !== c.upper) {                                        // the foot of the last flight: from here on it is the next floor
+      c.upper = upper;
+      var idx = upper ? path.to : path.from;
+      if (path.spread) { if (C.onFloor) C.onFloor(idx); }
+      else if (C.onStairFloor) C.onStairFloor(idx);
+    }
+    var tl = R().tiles(), nx = a.x + (b.x - a.x) * u, nz = a.z + (b.z - a.z) * u;
+    pl.tile = upper ? path.upper : path.lower; pl.x = nx; pl.z = nz; pl.y = upper ? y - path.H : y;
+    var hx = (b.x - a.x) * c.dir, hz = (b.z - a.z) * c.dir;
+    if (go && (hx || hz)) pl.ry = OS.dampAngle(pl.ry, Math.atan2(hx, hz), 12, dt);
+    pl.moving = go; if (go) pl.phase = (pl.phase || 0) + sp * dt * 3.4; pl.arms = 'idle';
+    mv.vy = 0; mv.grounded = true;
+    var t = tl[pl.tile]; if (t && C.onMove) C.onMove(t.x + pl.x, t.y + pl.y, t.z + pl.z);
+    if ((c.dir > 0 && c.s >= path.L - 1e-4) || (c.dir < 0 && c.s <= 1e-4)) endClimb(pl);
+    return true;
   }
   function stepWalk(dt) {
     var pl = OS.Sim.player, tl = R().tiles(), cur = tl[pl.tile];
     if (!pl.active || !cur || R().moving()) { pl.moving = false; return; }
-    if (climb) { stepClimb(dt, pl); return; }
+    if (climb && stepClimb(dt, pl)) return;
     var ax = cur.x + pl.x, az = cur.z + pl.z, ay = cur.y + (pl.y || 0);
     var floors = floorsShown(), i, t;
     // the floor being walked on: feet close to its slab
@@ -352,8 +396,8 @@
     if (onFloor) {
       // stairs: walking onto a flight takes it, as stairs do; the next flight needs stepping off and on again
       var onUp = inRect(plan.stairUp, pl.x, pl.z, 0.05), onDown = !onUp && inRect(plan.stairDown, pl.x, pl.z, 0.05);
-      if (!onUp && !onDown) stairLatch = false;
-      else if (!stairLatch && !mv.fly && moved > 0.0005 && OS.layout.floors[plan.index + (onUp ? 1 : -1)]) { startClimb(plan, onUp); return; }
+      if (stairLatch && !(stairLatch === 'up' ? onUp : onDown)) stairLatch = false;
+      if ((onUp || onDown) && !stairLatch && !mv.fly && mvz < -0.0004 && OS.layout.floors[plan.index + (onUp ? 1 : -1)]) { startClimb(plan, onUp, manual); return; }   // walking at the flight takes it
       if (n > 1 && inRect(plan.lift, pl.x, pl.z, 0.4)) p = { type: 'lift', text: OS.isTouch() ? 'Lift: tap Use for the floors' : 'Lift: press E for the floors' };
       for (i = 0; i < plan.zones.length; i++) {
         var zn = plan.zones[i];

@@ -39,9 +39,10 @@
     var sal = r.salary || fb.salary, est = !r.salary;
     var hours = OS.clamp(r.ai && typeof r.ai.hours === 'number' ? r.ai.hours : fb.hours, 0, 32);
     var mid = (sal[0] + sal[1]) / 2, hourly = mid * EMPLOYER_LOAD / (WEEKS * WEEK_HOURS);
-    var perPerson = hours * WEEKS * hourly, head = r.sizes ? r.sizes[2] : 1;
+    // every position is valued at the headcount of the Large company (256 people), whatever size is on screen
+    var perPerson = hours * WEEKS * hourly, head = OS.headcount ? OS.headcount(org, 2)[r.id] || 0 : r.sizes ? r.sizes[2] : 1;
     return { key: org.id + ':' + r.id, orgId: org.id, orgLabel: org.label, company: org.company, roleId: r.id, title: r.title, level: it.level, levelIdx: OS.levelIndex(it.level),
-      deptId: it.dept.id, deptName: it.dept.name, sizes: r.sizes || [1, 1, 1], headcount: head,
+      deptId: it.dept.id, deptName: it.dept.name, sizes: OS.headcounts ? OS.headcounts(org).map(function (h) { return h[r.id] || 0; }) : r.sizes || [1, 1, 1], headcount: head,
       salary: sal, salaryMid: mid, estimated: est, hours: hours, pct: hours / WEEK_HOURS, hourly: hourly,
       valuePerPerson: perPerson, value: perPerson * Math.max(1, head), first: r.ai && r.ai.first ? r.ai.first : '', pain: r.pain || '' };
   }
