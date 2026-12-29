@@ -394,6 +394,49 @@
       });
     });
 
+    /* Nobody is left without a document. The copies above give a few holders of a role its hand-offs; every other holder
+       of a role that takes part in a workflow gets one hand-off of their own, with the person they would really deal
+       with (their manager, one of their reports, a team mate, somebody on their floor, the outside party's visitor).
+       Colleagues in one role do not all get the same hand-off: each starts from a different one of the role's. */
+    var touched = {}, defsOf = {};
+    flows.forEach(function (f) { touched[f.fromId] = 1; touched[f.toId] = 1; });
+    depts.forEach(function (d) {
+      d.workflows.forEach(function (wf) {
+        wf.flows.forEach(function (f, order) {
+          [f.from, f.to].forEach(function (ref, side) { if (roles[ref] && !(side === 1 && f.from === f.to)) (defsOf[ref] = defsOf[ref] || []).push({ d: d, wf: wf, f: f, order: order }); });
+        });
+      });
+    });
+    people.forEach(function (p) {
+      if (p.outside || touched[p.id]) return;
+      var defs = defsOf[p.roleId]; if (!defs || !defs.length) return;
+      // first with somebody who really holds the other role; failing that, in a company too small to staff that role,
+      // with whoever covers it: the head of its department, or one's own manager
+      for (var pass = 0; pass < 2 && !touched[p.id]; pass++) {
+        for (var t = 0; t < defs.length; t++) {
+          var df = defs[(p.id + t) % defs.length], f = df.f, sends = f.from === p.roleId, otherRef = sends ? f.to : f.from, o = null;
+          if (pass === 0) o = pickPerson(otherRef, p.id, p.id);
+          else if (roles[otherRef] && !roles[otherRef].people.length) {
+            var od = deptById[roles[otherRef].deptId], hd = od && od.headId != null && people[od.headId] ? od.headId : null;
+            o = hd != null && hd !== p.id ? hd : p.managerId != null ? p.managerId : top !== p.id ? top : null;
+          }
+          if (o == null || o === p.id) continue;
+          var a = sends ? p.id : o, b = sends ? o : p.id, fromSh = !!shById[f.from], toSh = !!shById[f.to];
+          var fl = { id: flows.length, wfId: df.wf.id, wfName: df.wf.name, deptId: df.d.id, order: df.order, copy: 100 + p.id, doc: f.doc, what: f.what,
+            fromRef: f.from, toRef: f.to, fromId: a, toId: b,
+            fromFloor: people[a].floor, toFloor: people[b].floor,
+            crossFloor: people[a].floor !== people[b].floor,
+            external: fromSh || toSh, own: true };
+          if (pass === 1) fl.cover = otherRef;                          // the other end is covered by somebody who does not hold that role
+          flows.push(fl); workflows[df.wf.id].flows.push(fl.id);
+          if (fromSh) shById[f.from].flows.push(fl.id);
+          if (toSh) shById[f.to].flows.push(fl.id);
+          touched[a] = 1; touched[b] = 1;
+          break;
+        }
+      }
+    });
+
     // what the people at a stakeholder's own site are doing: derived from the documents they exchange
     stakeholders.forEach(function (sh) {
       var t = [];
