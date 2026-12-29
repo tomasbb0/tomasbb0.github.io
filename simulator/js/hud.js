@@ -157,7 +157,8 @@
       var m = modeInfo(id);
       return '<button type="button" data-hud="mode" data-v="' + m.id + '" aria-pressed="false" title="' + m.name + ': ' + m.what.toLowerCase() + ' (' + (MODES.indexOf(m) + 1) + ')">' + ico(m.icon) + '<span>' + m.name + '</span></button>';
     }).join('') + '<i class="hud-modes__sep" aria-hidden="true"></i>'
-      + '<button type="button" class="hud-modes__walk" data-hud="mode" data-v="walk" aria-pressed="false" title="Walk: go inside on foot, in the layout that is showing. Press again to look from outside (3)">' + ico('walk') + '<span>Walk</span></button>';
+      + '<button type="button" class="hud-modes__walk" data-hud="mode" data-v="walk" aria-pressed="false" title="Walk: go inside on foot, in the layout that is showing. Press again to look from outside (3)">' + ico('walk') + '<span>Walk</span></button>'
+      + '<button type="button" class="hud-modes__walls" data-hud="walls" aria-pressed="false" title="Walls: glass outer walls on every floor. In All floors the building closes up into a tower. Off: the building cut open (5)">' + ico('building') + '<span>Walls</span></button>';
     R.size.innerHTML = sizeButtons();
 
     R.walk = $('hud-walk');
@@ -254,7 +255,7 @@
     var mode = state().mode || 'floor';
     var lay = mode === 'walk' ? ((OS.walkLayout && OS.walkLayout()) || 'floor') : mode;
     R.root.setAttribute('data-mode', mode); R.root.setAttribute('data-layout', lay);
-    Array.prototype.forEach.call(R.modes.querySelectorAll('button'), function (b) { var v = b.getAttribute('data-v'); b.setAttribute('aria-pressed', (v === 'walk' ? mode === 'walk' : v === lay) ? 'true' : 'false'); });
+    Array.prototype.forEach.call(R.modes.querySelectorAll('button'), function (b) { var v = b.getAttribute('data-v'), on = b.getAttribute('data-hud') === 'walls' ? !!(OS.walls && OS.walls()) : v === 'walk' ? mode === 'walk' : v === lay; b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
     syncFold(); syncFlowsBtn(); syncPins();
     renderHint(); renderFilter(); layout();
   }
@@ -521,11 +522,13 @@
   function filterInfo() {
     var w = world(), f = state().flowFilter, o = { kind: '', label: 'All documents', n: w.flows.length };
     if (!f) return o;
-    if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
+    if (f.none) { o.kind = 'None'; o.label = 'No workflows'; o.n = 0; o.sub = 'no lines, no documents'; o.kicker = 'Workflows hidden'; }
+    else if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
     else if (f.flowId != null && w.flows[f.flowId]) { var fl0 = w.flows[f.flowId], pa0 = w.people[fl0.fromId], pb0 = w.people[fl0.toId]; o.kind = 'Document'; o.label = fl0.doc; o.n = 1; o.sub = (pa0 ? pa0.title : 'Somebody') + ' to ' + (pb0 ? pb0.title : 'somebody'); }
     else if (f.stage) { o.kind = 'Stage'; o.label = ((OS.Sat.STAGES || []).filter(function (x) { return x.id === f.stage; })[0] || { name: f.stage }).name; o.n = w.flows.filter(function (x) { return x.stage === f.stage; }).length; }
     else if (f.level) { o.kind = 'Level'; o.label = OS.level(f.level).name; o.n = w.flows.filter(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === f.level) || (b && !b.outside && b.level === f.level); }).length; }
     else if (f.shId) { var sh0 = (w.stakeholders || []).filter(function (x) { return x.id === f.shId; })[0]; o.kind = 'Stakeholder'; o.label = sh0 ? sh0.name : f.shId; o.n = w.flows.filter(function (x) { return x.fromRef === f.shId || x.toRef === f.shId; }).length; }
+    else if (f.deptOf && w.deptById[f.deptOf]) { o.kind = 'Department'; o.label = w.deptById[f.deptOf].name; o.n = w.flows.filter(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && a.deptId === f.deptOf) || (b && b.deptId === f.deptOf); }).length; o.sub = OS.plural(o.n, 'document') + ' in and out'; }
     else if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
     else if (f.wfId && w.workflows[f.wfId]) { o.kind = 'Workflow'; o.label = w.workflows[f.wfId].wf.name; o.n = w.workflows[f.wfId].flows.length; }
     else if (f.floor != null && w.floors[f.floor]) { o.kind = 'Floor'; o.label = floorName(w.floors[f.floor]) + ': ' + w.floors[f.floor].name; o.n = w.flows.filter(function (x) { return OS.Sat.onFloor(x, f.floor); }).length; }
@@ -540,7 +543,7 @@
     if (!show) return;
     var o = filterInfo(), f = state().flowFilter, map = mode === 'map', say = map || !!f;
     R.filter.setAttribute('data-say', say ? '1' : '0');
-    R.filter.innerHTML = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing') + '</span><b>' + esc(o.label) + '</b></span>'
+    R.filter.innerHTML = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kicker || (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing')) + '</span><b>' + esc(o.label) + '</b></span>'
         + '<span class="hud-filter__n num">' + (o.sub ? esc(o.sub) : OS.plural(o.n, 'document')) + '</span>'
         + (o.kind ? '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="filter-clear" title="' + (f && f.flowId != null ? 'Back to what was shown before' : map ? 'Show all documents' : 'Stop showing these documents') + '" aria-label="Stop showing these documents">' + ico('close', 14) + '</button>' : '') : '')
       + '<button type="button" class="btn btn--sm hud-filter__pick" data-hud="menu" data-v="flows" aria-haspopup="true" aria-expanded="' + (S.menu === 'flows' ? 'true' : 'false') + '" title="Workflows: which documents fly between the desks, how they are coloured, and how they pass between floors">' + ico('route', 14) + '<span>Workflows</span>' + ico('chevDown', 12) + '</button>';
@@ -576,6 +579,8 @@
       };
       var nOf = function (test) { return w.flows.filter(test).length; };
       h += '<div class="hud-menu__head"><span class="kicker">Workflows</span><span class="hud-menu__note">' + (mapV ? 'Documents on the map' : state().mode === 'walk' ? 'Documents on the move while you walk' : 'Documents on the move in the building') + '</span></div><div class="hud-menu__list scroll">';
+      h = h.replace('<div class="hud-menu__list scroll">', '<div class="hud-menu__find">' + ico('search', 16) + '<input type="search" id="hud-flows-find" class="hud-menu__input" placeholder="Type to find a workflow, a document or a person" autocomplete="off" spellcheck="false" aria-label="Find a workflow, a document, a department, a stakeholder or a person" value="' + esc(S.flowsFind || '') + '"></div>'
+        + '<div class="hud-menu__found scroll" id="hud-flows-found" role="group" aria-label="Found" hidden></div><div class="hud-menu__list scroll">');
       if (!mapV) h += '<p class="hud-menu__tip">' + ico('info', 14) + '<span>Click a flying document or its line: only that hand-off, its two people and their desks stay solid. Everything else turns to glass until you click something else.</span></p>';
       var cb = OS.Sat.colorBy ? OS.Sat.colorBy() : 'none';
       h += '<div class="hud-menu__color"><span class="kicker">Colour by</span><div class="seg" role="group" aria-label="Colour the workflow lines by">' + (OS.Sat.COLOR_MODES || []).map(function (m) {
@@ -586,7 +591,8 @@
           + '<button type="button" data-hud="flowlift" data-v="0" aria-pressed="' + (vl ? 'false' : 'true') + '" title="A straight line from desk to desk, through the floors">Straight</button>'
           + '<button type="button" data-hud="flowlift" data-v="1" aria-pressed="' + (vl ? 'true' : 'false') + '" title="To the lift, up or down the shaft, and out of the lift">By the lift</button></div></div>';
       }
-      h += mapV ? opt('off', 'All documents', 'Every document of every workflow', !ff) : opt('off', 'None', 'Only one document at a time drifts by', !ff);
+      h += opt('nothing', 'No workflows', 'No lines and no flying documents', !!(ff && ff.none));
+      h += mapV ? opt('off', 'All documents', 'Every document of every workflow', !ff) : opt('off', 'One at a time', 'Only one document at a time drifts by', !ff);
       if (!mapV) h += opt('all', 'All workflows', OS.plural(w.flows.length, 'document') + ' in ' + OS.plural(Object.keys(w.workflows).length, 'workflow'), !!(ff && ff.all));
       if (fl) h += opt('floor', 'This floor', floorName(fl) + ': ' + OS.plural(nOf(function (x) { return OS.Sat.onFloor(x, fl.index); }), 'document') + ' leave from it or arrive on it', !!(ff && ff.floor != null));
       h += selP ? opt('person', selP.name, 'The person you picked: ' + OS.plural(nOf(function (x) { return x.fromId === selP.id || x.toId === selP.id; }), 'document'), !!(ff && ff.personId === selP.id))
@@ -631,6 +637,39 @@
     return h;
   }
   function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'flows' ? flowsAnchor() : R.filter.querySelector('[data-v="filter"]') || R.filter; }
+  /* Type and find, in the Workflows menu: workflows first, then documents, departments, stakeholders and people who send
+     or receive something. Every word typed has to be somewhere in the name. Picking a result singles it out. */
+  function findFlows(q) {
+    S.flowsFind = q = String(q == null ? '' : q);
+    var box = $('hud-flows-found'), list = R.menu.querySelector('.hud-menu__list'); if (!box) return;
+    var words = q.trim().toLowerCase().split(/\s+/).filter(Boolean), w = world(), out = [];
+    if (!words.length || !w) { box.hidden = true; box.innerHTML = ''; if (list) list.hidden = false; placeMenu(); return; }
+    function hit(text) { text = String(text || '').toLowerCase(); for (var i = 0; i < words.length; i++) if (text.indexOf(words[i]) < 0) return false; return true; }
+    function rank(text) { var t = String(text || '').toLowerCase(), i = t.indexOf(words[0]); return i === 0 ? 0 : i > 0 && /\s/.test(t.charAt(i - 1)) ? 0.5 : 1; }
+    function docs(n) { return OS.plural(n, 'document'); }
+    w.depts.forEach(function (d) { d.workflows.forEach(function (wf) { var e = w.workflows[wf.id]; if (e && e.flows.length && hit(wf.name)) out.push({ k: 'Workflow', v: 'wf:' + wf.id, t: wf.name, s: d.name + ' · ' + docs(e.flows.length), r: rank(wf.name) }); }); });
+    var seen = {};
+    w.flows.forEach(function (f) {
+      var key = f.doc + '|' + f.wfId; if (seen[key] || !hit(f.doc)) return; seen[key] = 1;
+      var a = w.people[f.fromId], b = w.people[f.toId];
+      out.push({ k: 'Document', v: 'flow:' + f.id, t: f.doc, s: (a ? a.title : 'Somebody') + ' to ' + (b ? b.title : 'somebody'), r: rank(f.doc) + 2 });
+    });
+    w.depts.forEach(function (d) { var n = w.flows.filter(function (x) { return x.deptId === d.id; }).length; if (n && hit(d.name)) out.push({ k: 'Department', v: 'dept:' + d.id, t: d.name, s: docs(n), r: rank(d.name) + 4 }); });
+    (w.stakeholders || []).forEach(function (x) { var n = w.flows.filter(function (f) { return f.fromRef === x.id || f.toRef === x.id; }).length; if (n && hit(x.name)) out.push({ k: 'Stakeholder', v: 'sh:' + x.id, t: x.name, s: docs(n) + ' in and out', r: rank(x.name) + 4 }); });
+    w.people.forEach(function (p) {
+      if (!hit(p.name + ' ' + p.title)) return;
+      var n = w.flows.filter(function (f) { return f.fromId === p.id || f.toId === p.id; }).length;
+      if (n) out.push({ k: 'Person', v: 'person:' + p.id, t: p.name, s: p.title + ' · ' + docs(n), r: Math.min(rank(p.name), rank(p.title)) + 6 });
+    });
+    out.sort(function (x, y) { return x.r - y.r; });
+    var total = out.length; out = out.slice(0, 14);
+    box.innerHTML = out.length ? out.map(function (o) {
+      return '<button type="button" class="hud-opt" data-hud="flows" data-v="' + esc(o.v) + '"><span class="hud-opt__t"><b>' + esc(o.t) + '</b><span><i class="hud-menu__kind">' + o.k + '</i>' + esc(o.s) + '</span></span></button>';
+    }).join('') + (total > out.length ? '<p class="hud-none">' + (total - out.length) + ' more. Type another word to narrow it down.</p>' : '')
+      : '<p class="hud-none">Nothing here is called that. Try a document, a department or a job title.</p>';
+    box.hidden = false; if (list) list.hidden = true;
+    placeMenu();
+  }
   function flowsAnchor() {
     var a = S.menuFrom, vis = function (el) { return !!(el && el.isConnected !== false && el.offsetParent !== null); };
     if (vis(a) && a.getAttribute('data-v') === 'flows') return a;
@@ -649,6 +688,7 @@
     if (kind === 'org') pressed(R.menu.querySelector('.hud-size'), String(world().sizeIdx));
     placeMenu();
     var first = R.menu.querySelector('[aria-pressed="true"]:not(.hud-size button)') || R.menu.querySelector('.hud-opt:not([disabled])');
+    if (kind === 'flows') { var ff0 = $('hud-flows-find'); if (S.flowsFind) findFlows(S.flowsFind); if (ff0 && !touch()) { safe(function () { ff0.focus({ preventScroll: true }); ff0.select(); }); return; } }
     if (first) safe(function () { first.focus({ preventScroll: false }); });
   }
   function closeMenu(refocus) {
@@ -1007,6 +1047,7 @@
     var a = t.getAttribute('data-hud'), v = t.getAttribute('data-v'), p;
     switch (a) {
       case 'mode': if (OS.pickView) OS.pickView(v); else OS.setMode(v); break;
+      case 'walls': if (OS.setWalls) OS.setWalls(!OS.walls()); break;
       case 'size': if (OS.setSize && +v !== (world() || {}).sizeIdx) OS.setSize(+v); break;
       case 'org': if (OS.setOrg && v !== ((world() || {}).org || {}).id) OS.setOrg(v); if (!S.start) closeMenu(true); break;
       case 'menu': S.menuFrom = t; openMenu(v); break;
@@ -1049,8 +1090,9 @@
       case 'flows':
         if (OS.setWalkFlows) {
           var st2 = state();
-          OS.setWalkFlows(v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
-            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('sh:') === 0 ? { shId: v.slice(3) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
+          OS.setWalkFlows(v === 'nothing' ? { none: true } : v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
+            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('sh:') === 0 ? { shId: v.slice(3) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : v.indexOf('flow:') === 0 ? { flowId: +v.slice(5) } : v.indexOf('person:') === 0 ? { personId: +v.slice(7) } : null);
+          S.flowsFind = '';
         }
         closeMenu(true); break;
       case 'enter': Hud.hideStart(); break;
@@ -1093,6 +1135,7 @@
       e.preventDefault(); e.stopPropagation(); return;
     }
     if (overlay || S.start) return;
+    if (k === '5') { if (OS.setWalls) OS.setWalls(!OS.walls()); e.preventDefault(); return; }
     if (k >= '1' && k <= '4' && k.length === 1) { if (OS.pickView) OS.pickView(MODES[+k - 1].id); else OS.setMode(MODES[+k - 1].id); e.preventDefault(); }
     else if (k === 'o' || k === 'O') { openChart(); e.preventDefault(); }
     else if (k === 'g' || k === 'G') { openGuide(); e.preventDefault(); }
@@ -1113,6 +1156,13 @@
   }
   function bind() {
     R.root.addEventListener('click', onClick);
+    R.root.addEventListener('input', function (e) { if (e.target && e.target.id === 'hud-flows-find') findFlows(e.target.value); });
+    R.root.addEventListener('keydown', function (e) {
+      if (!e.target || e.target.id !== 'hud-flows-find') return;
+      if (e.key === 'Enter') { var first = R.menu.querySelector('#hud-flows-found .hud-opt'); if (first) first.click(); e.preventDefault(); }
+      else if (e.key === 'Escape') { if (e.target.value) { e.target.value = ''; findFlows(''); } else closeMenu(true); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === 'ArrowDown') { var nx = R.menu.querySelector('#hud-flows-found .hud-opt') || R.menu.querySelector('.hud-menu__list .hud-opt:not([disabled])'); if (nx) nx.focus(); e.preventDefault(); }
+    });
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('pointerdown', function (e) {
       if (S.menu && !R.menu.contains(e.target) && !(e.target.closest && e.target.closest('[data-hud="menu"]'))) { closeMenu(false); S.menuShut = Date.now(); }
@@ -1170,6 +1220,7 @@
       if (bk) bk.setAttribute('aria-pressed', m.locked ? 'true' : 'false');
     });
     bus.on('walk:layout', function () { syncMode(); });
+    bus.on('walls:changed', function () { syncMode(); });
     bus.on('shadow:follow', function (m) { var b = R.walk && R.walk.querySelector('[data-hud="walk-follow"]'); if (b) b.setAttribute('aria-pressed', m && m.on ? 'true' : 'false'); });
     ['shadow:started', 'shadow:ended', 'laptop:opened', 'laptop:closed'].forEach(function (ev) { bus.on(ev, function () { setTimeout(layout, 60); }); });
     bus.on('walk:prompt', function (m) { S.prompt = m && m.text ? String(m.text) : null; renderPrompt(); layoutSoon(); });

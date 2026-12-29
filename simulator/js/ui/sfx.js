@@ -457,44 +457,58 @@
     return 'soft';
   }
 
-  /* Wind while flying: the shared noise read at two places, one per ear, through a band that rises with speed. */
-  var WIND_GAIN = 0.54;
+  /* Wind while flying. Moving air is mostly low: a soft rumble under everything, and over it a band of rushing air, one
+     per ear, that swells and thins in gusts and climbs as the speed grows; at speed a thin whistle comes and goes.
+     Nothing in it holds still, and little of it is high: a steady hiss in the upper band is what falling water sounds like. */
+  var WIND_GAIN = 0.6;
   function Wind(K) {
     var ctx = K.ctx, W = { idle: 0 }, n = null;
     function build(now) {
-      var out = ctx.createGain(), lfo = ctx.createOscillator(), sway = ctx.createGain(), parts = [], s, src, bp, pn;
+      var out = ctx.createGain(), srcs = [], oscs = [], loose = [], parts = [], s;
       out.gain.value = 0;
-      lfo.frequency.value = 0.23; sway.gain.value = 60;                /* slow gusts: the band wanders by some tens of hertz */
-      lfo.connect(sway);
+      function noise(at) { var b = ctx.createBufferSource(); b.buffer = K.noise; b.loop = true; b.start(now, at); srcs.push(b); return b; }
+      function filt(type, f, q) { var b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
+      function sway(rate, depth, param) { var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g); g.connect(param); o.start(now); oscs.push(o); loose.push(g); }
+      // the rumble: what is left of the noise under a couple of hundred hertz, rising and sinking slowly
+      var r1 = filt('lowpass', 170, 0.5), r2 = filt('lowpass', 260, 0.5), rg = ctx.createGain(); rg.gain.value = 0.85;
+      noise(0.61).connect(r1); r1.connect(r2); r2.connect(rg); rg.connect(out);
+      sway(0.13, 0.28, rg.gain); sway(0.071, 0.18, rg.gain);
+      // the rush: a band of air for each ear, its pitch and its strength both wandering, never together
       for (s = -1; s <= 1; s += 2) {
-        src = ctx.createBufferSource(); src.buffer = K.noise; src.loop = true;
-        bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7; bp.frequency.value = 400;
-        pn = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-        if (pn.pan) pn.pan.value = s * 0.55;
-        sway.connect(bp.frequency);
-        src.connect(bp); bp.connect(pn); pn.connect(out);
-        src.start(now, s < 0 ? 0.13 : 1.07);
-        parts.push({ src: src, bp: bp, pn: pn });
+        var bp = filt('bandpass', 300, 1.6), lp = filt('lowpass', 1150, 0.4), gust = ctx.createGain(), pn = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+        gust.gain.value = 1.5; if (pn.pan) pn.pan.value = s * 0.6;
+        noise(s < 0 ? 0.13 : 1.07).connect(bp); bp.connect(lp); lp.connect(gust); gust.connect(pn); pn.connect(out);
+        sway(s < 0 ? 0.11 : 0.09, 95, bp.frequency); sway(s < 0 ? 0.31 : 0.37, 45, bp.frequency);
+        sway(s < 0 ? 0.17 : 0.21, 0.7, gust.gain); sway(s < 0 ? 0.47 : 0.53, 0.33, gust.gain); sway(s < 0 ? 0.059 : 0.067, 0.37, gust.gain);
+        parts.push({ bp: bp, lp: lp, pn: pn }); loose.push(gust);
       }
-      lfo.start(now); out.connect(K.world);
-      n = { out: out, lfo: lfo, sway: sway, parts: parts };
+      // the whistle: a narrow band high up, only at speed, sliding about
+      var wb = filt('bandpass', 1500, 18), wg = ctx.createGain(); wg.gain.value = 0;
+      noise(1.53).connect(wb); wb.connect(wg); wg.connect(out);
+      sway(0.07, 210, wb.frequency); sway(0.19, 80, wb.frequency);
+      out.connect(K.world);
+      n = { out: out, parts: parts, srcs: srcs, oscs: oscs, loose: loose.concat([r1, r2, rg, wb, wg]), wb: wb, wg: wg };
     }
     /* level 0..1 and the speed in metres a second */
     W.set = function (level, speed, now, dt) {
       if (level <= 0.001 && !n) return;
       if (!n) build(now);
-      var f = 330 + 30 * Math.min(speed, 22);
-      n.out.gain.setTargetAtTime(WIND_GAIN * Math.pow(level, 1.4), now, 0.22);
-      n.parts[0].bp.frequency.setTargetAtTime(f, now, 0.3);
-      n.parts[1].bp.frequency.setTargetAtTime(f * 1.13, now, 0.3);
+      var v = Math.min(speed, 22), f = 240 + 17 * v;
+      n.out.gain.setTargetAtTime(WIND_GAIN * Math.pow(level, 1.3), now, 0.25);
+      n.parts[0].bp.frequency.setTargetAtTime(f, now, 0.35); n.parts[1].bp.frequency.setTargetAtTime(f * 1.12, now, 0.35);
+      n.parts[0].lp.frequency.setTargetAtTime(850 + 26 * v, now, 0.4); n.parts[1].lp.frequency.setTargetAtTime(850 + 26 * v, now, 0.4);
+      n.wb.frequency.setTargetAtTime(1150 + 50 * v, now, 0.5);
+      n.wg.gain.setTargetAtTime(0.75 * Math.pow(Math.max(0, level - 0.4) / 0.6, 2), now, 0.4);
       W.idle = level > 0.001 ? 0 : W.idle + dt;
       if (W.idle > 1.6) W.kill();                                      /* long silent: stop computing air nobody hears */
     };
     W.kill = function () {
       if (!n) return;
-      n.parts.forEach(function (p) { try { p.src.stop(); } catch (e) { /* never started */ } try { p.pn.disconnect(); } catch (e2) { /* gone */ } });
-      try { n.lfo.stop(); } catch (e) { /* never started */ }
-      try { n.sway.disconnect(); n.out.disconnect(); } catch (e3) { /* gone */ }
+      n.srcs.forEach(function (b) { try { b.stop(); } catch (e) { /* never started */ } });
+      n.oscs.forEach(function (o) { try { o.stop(); } catch (e) { /* never started */ } });
+      n.parts.forEach(function (p) { try { p.pn.disconnect(); } catch (e2) { /* gone */ } });
+      n.loose.forEach(function (g) { try { g.disconnect(); } catch (e3) { /* gone */ } });
+      try { n.out.disconnect(); } catch (e4) { /* gone */ }
       n = null; W.idle = 0;
     };
     return W;

@@ -649,3 +649,15 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 /* the view switch: three layouts, a rule, and Walk, which is on or off in whichever layout shows */
 .hud-modes__sep { flex: none; width: 1px; align-self: stretch; margin: 5px 3px; background: var(--rule); }
 .hud-bar .seg > button.hud-modes__walk[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* the camera buttons lie in a row along the bottom (a column again on a phone, where width is short) */
+.hud:not([data-size="narrow"]) .hud-view { flex-direction: row; }
+/* type and find, at the top of the Workflows menu */
+.hud-menu__find { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; padding: 0 10px; flex: none; height: 36px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink-3); }
+.hud-menu__find:focus-within { border-color: var(--ink-2); color: var(--ink); }
+.hud-menu__input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: 500 13px/1 var(--font-body); }
+.hud-menu__input::placeholder { color: var(--ink-3); }
+.hud-menu__input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.hud-menu__found { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.hud-menu__found[hidden], .hud-menu__list[hidden] { display: none; }
+.hud-menu__found .hud-none { margin: 4px 8px 8px; }
+.hud-menu__kind { display: inline-block; margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--panel-2); color: var(--ink-2); font: 500 9.5px/1.4 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; font-style: normal; }

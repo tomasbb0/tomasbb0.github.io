@@ -83,7 +83,7 @@
     } else if (st.mode === 'stack') {
       R.peel = i < OS.world.floors.length - 1;
       R.arrange('stack', i);
-      C.set({ tx: 0, ty: i * L.floorH * R.EXPLODE, tz: 0, pitch: Math.max(C.goal.pitch, 0.78) });
+      C.set({ tx: 0, ty: i * L.floorH * R.gap(), tz: 0, pitch: Math.max(C.goal.pitch, 0.78) });
       C.set({ dist: C.fitDist(L.W / 2, 3, L.D / 2, C.goal.pitch) * 1.2 });
     } else {
       t = R.tile(i);
@@ -163,7 +163,7 @@
      back: what to return to when a click on one document ends (undefined: nothing was singled out by a click). */
   var walkFlows = false, focusBack;
   function applyFilter(f, picked, back) {
-    if (f && !(f.all || f.wfId || f.deptId || f.level || f.stage || f.shId || f.personId != null || f.floor != null || f.flowId != null)) f = null;
+    if (f && !(f.none || f.all || f.wfId || f.deptOf || f.deptId || f.level || f.stage || f.shId || f.personId != null || f.floor != null || f.flowId != null)) f = null;
     st.flowFilter = f || null; walkFlows = !!(picked && f); focusBack = back;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });
@@ -275,6 +275,15 @@
     OS.bus.emit('walk:layout', { layout: l });
   };
   OS.setWalkAll = function (on) { OS.setWalkLayout(on ? 'stack' : 'floor'); };
+  /* Outer walls on or off, in every view. Off is the cut-away building. On: glass all round each floor, and in the views
+     that stack the floors they close up to their real height, so the building is a tower seen from outside. Kept. */
+  OS.walls = function () { return !!R.walls; };
+  OS.setWalls = function (on) {
+    on = !!on; if (on === !!R.walls) return;
+    R.setWalls(on); OS.store.set('walls', on);
+    if (OS.world) { R.arrange(st.mode, st.floor); if (st.mode === 'stack') { var keep = { yaw: C.goal.yaw, pitch: C.goal.pitch }; C.preset('stack'); C.set(keep); if (R.peel) OS.setFloor(st.floor); } }
+    OS.bus.emit('walls:changed', { on: on });
+  };
   /* the view switch: a layout, or walking on and off. Walking keeps the layout; leaving it gives that layout seen from outside */
   OS.pickView = function (v) {
     if (v === 'walk') OS.setMode(st.mode === 'walk' ? (R.walkLayout || 'floor') : 'walk');
@@ -404,7 +413,14 @@
     if (k == null) return;
     var plan = OS.layout.tiles[k];
     if (plan.type === 'floor' && st.mode === 'stack') { st.floor = plan.index; OS.setMode('floor'); OS.bus.emit('floor:changed', { floor: st.floor }); }
-    else if (plan.type === 'floor' && st.mode === 'map') OS.setFloor(plan.index);
+    else if (plan.type === 'floor' && st.mode === 'map') {
+      // satellite view: a click on a department's part of a floor lights up everything its people send and receive;
+      // a click elsewhere on the floor, everything that leaves from the floor or arrives on it
+      var gp = R.groundPoint(x, y, 0), t0 = R.tile(k), zn = null, zi;
+      if (gp && t0) for (zi = 0; zi < plan.zones.length; zi++) { var zz = plan.zones[zi]; if (gp.x - t0.x >= zz.x0 && gp.x - t0.x <= zz.x1 && gp.z - t0.z >= zz.z0 - 0.5) { zn = zz; break; } }
+      OS.setFloor(plan.index);
+      if (zn && OS.world.deptById[zn.deptId]) OS.setFlowFilter({ deptOf: zn.deptId });
+    }
     else if (plan.type === 'site') { var t = R.tile(k); C.focus(t.tx, 0, t.tz, st.mode === 'map' ? 44 : 40); }
   }
   function hover(pt) {
@@ -505,6 +521,7 @@
     R.setTheme(OS.theme());
     Sat.setColorBy(OS.store.get('flowcolor', 'none'));
     Sat.setViaLift(!!OS.store.get('flowlift', false));
+    if (OS.store.get('walls', false)) setTimeout(function () { OS.setWalls(true); }, 0);      // the outer walls stay as they were left
     ['filter:changed', 'mode:changed', 'shadow:started', 'shadow:ended', 'world:built'].forEach(function (ev) { OS.bus.on(ev, function () { setTimeout(syncXray, 0); }); });
     if (saved.game && OS.Game && OS.Game.setState) { try { OS.Game.setState(saved.game); } catch (e) { /* ignore */ } }
     if (saved.atlas && OS.Atlas && OS.Atlas.setState) { try { OS.Atlas.setState(saved.atlas); } catch (e) { /* ignore */ } }
@@ -555,6 +572,7 @@
     if (dbg.atlas && OS.Atlas) setTimeout(function () { if (dbg.atlas === 'rank') OS.Atlas.openRanking({}); else OS.Atlas.openMap({}); }, 350);
     if (dbg.desk != null) setTimeout(function () { var q = OS.world.people[+dbg.desk]; if (!q) return; st.floor = q.floor; OS.setMode('walk'); C.placePlayer(q.floor, { x: S.ents[q.id].home.ax, z: S.ents[q.id].home.az + 1.2 }); OS.selectPerson(q.id); C.deskView(q.id); }, 350);
     if (dbg.walkall) setTimeout(function () { OS.setWalkAll(true); }, 350);
+    if (dbg.walls != null) setTimeout(function () { OS.setWalls(dbg.walls !== '0' && dbg.walls !== 0); }, 300);
     if (dbg.walklayout) setTimeout(function () { OS.setWalkLayout(dbg.walklayout); }, 350);
     if (dbg.fly) setTimeout(function () { C.command('fly'); S.player.y = +dbg.fly; }, 450);
     if (dbg.fp) setTimeout(function () { C.setFirstPerson(true); }, 450);

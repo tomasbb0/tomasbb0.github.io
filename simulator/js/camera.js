@@ -19,7 +19,8 @@
   var climb = null, stairLatch = false, liftIn = false;   // a flight of stairs being walked; no second flight until the stairs are left; standing in the lift
   var mv = { fly: false, vy: 0, grounded: true, sprint: false, fall: false, lastSpace: -9999, lastFwd: -9999 };
   var fp = false;                      // first person
-  var follow = { id: null, t: 0 };     // the person the player's avatar walks behind
+  var follow = { id: null, obj: null, swing: true, t: 0 };     // who the player's avatar walks behind: a person (id), or any live thing { tile, x, z, ry, moving } (obj)
+  var lookAt = -1e9;                   // when the view was last turned by hand
   var cine = null;                     // saved rig while a desk shot is on: { kind, lim, g, fp }
   var fovNow = 35, distNow = 80;
   /* Mouse look in walk view: the view turns toward where the cursor is, with no button held. x and y are the
@@ -62,7 +63,7 @@
       lim.dmax = d * 1.6;
       C.set({ tx: 0, ty: 0, tz: 0, yaw: 0, pitch: 0.92, dist: d }, instant);
     } else if (mode === 'stack') {
-      kind = 'orbit'; var H = (L.floors.length - 1) * L.floorH * R().EXPLODE;
+      kind = 'orbit'; var H = (L.floors.length - 1) * L.floorH * R().gap();
       var ds = C.fitDist(W / 2, H / 2 + 3, D / 2, 0.5, 0.62);
       lim = { dmin: 8, dmax: ds * 2.2, pmin: 0.16, pmax: 1.5 };
       C.set({ tx: 0, ty: H / 2 - 2, tz: 0, yaw: 0.62, pitch: 0.5, dist: ds * 1.06 }, instant);
@@ -105,7 +106,7 @@
     if (kind === 'walk') { walkLimits(); if (fp) { g.pitch = OS.clamp(g.pitch * 0.3, lim.pmin, lim.pmax); g.dist = 0.05; } else { g.dist = 9.5; g.pitch = Math.max(0.42, g.pitch); } }
     OS.bus.emit('walk:state', C.walkState());
   };
-  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, mouseLook: look.on, locked: locked }; };
+  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: look.on, locked: locked }; };
   /* mouse look on or off; the choice is remembered */
   C.setMouseLook = function (on) {
     look.on = !!on; lookOff();
@@ -172,6 +173,7 @@
     g.tx = OS.clamp(g.tx, -lim2, lim2); g.tz = OS.clamp(g.tz, -lim2, lim2);
   }
   function rotate(dx, dy) {
+    lookAt = performance.now();
     var f = fp && kind === 'walk' ? 0.6 : 1;
     if (kind === 'walk') follow.t = Math.max(follow.t, 2.5);          // looking around by hand pauses the auto follow
     g.yaw -= dx * 0.0062 * f; s.yaw = g.yaw;
@@ -266,8 +268,8 @@
   function stepClimb(dt, pl) {
     var c = climb, path = c.path, P = path.pts, len = path.len, i;
     if (mv.fly) { climb = null; return false; }                     // took off: the stairs let go
-    var spreadNow = !!(R().stairPath(path.from) || {}).spread;
-    if (spreadNow !== path.spread) {                                // the floors were spread or closed up meanwhile: same place on the new staircase
+    var nowP = R().stairPath(path.from) || {};
+    if (!!nowP.spread !== path.spread || Math.abs((nowP.H || 0) - path.H) > 0.01) {                                // the floors were spread or closed up meanwhile: same place on the new staircase
       var fr = c.s / path.L, np = climbPath(path.from, c.ex, c.ez, c.way < 0); if (!np) { climb = null; return false; }
       c.path = path = np; P = path.pts; len = path.len; c.s = c.upper ? Math.max(len[path.sw], fr * path.L) : Math.min(len[path.sw] - 0.01, fr * path.L);
     }
@@ -275,6 +277,11 @@
     var mz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - joy.y;
     var manual = Math.sqrt(mx * mx + mz * mz) > 0.08;
     if (manual) { c.self = false; c.dir = mz < -0.3 && Math.abs(mz) >= Math.abs(mx) ? -c.way : c.way; follow.t = 2.5; }
+    if (follow.t > 0) follow.t -= dt;
+    if (!manual && !c.self && follow.obj && follow.t <= 0) {
+      var lt = OS.layout.tiles[follow.obj.tile];
+      if (lt && lt.type === 'floor') { if (lt.index >= path.to) { c.self = true; c.dir = 1; } else if (lt.index <= path.from) { c.self = true; c.dir = -1; } }
+    }
     var go = manual || c.self, sp = mv.sprint ? 6.4 : 4.1;
     if (go) c.s = OS.clamp(c.s + c.dir * sp * dt, 0, path.L);
     // where that is on the staircase
@@ -311,7 +318,7 @@
 
     var mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + joy.x;
     var mz = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0) - joy.y;
-    if (keys.q) g.yaw += dt * 1.9;
+    if (keys.q) { g.yaw += dt * 1.9; lookAt = performance.now(); }
     var len = Math.sqrt(mx * mx + mz * mz), dx = 0, dz = 0;
     var run = mv.sprint || len > 1.6;
     var speed = mv.fly && !mv.grounded ? (run ? 18 : 9.5) : (run ? 6.8 : 3.8);
@@ -322,7 +329,7 @@
       var sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
       dx = (cy * mx - sy * mz) * speed * dt; dz = (-sy * mx - cy * mz) * speed * dt;
     } else if (wt && mv.grounded) {
-      if (!auto && follow.id != null) stepFollow(dt, pl, wt);
+      if (!auto && (follow.id != null || follow.obj)) stepFollow(dt, pl, wt);
       if (auto) {
         var q = auto.pts[auto.i], ex = q[0] - pl.x, ez = q[1] - pl.z, el = Math.sqrt(ex * ex + ez * ez), st = (auto.fast ? 4.4 : 3.6) * dt;
         if (el < Math.max(0.12, st)) { auto.i++; if (auto.i >= auto.pts.length) auto = null; }
@@ -384,7 +391,7 @@
     var prevTile = pl.tile;
     pl.tile = best.plan.tile; pl.x = nx - best.x; pl.z = nz - best.z; pl.y = ny - best.y;
     if (dx || dz) pl.ry = OS.dampAngle(pl.ry, Math.atan2(dx, dz), 14, dt);
-    else if (locked && !auto && follow.id == null && mv.grounded) pl.ry = OS.dampAngle(pl.ry, s.yaw + PI, 9, dt);
+    else if (locked && !auto && follow.id == null && !follow.obj && mv.grounded) pl.ry = OS.dampAngle(pl.ry, s.yaw + PI, 9, dt);
     pl.moving = moved > 0.0005 && mv.grounded; pl.phase = (pl.phase || 0) + (mv.grounded ? moved * 3.4 : dt * 2);
     pl.arms = mv.grounded ? 'idle' : 'fly';
     if (auto && moved < 0.0004 && (dx || dz)) auto = null;
@@ -412,9 +419,23 @@
 
   /* keep the avatar a couple of steps behind the person being shadowed */
   function stepFollow(dt, pl, wt) {
-    var e = OS.Sim.ents[follow.id]; if (!e) return;
+    var e = follow.obj || OS.Sim.ents[follow.id]; if (!e) return;
     if (follow.t > 0) return;
-    if (e.tile !== pl.tile) return;
+    if (e.tile !== pl.tile) {
+      // led by something that has gone to another floor: make for the stairs, which take the avatar up or down by themselves
+      if (!follow.obj) return;
+      var Lf = OS.layout, pp = Lf.tiles[pl.tile], ep = Lf.tiles[e.tile];
+      if (!pp || !ep || pp.type !== 'floor' || ep.type !== 'floor' || pp.index === ep.index) return;
+      var goUp = ep.index > pp.index, sr = goUp ? pp.stairUp : pp.stairDown; if (!sr) return;
+      follow.next = (follow.next || 0) - dt; if (follow.next > 0) return; follow.next = 0.5;
+      var sx = (sr.x0 + sr.x1) / 2, inside = inRect(sr, pl.x, pl.z, 0.05);
+      if (inside && stairLatch === (goUp ? 'up' : 'down')) { auto = { pts: [[pl.x, pl.z], [sx, sr.z1 + 0.7]], i: 1, fast: true }; return; }      // just came off these stairs: step out first
+      if (inside) { auto = { pts: [[pl.x, pl.z], [sx, sr.z0 + 0.04]], i: 1, fast: true }; return; }
+      var sp2 = wt.plan.nav.path(pl.x, pl.z, sx, sr.z1 - 0.12, 30000);
+      if (sp2 && sp2.length > 1) { sp2.push([sx, sr.z0 + 0.04]); auto = { pts: sp2, i: 1, fast: true }; }
+      else auto = { pts: [[pl.x, pl.z], [sx, sr.z1 - 0.12], [sx, sr.z0 + 0.04]], i: 1, fast: true };
+      return;
+    }
     var ddx = e.x - pl.x, ddz = e.z - pl.z, d = Math.sqrt(ddx * ddx + ddz * ddz);
     if (d > 2.7 || (e.moving && d > 2.0)) {
       follow.next = (follow.next || 0) - dt;
@@ -433,10 +454,20 @@
       pl.ry = OS.dampAngle(pl.ry, Math.atan2(ddx, ddz), 6, dt);
     }
     // the view swings round slowly so the person stays ahead of the avatar
-    if (d > 1.3 && !locked && npointers === 0) g.yaw = OS.dampAngle(g.yaw, Math.atan2(-ddx, -ddz), 1.6, dt);
+    if (follow.swing && d > 1.3 && !locked && npointers === 0) g.yaw = OS.dampAngle(g.yaw, Math.atan2(-ddx, -ddz), 1.6, dt);
   }
+  /* The avatar walks behind a live thing that is not a person of the simulation: obj = { tile, x, z, ry, moving }, kept up to
+     date by its owner. Across floors the avatar takes the stairs after it. opts.swing false: the view is not turned for it. */
+  C.lead = function (obj, opts) {
+    follow.obj = obj || null; follow.swing = !(opts && opts.swing === false) || !obj; follow.t = 0; follow.next = 0;
+    if (!obj) auto = null;
+    OS.bus.emit('walk:state', C.walkState());
+  };
+  C.led = function () { return follow.obj; };
+  /* seconds since the view was last turned by hand (mouse, drag or keys): what turns the view by itself waits for it */
+  C.sinceLook = function () { return (performance.now() - lookAt) / 1000; };
   C.follow = function (id) {
-    follow.id = id == null ? null : +id; follow.t = 0; follow.next = 0;
+    follow.id = id == null ? null : +id; follow.t = 0; follow.next = 0; follow.swing = true;
     OS.bus.emit('walk:state', C.walkState());
   };
   /* a close shot over a person's shoulder at their desk. null goes back to what was before. */
@@ -484,6 +515,7 @@
     g.yaw -= dx * k; s.yaw -= dx * k;                                  // mouse to the right: look to the right. Straight into the view, no easing
     g.pitch = OS.clamp(g.pitch + dy * k * LOOK.tilt, lim.pmin, lim.pmax); s.pitch += g.pitch - p0;
     follow.t = Math.max(follow.t, 1.5);                                // looking around by hand pauses the auto follow
+    lookAt = performance.now();
   }
   function lookOff() { look.active = false; look.inside = false; }
   /* The pointer of the captured mouse: clicks go to what is under it. Through the eyes it is the middle of the view.

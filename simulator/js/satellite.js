@@ -59,9 +59,8 @@
   Sat.relabel = function () {
     if (!world) return;
     items.forEach(function (it) { it.cell = Rr().labelCell(it.f.doc.length > 34 ? it.f.doc.slice(0, 33) + '…' : it.f.doc, 'doc'); });
-    var c = new T.Color(accent()); mats.faint.color.copy(c); mats.hot.color.set(0xffffff); mats.hot.vertexColors = true; mats.hot.needsUpdate = true;   // bright lines carry their own colour
+    var c = new T.Color(accent()); mats.faint.color.set(0xffffff); mats.faint.vertexColors = true; mats.faint.needsUpdate = true; mats.hot.color.set(0xffffff); mats.hot.vertexColors = true; mats.hot.needsUpdate = true;   // every line carries its own colour, the faint ones too
     paint();
-    mats.faint.opacity = Rr().theme() === 'dark' ? 0.3 : 0.22;
     if (packets) { var w2 = new T.Color(Rr().theme() === 'dark' ? '#22061A' : '#FFFFFF'); for (var i = 0; i < packCap; i++) packets.setColorAt(i, i % 2 ? w2 : c); packets.instanceColor.needsUpdate = true; }
     faintKey = '';
   };
@@ -78,7 +77,14 @@
     if (colorBy === 'level') { var lv = senderLevel(f); return lv ? OS.level(lv).color : '#868E96'; }
     return accent();
   }
-  function paint() { items.forEach(function (it) { (it.col || (it.col = new T.Color())).set(colorOf(it.f)); }); faintKey = ''; }
+  function paint() {
+    items.forEach(function (it) {
+      (it.col || (it.col = new T.Color())).set(colorOf(it.f));
+      // the tag of a document takes the colour of its line whenever a colour rule is on
+      it.cell = Rr().labelCell(it.f.doc.length > 34 ? it.f.doc.slice(0, 33) + '…' : it.f.doc, 'doc', colorBy === 'none' ? '' : '#' + it.col.getHexString());
+    });
+    faintKey = '';
+  }
   Sat.COLOR_MODES = [{ id: 'none', name: 'One colour' }, { id: 'stage', name: 'Stage' }, { id: 'team', name: 'Team' }, { id: 'level', name: 'Seniority' }];
   Sat.setColorBy = function (m) { colorBy = Sat.COLOR_MODES.some(function (x) { return x.id === m; }) ? m : 'none'; if (world) paint(); };
   Sat.colorBy = function () { return colorBy; };
@@ -95,11 +101,12 @@
 
   /* which arrows are emphasized */
   function matches(f, flt) {
-    if (!flt) return false;
+    if (!flt || flt.none) return false;                               // { none: true }: no workflows at all, not even the one that drifts by
     if (flt.flowId != null) return f.id === flt.flowId;            // one document, the one that was clicked
     if (flt.all) return true;
     if (flt.wfId) return f.wfId === flt.wfId;
     if (flt.deptId) return f.deptId === flt.deptId;
+    if (flt.deptOf) { var Pd = OS.world && OS.world.people, da = Pd && Pd[f.fromId], db = Pd && Pd[f.toId]; return !!((da && da.deptId === flt.deptOf) || (db && db.deptId === flt.deptOf)); }   // everything a department's people send or receive
     if (flt.shId) return f.fromRef === flt.shId || f.toRef === flt.shId;       // an outside party: what it sends and what it receives
     if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;
     if (flt.floor != null) return onFloor(f, flt.floor);
@@ -222,13 +229,17 @@
     if (!world || !packets) return;
     if ((OS.Cam && OS.Cam.kind() === 'cine') || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
     var R = Rr(), mode = OS.state.mode, map = mode === 'map', settled = !R.moving();
-    var flat = map, cam = R.camera.position, i, it;
+    var flat = map && OS.Cam.state.pitch > 1.3, cam = R.camera.position, i, it;
+    // above everything: on the satellite map, on the floor plan, and for a singled-out workflow. Elsewhere floors and furniture hide what is behind them
+    var over = onTop || mode === 'map' || mode === 'floor';
+    if (mats.hot.depthTest === over) { mats.hot.depthTest = !over; mats.faint.depthTest = !over; mats.pack.depthTest = !over; }
     mark();
+    var hidden = !!(filter && filter.none);
     // curves for everything that is drawn this frame
     var hotList = [], n = items.length;
     for (i = 0; i < n; i++) {
       it = items[i];
-      if (it.hot || map) curve(it, flat); else it.ok = false;
+      if (it.hot || (map && !hidden)) curve(it, flat); else it.ok = false;
       if (it.hot && it.ok) hotList.push(it);
     }
     // outside satellite view, with nothing selected: let one document at a time travel, so the floor shows work moving
@@ -260,12 +271,12 @@
       else for (k2 = 0; k2 < g2.length; k2++) if (g2[k2].amb) { curve(g2[k2], false); if (g2[k2].ok) ambList.push(g2[k2]); }
     }
     // all arrows, faintly (satellite only): rebuilt when the zoom changes enough
-    faint.visible = (map && settled) || ambList.length > 0;
+    faint.visible = (map && settled && !hidden) || ambList.length > 0;
     if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.3, false); mats.faint.opacity = 0.6; }
     else if (faint.visible) {
-      var key = world.org.id + world.sizeIdx + ':' + Math.round(Math.log(OS.Cam.state.dist) * 5) + ':' + Math.round(OS.Cam.state.yaw * 8);
+      var key = world.org.id + world.sizeIdx + ':' + Math.round(Math.log(OS.Cam.state.dist) * 5) + ':' + Math.round(OS.Cam.state.yaw * 8) + ':' + (flat ? 'flat' : Math.round(OS.Cam.state.pitch * 10)) + ':' + Math.round(OS.Cam.state.tx / 12) + ',' + Math.round(OS.Cam.state.tz / 12);
       if (key !== faintKey) { faintKey = key; ribbons(items.filter(function (x) { return x.ok; }), faint, 1.1, true); }
-      mats.faint.opacity = (R.theme() === 'dark' ? 0.3 : 0.22) * (Sat.active ? 0.45 : 1);
+      mats.faint.opacity = (colorBy !== 'none' ? 0.62 : R.theme() === 'dark' ? 0.3 : 0.22) * (Sat.active ? 0.45 : 1);      // coloured lines have to be strong enough for the colour to read
     }
     hot.visible = hotList.length > 0;
     if (hot.visible) ribbons(hotList, hot, onTop ? 2.6 : map ? 1.9 : 2.1, flat);
@@ -291,7 +302,7 @@
         sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
         act.push({ it: it, x: q.x, y: OS.Cam.state.pitch > 1.3 ? q.y : q.y + 0.05 + sz * 0.64 * pop, z: q.z, w: sz * pop, h: sz * 1.28 * pop });
         var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
-        if (la > 0.02) (onTop ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
+        if (la > 0.02) (over ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
       }
       if (r.t >= 1.12) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
     }
@@ -330,7 +341,7 @@
   /* the flow under the cursor: a moving document first (anywhere on its sheet), then the line that passes nearest,
      measured to the line itself. Lines that are drawn strongly are caught from a little further off than faint ones. */
   Sat.pick = function (cx, cy) {
-    if (!world) return null;
+    if (!world || (filter && filter.none)) return null;
     var R = Rr(), best = null, bd = 1e9, i, dx, dy, d, top = OS.Cam.state.pitch > 1.3;
     for (i = 0; i < act.length; i++) {
       var a = act[i];
@@ -373,7 +384,7 @@
   Sat.shown = function () { return items.filter(function (it) { return it.hot && it.ok; }).map(function (it) { return it.f.id; }); };
   /* While the building is see-through for one workflow, its lines and documents are drawn over everything, at full strength */
   var onTop = false;
-  Sat.setOnTop = function (on) { onTop = !!on; if (mats.hot) { mats.hot.depthTest = !onTop; mats.pack.depthTest = !onTop; mats.hot.opacity = onTop ? 1 : 0.96; } };
+  Sat.setOnTop = function (on) { onTop = !!on; if (mats.hot) mats.hot.opacity = onTop ? 1 : 0.96; };      // the depth test itself is set each frame (Sat.frame)
   Sat.onTop = function () { return onTop; };
   Sat.hover = function (flow) { var it = flow ? items[flow.id] : null; if (it !== hoverItem) { hoverItem = it; } };
   /* the world position of a flow's sender and receiver, to frame them */
