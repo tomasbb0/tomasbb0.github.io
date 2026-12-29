@@ -125,7 +125,7 @@
       + '</div></div></aside>';
 
     h += '<div class="hud-dock" id="hud-dock">'
-      + '<div class="hud-hints" id="hud-hints"><div class="hud-flowkey panel" id="hud-flowkey" aria-label="What the colours of the workflow lines mean" hidden></div><div class="hud-prompt" id="hud-prompt" role="status" hidden></div><div class="hud-hint panel" id="hud-hint" hidden></div></div>'
+      + '<div class="hud-hints" id="hud-hints"><div class="hud-lift panel" id="hud-lift" role="group" aria-label="Lift: pick a floor" hidden></div><div class="hud-flowkey panel" id="hud-flowkey" aria-label="What the colours of the workflow lines mean" hidden></div><div class="hud-prompt" id="hud-prompt" role="status" hidden></div><div class="hud-hint panel" id="hud-hint" hidden></div></div>'
       + '<div class="hud-tracker" id="hud-tracker"></div>'
       + '</div>';
 
@@ -146,10 +146,11 @@
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
     h += '<div class="hud-coach" id="hud-coach" role="dialog" aria-label="Short tour" hidden></div><i class="hud-ring" id="hud-ring" hidden></i>';
     h += '<section class="hud-start" id="hud-start" aria-label="Start" hidden></section>';
+    h += '<div class="hud-doors" id="hud-doors" aria-hidden="true" hidden></div>';
     R.root.innerHTML = h;
 
     ['top', 'org', 'size', 'modes', 'filter', 'chart', 'badge', 'theme', 'help', 'more', 'floors', 'card', 'legend', 'sheet', 'grab', 'peek', 'body',
-      'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey'].forEach(function (k) { R[k] = $('hud-' + k); });
+      'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey', 'lift', 'doors'].forEach(function (k) { R[k] = $('hud-' + k); });
     R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
 
     R.modes.innerHTML = MODES.map(function (m, i) {
@@ -175,13 +176,60 @@
   function renderTop() {
     var w = world(); if (!w) return;
     R.orgLabel.textContent = w.org.label;
-    R.orgSub.innerHTML = '<span class="hud-org__co">' + esc(w.org.company) + '</span><span class="hud-org__sz">' + esc(OS.SIZES[w.sizeIdx].name) + ' · ' + w.staffCount + ' people</span>';
+    R.orgSub.innerHTML = '<span class="hud-org__co">' + esc(w.org.company) + '</span><span class="hud-org__sz">' + esc(OS.SIZES[w.sizeIdx].name) + ' · ' + OS.fmtNum(w.staffCount) + ' people</span>';
     R.org.title = w.org.label + ': ' + w.org.company + '. Change the organization type';
     pressed(R.size, String(w.sizeIdx));
   }
   function pressed(group, value) {
     Array.prototype.forEach.call(group.querySelectorAll('[data-v]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-v') === value ? 'true' : 'false'); });
   }
+  /* ---------- the lift ----------
+     Stepping into the lift shows its floors. A click on one, or its number on the keyboard, shuts the doors over the
+     scene, moves the player (OS.takeLift) and opens them again on that floor. It keeps quiet after a ride until the
+     player has stepped out, so that arriving does not ask again. */
+  function liftOpen() { return !!(R.lift && !R.lift.hidden); }
+  function openLift() {
+    var w = world(); if (!w || !R.lift || S.riding) return;
+    var cur = state().floor, h = '<div class="hud-lift__head"><span class="kicker">Lift</span><span class="hud-lift__note">' + (touch() ? 'Pick a floor' : 'Click a floor, or press its number') + '</span>'
+      + '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="lift-close" title="Close" aria-label="Close the floor list">' + ico('close', 14) + '</button></div><div class="hud-lift__list scroll">';
+    w.floors.slice().reverse().forEach(function (f) {
+      var here = f.index === cur;
+      h += '<button type="button" class="hud-lift__f" data-hud="lift-go" data-v="' + f.index + '"' + (here ? ' disabled aria-current="true"' : '') + ' title="' + esc(floorName(f) + ': ' + f.name) + '">'
+        + '<span class="hud-floor__label">' + esc(f.label) + '</span><span class="hud-lift__name">' + esc(f.name) + '</span><span class="hud-lift__here">' + (here ? 'You are here' : '') + '</span></button>';
+    });
+    R.lift.innerHTML = h + '</div>'; R.lift.hidden = false; S.liftKeys = '';
+    layoutSoon();
+  }
+  function closeLift() { if (R.lift && !R.lift.hidden) { R.lift.hidden = true; R.lift.innerHTML = ''; layoutSoon(); } clearTimeout(S.liftKeyT); S.liftKeys = ''; }
+  function rideLift(to) {
+    var w = world(); if (!w || S.riding || !R.doors) return;
+    var from = state().floor; to = OS.clamp(to | 0, 0, w.floors.length - 1); if (to === from) return;
+    S.riding = true; S.liftQuiet = true; closeLift(); R.root.setAttribute('data-riding', '1');
+    var lab = function (i) { return esc(w.floors[i] ? w.floors[i].label : String(i)); }, up = to > from;
+    R.doors.innerHTML = '<i class="hud-doors__l"></i><i class="hud-doors__r"></i><span class="hud-doors__n"><b class="num">' + lab(from) + '</b><em>' + (up ? 'Going up' : 'Going down') + '</em></span>';
+    R.doors.hidden = false; void R.doors.offsetWidth; R.doors.classList.add('is-shut');
+    var num = R.doors.querySelector('b'), at = from, step = up ? 1 : -1, n = Math.abs(to - from), each = Math.min(180, 620 / n);
+    setTimeout(function () {                                         // doors are shut: travel
+      if (OS.takeLift) OS.takeLift(to);
+      var tick = function () { at += step; if (num) num.textContent = w.floors[at] ? w.floors[at].label : String(at); if (at !== to) setTimeout(tick, each); };
+      tick();
+    }, 400);
+    setTimeout(function () { R.doors.classList.remove('is-shut'); }, 400 + Math.max(420, n * each + 160));
+    setTimeout(function () { R.doors.hidden = true; R.doors.innerHTML = ''; S.riding = false; R.root.setAttribute('data-riding', '0'); }, 400 + Math.max(420, n * each + 160) + 420);
+  }
+  /* a floor's number typed while the list is open: one digit, or two when the building has ten floors or more */
+  function liftKey(k) {
+    var w = world(), n = w ? w.floors.length : 0; if (!n) return false;
+    if (k === 'g' || k === 'G') { rideLift(0); return true; }
+    if (!(k >= '0' && k <= '9' && k.length === 1)) return false;
+    clearTimeout(S.liftKeyT);
+    S.liftKeys = (S.liftKeys || '') + k;
+    var v = +S.liftKeys, more = n > 10 && S.liftKeys.length === 1 && v > 0 && v * 10 < n;      // could be the first digit of a two-digit floor
+    if (more) S.liftKeyT = setTimeout(function () { var x = +S.liftKeys; S.liftKeys = ''; if (x < n) rideLift(x); }, 650);
+    else { S.liftKeys = ''; if (v < n) rideLift(v); }
+    return true;
+  }
+
   /* the key to the colours of the workflow lines: shown while lines are coloured by something and are on screen */
   function renderFlowKey() {
     if (!R.flowkey) return;
@@ -225,7 +273,7 @@
     });
     rows.push('<li class="hud-lg hud-lg--out' + (inside ? '' : ' is-zero') + '" data-level="outside" title="' + esc(OS.OUTSIDE.name + ': ' + OS.plural(inside, 'visitor') + ' in the building, ' + away + ' more at their own sites') + '">' + figure('outside', 13) + '<span class="hud-lg__name">' + esc(OS.OUTSIDE.name) + '</span><span class="hud-lg__n num">' + inside + '</span></li>');
     var bar = OS.LEVELS.map(function (l) { var n = counts[l.id] || 0; return n ? '<i class="lv-' + l.id + '" style="flex-grow:' + n + '"></i>' : ''; }).join('');
-    R.legend.innerHTML = '<div class="hud-legend__head"><span class="kicker">Who is who</span><span class="hud-legend__total num">' + w.staffCount + ' people</span></div>'
+    R.legend.innerHTML = '<div class="hud-legend__head"><span class="kicker">Who is who</span><span class="hud-legend__total num">' + OS.fmtNum(w.staffCount) + ' people</span></div>'
       + '<p class="hud-legend__note">The color of the clothes shows the level.</p>'
       + '<div class="hud-legend__bar" aria-hidden="true">' + bar + '</div>'
       + '<ul class="hud-legend__list">' + rows.join('') + '</ul>';
@@ -292,7 +340,7 @@
         + o.valueChain.map(function (s, i) { return '<li><span class="hud-chain__n num">' + (i + 1) + '</span><span class="hud-chain__t">' + esc(s) + '</span></li>'; }).join('') + '</ol></div>';
     }
     h += '<div class="hud-sec hud-sec--flush"><dl class="hud-stats">'
-      + stat(w.staffCount, 'People') + stat(w.floors.length, w.floors.length === 1 ? 'Floor' : 'Floors') + stat(w.depts.length, 'Departments')
+      + stat(OS.fmtNum(w.staffCount), 'People') + stat(w.floors.length, w.floors.length === 1 ? 'Floor' : 'Floors') + stat(w.depts.length, 'Departments')
       + stat(Object.keys(w.workflows).length, 'Workflows') + stat(w.stakeholders.length, 'Outside parties')
       + (avg != null ? stat('-' + avg + '%', 'Time with AI, est.', 'good') : '')
       + '</dl></div>';
@@ -320,7 +368,7 @@
   }
   function staffHtml(p, apart) {
     var w = world(), d = w.deptById[p.deptId], mgr = p.managerId != null ? w.people[p.managerId] : null, f = w.floors[p.floor];
-    var role = p.id === w.topId ? 'Employee · top executive' : p.isExec ? 'Employee · executive' : p.isHead ? 'Employee · head of department' : 'Employee';
+    var role = p.id === w.topId ? 'Employee · top executive' : p.isExec ? 'Employee · executive' : p.isHead ? 'Employee · head of department' : p.isLead ? 'Employee · team lead' : 'Employee';
     var h = '<div class="hud-sec hud-id">'
       + '<div class="hud-id__fig">' + figure(p.level, 28) + '</div>'
       + '<div class="hud-id__main"><div class="kicker">' + role + '</div><h2 class="hud-title">' + esc(p.name) + '</h2><div class="hud-sub">' + esc(p.title) + '</div></div>'
@@ -968,6 +1016,8 @@
           }
         }
         break;
+      case 'lift-go': rideLift(+v); break;
+      case 'lift-close': closeLift(); S.liftQuiet = true; break;
       case 'pin': S.pins[v] = !S.pins[v]; OS.store.set('hud.pins', S.pins); syncPins(); if (t.blur) t.blur(); layout(); layoutSoon(); break;
       case 'flows':
         if (OS.setWalkFlows) {
@@ -995,6 +1045,10 @@
     var t = e.target, tag = t && t.tagName, k = e.key;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
     var overlay = !!(ui.overlayOpen && ui.overlayOpen());
+    if (liftOpen() && !overlay) {
+      if (k === 'Escape') { closeLift(); S.liftQuiet = true; e.preventDefault(); return; }
+      if (liftKey(k)) { e.preventDefault(); e.stopPropagation(); return; }
+    }
     if (k === 'Escape') {
       if (overlay) return;
       if (S.menu) closeMenu(true);
@@ -1061,6 +1115,9 @@
     bus.on('theme:changed', syncTheme);
     bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); syncFlowsBtn(); layoutSoon(); });
     bus.on('flowcolor:changed', function () { renderFlowKey(); layoutSoon(); });
+    bus.on('walk:lift', function (m) { if (m && m.inside) { if (!S.liftQuiet && !S.riding) openLift(); } else { S.liftQuiet = false; closeLift(); } });
+    bus.on('walk:liftask', function () { S.liftQuiet = false; if (liftOpen()) closeLift(); else openLift(); });
+    ['mode:changed', 'shadow:started', 'world:built'].forEach(function (ev) { bus.on(ev, function () { closeLift(); S.liftQuiet = false; }); });
     ['filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended'].forEach(function (ev) { bus.on(ev, function () { setTimeout(renderFlowKey, 0); }); });
     bus.on('flow:clicked', function (m) {
       if (!m || !m.flow) return;

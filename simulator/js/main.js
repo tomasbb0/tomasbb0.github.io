@@ -442,9 +442,14 @@
       else if (k === 'n' && OS.Music) OS.Music.next();
       else if (k === 'b' && st.mode === 'walk') OS.setWalkAll(!R.walkAll);
     });
-    C.onUse = function (to, where) {
-      if (fade) { fade.classList.add('is-on'); setTimeout(function () { fade.classList.remove('is-on'); }, 380); }
+    C.onUse = function (to, where, walked) {
+      if (fade && !(walked && R.walkAll)) { fade.classList.add('is-on'); setTimeout(function () { fade.classList.remove('is-on'); }, 380); }   // walked up with the whole building on screen: nothing to hide
       OS.setFloor(to, { keepPlayer: true }); C.placePlayer(to, where);
+    };
+    /* the lift arrives: the player stands in the car on the floor that was picked (the doors are the page's, js/hud.js) */
+    OS.takeLift = function (to) {
+      var plan = OS.layout && OS.layout.floors[to]; if (!plan || st.mode !== 'walk') return;
+      OS.setFloor(to, { keepPlayer: true }); C.placePlayer(to, plan.lift ? { x: plan.lift.x, z: plan.lift.z } : 'lobby');
     };
     if (dbg.theme) document.documentElement.setAttribute('data-theme', dbg.theme);
     R.setTheme(OS.theme());

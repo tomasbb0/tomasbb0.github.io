@@ -16,6 +16,7 @@
   var inset = { top: 0, right: 0, bottom: 0, left: 0 }, insetNow = { x: 0, y: 0 };
   var auto = null;                     // path the player follows after a tap: { pts, i }
   var prompt = null, lastDept = null;
+  var climb = null, stairLatch = false, liftIn = false;   // a flight of stairs being walked; no second flight until the stairs are left; standing in the lift
   var mv = { fly: false, vy: 0, grounded: true, sprint: false, fall: false, lastSpace: -9999, lastFwd: -9999 };
   var fp = false;                      // first person
   var follow = { id: null, t: 0 };     // the person the player's avatar walks behind
@@ -211,6 +212,7 @@
     else if (prompt.type === 'down') { to = f - 1; where = 'stairUp'; }
     else if (prompt.type === 'lift') to = down ? (f - 1 + n) % n : (f + 1) % n;
     if (to === f || to < 0 || to >= n) return;
+    if (prompt.type === 'lift') { OS.bus.emit('walk:liftask', {}); return; }          // E in the lift: show its floors
     if (C.onUse) C.onUse(to, where);
   };
   function toggleFly() {
@@ -224,7 +226,7 @@
     var now = performance.now();
     if (now - mv.lastSpace < 320) { mv.lastSpace = -9999; toggleFly(); return; }
     mv.lastSpace = now;
-    if (!mv.fly && mv.grounded) { mv.vy = 5.6; mv.grounded = false; auto = null; }
+    if (!mv.fly && mv.grounded) { mv.vy = 6.9; mv.grounded = false; auto = null; }      // about 1.3 m: over a desk, a partition, a person
   }
   C.jump = space;
   function floorsShown() {
@@ -234,9 +236,29 @@
   }
   function over(t, x, z) { return Math.abs(x - t.x) <= t.plan.W / 2 && Math.abs(z - t.z) <= t.plan.D / 2; }
 
+  /* On the stairs: the player keeps walking and rises or sinks a step at a time until the next floor is reached.
+     climb = { to, where, dy, dur, t, vz, ry }. Nothing else moves the player meanwhile. */
+  function stepClimb(dt, pl) {
+    climb.t += dt / climb.dur;
+    var u = Math.min(1, climb.t), e = u * u * (3 - 2 * u), steps = Math.max(6, Math.round(Math.abs(climb.dy) / 0.22));
+    pl.y = climb.dy * (Math.floor(e * steps) + Math.min(1, (e * steps % 1) * 2.2)) / steps;      // treads, not a ramp
+    pl.z += climb.vz * dt;
+    pl.moving = true; pl.phase = (pl.phase || 0) + dt * 12; pl.arms = 'idle';
+    pl.ry = OS.dampAngle(pl.ry, climb.ry, 12, dt);
+    mv.vy = 0; mv.grounded = true;
+    if (u >= 1) { var c = climb; climb = null; stairLatch = true; if (C.onUse) C.onUse(c.to, c.where, true); }
+  }
+  function startClimb(plan, up) {
+    var to = plan.index + (up ? 1 : -1), dest = OS.layout.floors[to]; if (!dest) return;
+    var here = R().tile(plan.tile), there = R().tile(dest.tile);
+    var dy = here && there && there.shown ? there.y - here.y : (up ? 2.6 : -2.6);       // with one floor on screen the flight is a short one
+    climb = { to: to, where: up ? 'stairDown' : 'stairUp', dy: dy, dur: OS.clamp(Math.abs(dy) / 5.5, 0.7, 1.7), t: 0, vz: -0.4, ry: PI };
+    auto = null; setPrompt(null);
+  }
   function stepWalk(dt) {
     var pl = OS.Sim.player, tl = R().tiles(), cur = tl[pl.tile];
     if (!pl.active || !cur || R().moving()) { pl.moving = false; return; }
+    if (climb) { stepClimb(dt, pl); return; }
     var ax = cur.x + pl.x, az = cur.z + pl.z, ay = cur.y + (pl.y || 0);
     var floors = floorsShown(), i, t;
     // the floor being walked on: feet close to its slab
@@ -264,14 +286,22 @@
       }
     }
     // sideways: furniture and walls when on a floor, otherwise only the edges of slabs
-    var nx = ax, nz = az;
-    if (dx || dz) {
+    var nx = ax, nz = az, stuck = false;
+    if (wt && mv.grounded && !mv.fly) {                             // came down on a desk or a wall after a jump: step off to the nearest free spot
+      var slx = ax - wt.x, slz = az - wt.z, nv = wt.plan.nav;
+      if (!nv.openAt(slx, slz) && Math.abs(slx) < wt.plan.W / 2 - 0.3 && Math.abs(slz) < wt.plan.D / 2 - 0.3) {
+        var oc = nv.nearestOpen(slx, slz, 16);
+        if (oc) { var ox = nv.cx(oc[0]) - slx, oz = nv.cz(oc[1]) - slz, ol = Math.sqrt(ox * ox + oz * oz) || 1, os = Math.min(ol, 7 * dt); nx = ax + ox / ol * os; nz = az + oz / ol * os; stuck = true; }
+      }
+    }
+    if (!stuck && (dx || dz)) {
       if (wt) {
         var lx = ax - wt.x, lz = az - wt.z, W2 = wt.plan.W / 2, D2 = wt.plan.D / 2;
         var tx2 = lx + dx, tz2 = lz + dz, np;
         var leaving = Math.abs(tx2) > W2 - 0.3 || Math.abs(tz2) > D2 - 0.3;
         if (leaving && wt.plan.nav.openAt(OS.clamp(lx, -W2 + 0.1, W2 - 0.1), OS.clamp(lz, -D2 + 0.1, D2 - 0.1)) && (Math.abs(lx) > W2 - 0.55 || Math.abs(lz) > D2 - 0.55)) np = [tx2, tz2];
         else if (auto && !manual && wt.plan.nav.openAt(tx2, tz2)) np = [tx2, tz2];      // on a planned path: go where the path goes
+        else if (!mv.grounded && !mv.fly && ay - wt.y > 0.22) np = [OS.clamp(tx2, -W2 + 0.3, W2 - 0.3), OS.clamp(tz2, -D2 + 0.3, D2 - 0.3)];   // in a jump nothing that stands on the floor is in the way
         else np = wt.plan.nav.slide(lx, lz, dx, dz, 0.27);
         nx = wt.x + np[0]; nz = wt.z + np[1];
       } else {
@@ -320,15 +350,18 @@
     // stairs, lift, and which department the player is standing in
     var plan = best.plan, n = OS.layout.floors.length, p = null, onFloor = mv.grounded && over(best, nx, nz) && pl.y < 0.3;
     if (onFloor) {
-      if (inRect(plan.stairUp, pl.x, pl.z, 0.2)) p = { type: 'up', text: 'Press E to take the stairs up to floor ' + OS.layout.floors[plan.index + 1].label };
-      else if (inRect(plan.stairDown, pl.x, pl.z, 0.2)) p = { type: 'down', text: 'Press E to take the stairs down to floor ' + OS.layout.floors[plan.index - 1].label };
-      else if (n > 1 && inRect(plan.lift, pl.x, pl.z, 0.4)) p = { type: 'lift', text: 'Lift: press E to go up, Shift + E to go down, or pick a floor in the list' };
-      if (p && OS.isTouch()) p.text = p.type === 'lift' ? 'Lift: tap Use to go up, or pick a floor in the list' : p.text.replace('Press E', 'Tap Use');
+      // stairs: walking onto a flight takes it, as stairs do; the next flight needs stepping off and on again
+      var onUp = inRect(plan.stairUp, pl.x, pl.z, 0.05), onDown = !onUp && inRect(plan.stairDown, pl.x, pl.z, 0.05);
+      if (!onUp && !onDown) stairLatch = false;
+      else if (!stairLatch && !mv.fly && moved > 0.0005 && OS.layout.floors[plan.index + (onUp ? 1 : -1)]) { startClimb(plan, onUp); return; }
+      if (n > 1 && inRect(plan.lift, pl.x, pl.z, 0.4)) p = { type: 'lift', text: OS.isTouch() ? 'Lift: tap Use for the floors' : 'Lift: press E for the floors' };
       for (i = 0; i < plan.zones.length; i++) {
         var zn = plan.zones[i];
         if (pl.x >= zn.x0 && pl.x <= zn.x1 && pl.z >= zn.z0 - 0.5) { if (lastDept !== zn.deptId) { lastDept = zn.deptId; OS.bus.emit('dept:visited', { deptId: zn.deptId }); } break; }
       }
     }
+    var inNow = !!(p && p.type === 'lift');
+    if (inNow !== liftIn) { liftIn = inNow; OS.bus.emit('walk:lift', { inside: liftIn, floor: plan.index }); }
     setPrompt(p);
     if (follow.t > 0) follow.t -= dt;
   }

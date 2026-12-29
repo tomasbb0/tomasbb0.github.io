@@ -161,7 +161,11 @@
     for (i = 0; i < S.ents.length; i++) {
       e = S.ents[i];
       if (e.path) { move(e, dt); continue; }
-      if (e.held) continue;                                  // being shadowed: steered from outside
+      if (e.held) {                                          // being shadowed: steered from outside; standing still, they turn to the visitor
+        var pv = S.player;
+        if (pv && pv.active && pv.tile === e.tile && e.pose !== 'sit' && e.pose !== 'lie') { var fx = pv.x - e.x, fz = pv.z - e.z; if (fx * fx + fz * fz > 0.2) e.ry = OS.dampAngle(e.ry, Math.atan2(fx, fz), 7, dt); }
+        continue;
+      }
       e.taskT -= dt; if (e.taskT <= 0) nextTask(e);
       if (e.tile >= floors.length) continue;                 // at a stakeholder site: stays put
       e.timer -= dt;
@@ -175,7 +179,40 @@
       var r = rng();
       if (r < 0.42) startVisit(e, F); else if (r < 0.62) startBreak(e, F);
     }
+    separate(dt);
   };
+
+  /* ------------------------------------------------------------------ keeping apart
+     People on their feet never stand in one another, nor in the visitor: whoever comes closer than SEP is eased
+     away, half the distance each (all of it when the other one sits or is the visitor). Looked up through a grid
+     of cells, so the cost grows with the number of people on their feet, not with its square. */
+  var SEP = 0.62, CELL = 1.3;
+  function separate(dt) {
+    var grid = {}, list = [], i, e, o, key, a, b, c, cx, cz, dx, dz, d, push, nx, nz, plan, k = Math.min(1, dt * 9), pl = S.player;
+    for (i = 0; i < S.ents.length; i++) {
+      e = S.ents[i];
+      if (e.pose === 'sit' || e.pose === 'lie') continue;
+      list.push(e); key = e.tile + ':' + Math.floor(e.x / CELL) + ':' + Math.floor(e.z / CELL); (grid[key] || (grid[key] = [])).push(e);
+    }
+    if (pl && pl.active && !((pl.y || 0) > 0.6)) { key = pl.tile + ':' + Math.floor(pl.x / CELL) + ':' + Math.floor(pl.z / CELL); (grid[key] || (grid[key] = [])).push(pl); }
+    for (i = 0; i < list.length; i++) {
+      e = list[i]; cx = Math.floor(e.x / CELL); cz = Math.floor(e.z / CELL);
+      for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) {
+        c = grid[e.tile + ':' + (cx + a) + ':' + (cz + b)]; if (!c) continue;
+        for (var j = 0; j < c.length; j++) {
+          o = c[j]; if (o === e) continue;
+          dx = e.x - o.x; dz = e.z - o.z; d = Math.sqrt(dx * dx + dz * dz);
+          if (d >= SEP) continue;
+          if (d < 0.001) { var an = (e.id || 0) * 2.399; dx = Math.cos(an); dz = Math.sin(an); d = 1; push = SEP; }      // exactly the same spot: each to their own side
+          else push = SEP - d;
+          push *= (o === pl ? 1 : 0.5) * k;
+          nx = e.x + dx / d * push; nz = e.z + dz / d * push;
+          plan = L.tiles[e.tile];
+          if (!plan || !plan.nav || plan.nav.openAt(nx, nz)) { e.x = nx; e.z = nz; }
+        }
+      }
+    }
+  }
 
   /* ------------------------------------------------------------------ shadowing: one person steered from outside */
   /* on: take the person out of the random schedule and bring them to their place, then cb(). off: release them. */
