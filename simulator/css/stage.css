@@ -48,8 +48,3 @@
 }
 .stage-pad__btn:active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
-/* the mouse is captured (walk view): a small cross marks what a click will pick */
-.stage-cross { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; opacity: 0.85;
-  background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat;
-  filter: drop-shadow(0 0 1px var(--panel)); }
-.stage-cross[hidden] { display: none; }

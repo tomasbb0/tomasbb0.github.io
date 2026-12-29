@@ -106,20 +106,15 @@
   C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, mouseLook: look.on, locked: locked }; };
   /* mouse look on or off; the choice is remembered */
   C.setMouseLook = function (on) {
-    look.on = !!on; look.vx = look.vy = 0;
+    look.on = !!on; lookOff();
     OS.store.set('mouselook', look.on);
     OS.bus.emit('walk:state', C.walkState());
   };
   C.mouseLook = function () { return look.on; };
-  /* the page says when the cursor is on a person or a document: the view holds still there, so it can be clicked */
-  C.lookHold = function (on) { look.hold = !!on; };
-  /* which cursor to show while the view is being steered: an arrow pointing the way it turns */
-  C.hoverCursor = function () {
-    if (kind !== 'walk' || !look.on || !look.active || look.hold || locked || npointers) return '';
-    var tx = lookCurve(look.x, LOOK.dx) * LOOK.rx, ty = lookCurve(look.y, LOOK.dy) * LOOK.ry, ax = Math.abs(tx), ay = Math.abs(ty);   // where the cursor is, not how far the turn has got
-    if (ax < 0.05 && ay < 0.05) return '';
-    return ax >= ay ? (tx > 0 ? 'e-resize' : 'w-resize') : (ty > 0 ? 's-resize' : 'n-resize');
-  };
+  /* kept for js/main.js: with direct look nothing drifts, so there is nothing to hold */
+  C.lookHold = function () {};
+  /* the view no longer steers by where the cursor is, so the cursor stays the plain one (kept for js/main.js) */
+  C.hoverCursor = function () { return ''; };
 
   /* ------------------------------------------------------------------ per frame */
   C.apply = function (cam, dt) {
@@ -394,29 +389,29 @@
     return true;
   };
 
-  /* Turn the view toward the cursor. Nothing happens near the middle; the further out, the faster. */
-  /* mouse look: the still zone in the middle (as a share of half the free screen) and the top speed in radians a second, sideways and up-down */
-  var LOOK = { dx: 0.12, dy: 0.28, rx: 2.4, ry: 0.95 };   // up and down is calmer: the bars and buttons sit at the top and bottom
-  function lookCurve(v, dead) { var a = Math.abs(v); if (a <= dead) return 0; a = (a - dead) / (1 - dead); return (v < 0 ? -1 : 1) * Math.pow(a, 1.5); }
-  function stepLook(dt) {
-    var ae = document.activeElement, typing = !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);   // writing a question: the view holds still
-    var want = look.on && look.active && !look.hold && !locked && npointers === 0 && !typing && !blocked() && !document.body.classList.contains('is-laptop');
-    var tx = want ? lookCurve(look.x, LOOK.dx) * LOOK.rx : 0, ty = want ? lookCurve(look.y, LOOK.dy) * LOOK.ry : 0;
-    // A cursor that hovers steers at once. One that is travelling (to a person, to a button) does not: at more than 900
-    // pixels a second nothing, below 300 everything. It counts as stopped 35 ms after its last move.
-    var sp = performance.now() - (look.pt || 0) > 35 ? 0 : (look.sp || 0), go = sp <= 300 ? 1 : sp >= 900 ? 0 : 1 - (sp - 300) / 600;
-    tx *= go; ty *= go;
-    var k = 1 - Math.exp(-(want ? 30 : 40) * dt);                     // a thirtieth of a second to get going: no visible wait, no jerk
-    look.vx += (tx - look.vx) * k; look.vy += (ty - look.vy) * k;
-    if (Math.abs(look.vx) < 0.004 && Math.abs(look.vy) < 0.004) { look.vx = look.vy = 0; return; }
-    var dyaw = look.vx * dt, p0 = g.pitch;                            // cursor to the right: turn right
-    g.yaw -= dyaw; s.yaw -= dyaw;                                     // straight into the view as well as the goal, as a drag does: no easing on top
-    g.pitch = OS.clamp(g.pitch + look.vy * dt * (fp ? 1 : 0.7), lim.pmin, lim.pmax); s.pitch += g.pitch - p0;
-    follow.t = Math.max(follow.t, 1.5);                               // steering by hand pauses the auto follow
+  /* Mouse look, direct: the view turns by exactly as much as the mouse moves and rests when the mouse rests, as in a
+     first-person game. There is no still zone and no speed that depends on where the cursor is. Crossing the part of
+     the screen the panels leave free turns the view by LOOK.span, whatever the window's size, within LOOK.min and
+     LOOK.max radians a pixel. The same numbers serve the free cursor and the captured mouse (L). */
+  var LOOK = { span: 3.84, min: 0.0028, max: 0.0052, tilt: 0.55 };     // 220 degrees across; 0.16 to 0.30 degrees a pixel; up and down at 55% of sideways
+  function freeBox() {
+    var z = R().size(), fw = Math.max(120, z.w - inset.left - inset.right), fh = Math.max(120, z.h - inset.top - inset.bottom);
+    return { w: fw, h: fh, cx: inset.left + fw / 2, cy: inset.top + fh / 2 };
   }
+  function lookBy(dx, dy) {
+    if (!dx && !dy) return;
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;        // writing a question: the view holds still
+    if (blocked() || document.body.classList.contains('is-laptop')) return;
+    var k = OS.clamp(LOOK.span / freeBox().w, LOOK.min, LOOK.max) * (fp ? 0.6 : 1), p0 = g.pitch;     // through the eyes everything is nearer, so a little less
+    g.yaw -= dx * k; s.yaw -= dx * k;                                  // mouse to the right: look to the right. Straight into the view, no easing
+    g.pitch = OS.clamp(g.pitch + dy * k * LOOK.tilt, lim.pmin, lim.pmax); s.pitch += g.pitch - p0;
+    follow.t = Math.max(follow.t, 1.5);                                // looking around by hand pauses the auto follow
+  }
+  function lookOff() { look.active = false; look.inside = false; }
 
   C.step = function (dt) {
-    if (kind === 'walk') { stepLook(dt); stepWalk(dt); }
+    if (kind === 'walk') stepWalk(dt);
     else {
       if (prompt) setPrompt(null);
       if (kind === 'cine') return;
@@ -430,7 +425,7 @@
   /* ------------------------------------------------------------------ input */
   function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
   function blocked() { return OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen(); }
-  var locked = false, cross = null;
+  var locked = false;
   C.lockPointer = function () {
     if (!canvas || !canvas.requestPointerLock) return false;
     try { var r = canvas.requestPointerLock(); if (r && r.catch) r.catch(function () { /* refused */ }); } catch (e) { return false; }
@@ -442,14 +437,18 @@
     cv.style.touchAction = 'none';
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     document.addEventListener('pointerlockerror', function () { OS.bus.emit('walk:lockrefused', {}); });   // a frame or a browser that will not hand over the mouse
-    document.addEventListener('pointerlockchange', function () { locked = document.pointerLockElement === cv; look.active = false; if (cross) cross.hidden = !locked; OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState()); });
+    document.addEventListener('pointerlockchange', function () { locked = document.pointerLockElement === cv; lookOff(); OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState()); });
     try { look.on = OS.store.get('mouselook', true) !== false; } catch (e) { look.on = true; }
-    document.addEventListener('mousemove', function (e) { if (locked && kind === 'walk') rotate(e.movementX || 0, e.movementY || 0); });
+    document.addEventListener('mousemove', function (e) {
+      if (!locked || kind !== 'walk') return;
+      lookBy(e.movementX || 0, e.movementY || 0);
+      if (C.onHover) { var b = freeBox(); hoverAt(b.cx, b.cy); }           // whoever is in the middle of the view lights up: that is the aim, no cross needed
+    });
     cv.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button > 2) return;
       if (locked) return;
       try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
-      look.active = false;
+      lookOff();
       if (C.onPress) C.onPress();
       // a second press right after a click, held down: dragging now turns the view instead of moving it
       var nowT = performance.now(), turnDrag = e.button === 0 && (kind === 'orbit' || kind === 'top') && nowT - lastTap.t < 380 && Math.abs(e.clientX - lastTap.x) < 28 && Math.abs(e.clientY - lastTap.y) < 28;
@@ -464,16 +463,9 @@
       if (!p) {
         if (e.pointerType === 'mouse' && !locked) {
           if (kind === 'walk' && look.on) {
-            // where the cursor is, measured from the middle of the part of the screen the panels leave free
-            var fw = Math.max(120, rect.width - inset.left - inset.right), fh = Math.max(120, rect.height - inset.top - inset.bottom);
-            look.x = OS.clamp((e.clientX - rect.left - inset.left - fw / 2) / (fw / 2), -1, 1);
-            look.y = OS.clamp((e.clientY - rect.top - inset.top - fh / 2) / (fh / 2), -1, 1);
-            look.active = true;
-            // how fast the cursor is travelling, in pixels a second (stepLook holds the turn back while it is on its way somewhere)
-            var tn = performance.now(), fresh = !!look.pt && tn - look.pt < 60, ddx = fresh ? e.clientX - look.px : 0, ddy = fresh ? e.clientY - look.py : 0;
-            var inst = fresh ? Math.sqrt(ddx * ddx + ddy * ddy) / Math.max(4, tn - look.pt) * 1000 : 0;
-            look.sp = fresh ? (look.sp || 0) * 0.4 + inst * 0.6 : 0;
-            look.px = e.clientX; look.py = e.clientY; look.pt = tn;
+            // the first move after the cursor came in, or after a press, only sets where it is: no jump
+            if (look.inside) lookBy(e.clientX - look.px, e.clientY - look.py);
+            look.px = e.clientX; look.py = e.clientY; look.inside = true; look.active = true;
           }
           if (C.onHover) hoverAt(e.clientX - rect.left, e.clientY - rect.top);
         }
@@ -506,14 +498,14 @@
       }
     }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('click', function (e) { if (locked && C.onClick) { var z = R().size(); C.onClick(z.w / 2, z.h / 2, e); } });
+    cv.addEventListener('click', function (e) { if (locked && C.onClick) { var b = freeBox(); C.onClick(b.cx, b.cy, e); } });
     cv.addEventListener('wheel', function (e) {
       e.preventDefault();
       var rect = cv.getBoundingClientRect(), d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
       zoomAt(Math.exp(OS.clamp(d, -240, 240) * (e.ctrlKey ? 0.009 : 0.0016)), e.clientX - rect.left, e.clientY - rect.top);
       C.idle = false;
     }, { passive: false });
-    cv.addEventListener('pointerleave', function () { look.active = false; look.hold = false; if (C.onHover) C.onHover(null); });
+    cv.addEventListener('pointerleave', function () { lookOff(); if (C.onHover) C.onHover(null); });
 
     window.addEventListener('keydown', function (e) {
       if (typing(e) || blocked() || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -548,7 +540,7 @@
         if ((k === 'w' || k === 'arrowup') && mv.sprint && !keys.w && !keys.arrowup) { mv.sprint = false; OS.bus.emit('walk:state', C.walkState()); }
       }
     });
-    window.addEventListener('blur', function () { keys = {}; mv.sprint = false; btn.up = btn.down = false; look.active = false; });
+    window.addEventListener('blur', function () { keys = {}; mv.sprint = false; btn.up = btn.down = false; lookOff(); });
 
     // on-screen controls for touch screens: a stick, Use, and a small pad to jump, fly, go down and change the view
     if (uiRoot) {
@@ -570,7 +562,6 @@
       useBtn = document.createElement('button'); useBtn.type = 'button'; useBtn.className = 'stage-use'; useBtn.textContent = 'Use'; useBtn.hidden = true;
       useBtn.addEventListener('click', function () { C.use(false); });
       uiRoot.appendChild(useBtn);
-      cross = document.createElement('div'); cross.className = 'stage-cross'; cross.hidden = true; uiRoot.appendChild(cross);
       pad = document.createElement('div'); pad.className = 'stage-pad'; pad.hidden = true;
       var mk = function (label, cls, down, upFn, title) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'stage-pad__btn ' + cls; b.textContent = label; b.title = title; b.setAttribute('aria-label', title);

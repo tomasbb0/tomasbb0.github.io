@@ -19,7 +19,7 @@
       hint: 'Click a floor to open it. Drag to move. Double-click and keep holding, then drag, to turn and tilt the building.',
       touch: 'Tap a floor to open it. Drag to move, twist two fingers to rotate, double-tap and drag to tilt.' },
     { id: 'walk', name: 'Walk', icon: 'walk', what: 'Go inside on foot',
-      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. The view turns toward your mouse (<kbd>T</kbd> off, <kbd>L</kbd> locks it). <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>V</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
+      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. Move the mouse to look around (<kbd>T</kbd> off, <kbd>L</kbd> captures it for full turns). <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>V</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
       touch: 'Stick to walk, push it past the rim to run. Up jumps, twice flies: hold Up to rise and Down to sink. View switches to first person. Drag to look, tap a person to talk.' },
     { id: 'map', name: 'Satellite', icon: 'satellite', what: 'Every document on the move',
       hint: 'Every arrow is a document on its way. Click a moving document to see what it is.',
@@ -137,8 +137,8 @@
       + '<button type="button" class="btn btn--ghost" data-hud="walk-view" aria-pressed="false" title="First person (V)">' + ico('eye', 16) + '<span>First person</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-all" aria-pressed="false" title="Show the whole building while you move (B)">' + ico('stack', 16) + '<span>Whole building</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-follow" aria-pressed="true" title="Auto follow: when you stand still, you follow the person you are shadowing">' + ico('locate', 16) + '<span>Auto follow</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-look" aria-pressed="true" title="Mouse look: the view turns toward where you point the mouse (T)">' + ico('hand', 16) + '<span>Mouse look</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="false" title="Capture the mouse so that moving it looks around, as in a first-person game. Esc releases it (L)">' + ico('lock', 16) + '<span>Lock mouse</span></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-look" aria-pressed="true" title="Mouse look: the view follows the mouse as you move it, and rests when it rests (T)">' + ico('hand', 16) + '<span>Mouse look</span></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="false" title="Capture the mouse so that you can keep turning without reaching the edge of the screen. Esc releases it (L)">' + ico('lock', 16) + '<span>Lock mouse</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-panels" aria-pressed="false" title="Show the side panels (H)">' + ico('grid', 16) + '<span>Panels</span></button>'
       + '</div>';
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
@@ -434,7 +434,7 @@
 
   /* ---------- hint bar and walk prompt ---------- */
   /* the walk view with its panels folded says only what a newcomer cannot guess; ? gives the long version back */
-  var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, the mouse turns the view, click a person to meet them. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
+  var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, move the mouse to look, click a person to meet them. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
   function renderHint() {
     var m = modeInfo(state().mode);
     R.hint.hidden = !!S.hintOff[m.id];
