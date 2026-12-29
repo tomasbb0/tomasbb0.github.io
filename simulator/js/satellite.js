@@ -60,6 +60,7 @@
   /* which arrows are emphasized */
   function matches(f, flt) {
     if (!flt) return false;
+    if (flt.all) return true;
     if (flt.wfId) return f.wfId === flt.wfId;
     if (flt.deptId) return f.deptId === flt.deptId;
     if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;

@@ -530,3 +530,8 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
 .hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) .hud-card { display: none; }
 .hud[data-fold="1"][data-size="narrow"] .hud-legend { display: none; }
 body.is-shadowing .hud-walk [data-hud="walk-panels"], .hud[data-touch="1"] .hud-walk [data-hud="walk-panels"] { display: none; }
+
+/* ---------- the Workflows menu of the walk options: which documents fly between the desks ---------- */
+.hud-menu--flows { width: 300px; }
+.hud-menu__sec { padding: 10px 8px 4px; }
+body.is-shadowing .hud-walk [data-v="flows"] { display: none; }

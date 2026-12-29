@@ -409,8 +409,23 @@
     follow.t = Math.max(follow.t, 1.5);                                // looking around by hand pauses the auto follow
   }
   function lookOff() { look.active = false; look.inside = false; }
+  /* The pointer of the captured mouse: clicks go to what is under it. Through the eyes it is the middle of the view.
+     From behind, the middle is the player's own back, so it sits above the head, on the floor a few steps ahead;
+     tilting the view moves that spot nearer or further. */
+  var aimEl = null, aimKey = '';
+  C.aimPoint = function () { var b = freeBox(); return { x: b.cx, y: fp ? b.cy : b.cy - b.h * 0.24 }; };
+  function placeAim() {
+    if (!aimEl) return;
+    var on = locked && kind === 'walk';
+    if (!on) { if (!aimEl.hidden) { aimEl.hidden = true; aimKey = ''; } return; }
+    var p = C.aimPoint(), key = Math.round(p.x) + ':' + Math.round(p.y);
+    if (key !== aimKey) { aimKey = key; aimEl.style.left = Math.round(p.x) + 'px'; aimEl.style.top = Math.round(p.y) + 'px'; }
+    if (aimEl.hidden) aimEl.hidden = false;
+  }
+  C.aimHot = function (on) { if (aimEl) aimEl.classList.toggle('is-hot', !!on); };
 
   C.step = function (dt) {
+    placeAim();
     if (kind === 'walk') {
       if (locked) {
         if (blocked() || document.body.classList.contains('is-laptop')) unlock();
@@ -585,6 +600,7 @@
       joy.el.addEventListener('pointermove', function (e) { if (joy.id === e.pointerId) jmove(e); });
       var jend = function (e) { if (joy.id !== e.pointerId) return; joy.id = null; joy.x = 0; joy.y = 0; joy.knob.style.transform = ''; };
       joy.el.addEventListener('pointerup', jend); joy.el.addEventListener('pointercancel', jend);
+      aimEl = document.createElement('div'); aimEl.className = 'stage-aim'; aimEl.hidden = true; aimEl.setAttribute('aria-hidden', 'true'); uiRoot.appendChild(aimEl);
       useBtn = document.createElement('button'); useBtn.type = 'button'; useBtn.className = 'stage-use'; useBtn.textContent = 'Use'; useBtn.hidden = true;
       useBtn.addEventListener('click', function () { C.use(false); });
       uiRoot.appendChild(useBtn);

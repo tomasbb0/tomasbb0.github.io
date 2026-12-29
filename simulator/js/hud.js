@@ -139,6 +139,7 @@
       + '<button type="button" class="btn btn--ghost" data-hud="walk-follow" aria-pressed="true" title="Auto follow: when you stand still, you follow the person you are shadowing">' + ico('locate', 16) + '<span>Auto follow</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-look" aria-pressed="true" title="Mouse look: walking, clicking the scene or Esc captures the mouse, and it then turns the view. Off: the mouse is never captured by itself (T)">' + ico('hand', 16) + '<span>Mouse look</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="false" title="Capture the mouse now: it turns the view, without limit. Esc gives the cursor back (L)">' + ico('lock', 16) + '<span>Lock mouse</span></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="menu" data-v="flows" aria-haspopup="true" aria-expanded="false" aria-pressed="false" title="Workflows: choose which documents fly between the desks while you walk">' + ico('route', 16) + '<span>Workflows</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-panels" aria-pressed="false" title="Show the side panels (H)">' + ico('grid', 16) + '<span>Panels</span></button>'
       + '</div>';
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
@@ -180,11 +181,18 @@
   function pressed(group, value) {
     Array.prototype.forEach.call(group.querySelectorAll('[data-v]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-v') === value ? 'true' : 'false'); });
   }
+  /* the Workflows button in the walk options: lit while documents are being shown, and its tooltip says which */
+  function syncFlowsBtn() {
+    var b = R.walk && R.walk.querySelector('[data-v="flows"]'); if (!b) return;
+    var f = OS.walkFlows ? OS.walkFlows() : null, o = f ? filterInfo() : null;
+    b.setAttribute('aria-pressed', f ? 'true' : 'false');
+    b.title = f ? 'Workflows: showing ' + (o.kind ? o.kind.toLowerCase() + ' ' : '') + o.label + ', ' + OS.plural(o.n, 'document') + '. Click to change' : 'Workflows: choose which documents fly between the desks while you walk';
+  }
   function syncMode() {
     var mode = state().mode || 'floor';
     R.root.setAttribute('data-mode', mode);
     pressed(R.modes, mode);
-    syncFold();
+    syncFold(); syncFlowsBtn();
     renderHint(); renderFilter(); layout();
   }
   function syncTheme() {
@@ -450,7 +458,8 @@
   function filterInfo() {
     var w = world(), f = state().flowFilter, o = { kind: '', label: 'All documents', n: w.flows.length };
     if (!f) return o;
-    if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
+    if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
+    else if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
     else if (f.wfId && w.workflows[f.wfId]) { o.kind = 'Workflow'; o.label = w.workflows[f.wfId].wf.name; o.n = w.workflows[f.wfId].flows.length; }
     else if (f.floor != null && w.floors[f.floor]) { o.kind = 'Floor'; o.label = floorName(w.floors[f.floor]) + ': ' + w.floors[f.floor].name; o.n = w.flows.filter(function (x) { return OS.Sat.onFloor(x, f.floor); }).length; }
     else if (f.personId != null && w.people[f.personId]) { o.kind = 'Person'; o.label = w.people[f.personId].name; o.n = w.flows.filter(function (x) { return x.fromId === f.personId || x.toId === f.personId; }).length; }
@@ -490,6 +499,31 @@
         h += '<button type="button" class="hud-opt" data-hud="filter-dept" data-v="' + esc(d.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (n ? '' : ' disabled') + '><span class="hud-opt__t"><b>' + esc(d.name) + '</b><span>' + OS.plural(n, 'document') + ' in ' + OS.plural(d.workflows.length, 'workflow') + '</span></span><span class="hud-opt__on">' + (on ? ico('check', 16) : '') + '</span></button>';
       });
       h += '</div>';
+    } else if (kind === 'flows') {
+      var ff = OS.walkFlows ? OS.walkFlows() : null, selP = selected(), fl = w.floors[state().floor];
+      var opt = function (v, title, sub, on, off) {
+        return '<button type="button" class="hud-opt" data-hud="flows" data-v="' + esc(v) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (off ? ' disabled' : '') + '><span class="hud-opt__t"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></span><span class="hud-opt__on">' + (on ? ico('check', 16) : '') + '</span></button>';
+      };
+      var nOf = function (test) { return w.flows.filter(test).length; };
+      h += '<div class="hud-menu__head"><span class="kicker">Workflows on the move</span><span class="hud-menu__note">While you walk</span></div><div class="hud-menu__list scroll">';
+      h += opt('off', 'None', 'Only one document at a time drifts by', !ff);
+      h += opt('all', 'All workflows', OS.plural(w.flows.length, 'document') + ' in ' + OS.plural(Object.keys(w.workflows).length, 'workflow'), !!(ff && ff.all));
+      if (fl) h += opt('floor', 'This floor', floorName(fl) + ': ' + OS.plural(nOf(function (x) { return OS.Sat.onFloor(x, fl.index); }), 'document') + ' leave from it or arrive on it', !!(ff && ff.floor != null));
+      h += selP ? opt('person', selP.name, 'The person you picked: ' + OS.plural(nOf(function (x) { return x.fromId === selP.id || x.toId === selP.id; }), 'document'), !!(ff && ff.personId === selP.id))
+        : opt('person', 'One person', 'Click somebody first, then come back here', false, true);
+      h += '<div class="kicker hud-menu__sec">By team</div>';
+      w.depts.forEach(function (d) {
+        var n = nOf(function (x) { return x.deptId === d.id; });
+        h += opt('dept:' + d.id, d.name, OS.plural(n, 'document') + ' in ' + OS.plural(d.workflows.length, 'workflow'), !!(ff && ff.deptId === d.id), !n);
+      });
+      h += '<div class="kicker hud-menu__sec">By workflow</div>';
+      w.depts.forEach(function (d) {
+        d.workflows.forEach(function (wf) {
+          var e = w.workflows[wf.id]; if (!e || !e.flows.length) return;
+          h += opt('wf:' + wf.id, wf.name, d.name + ' · ' + OS.plural(e.flows.length, 'document'), !!(ff && ff.wfId === wf.id));
+        });
+      });
+      h += '</div>';
     } else if (kind === 'more') {
       var dark = OS.theme() === 'dark';
       h += '<div class="hud-menu__list">'
@@ -501,7 +535,7 @@
     }
     return h;
   }
-  function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : R.filter.querySelector('[data-v="filter"]') || R.filter; }
+  function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'flows' ? R.walk.querySelector('[data-v="flows"]') : R.filter.querySelector('[data-v="filter"]') || R.filter; }
   function openMenu(kind) {
     if (S.menu === kind) { closeMenu(true); return; }
     closeMenu(false);
@@ -528,6 +562,16 @@
     var a = menuAnchor(S.menu), hud = R.root.getBoundingClientRect(), m = R.menu, pad = 8;
     if (!a) return;
     var r = a.getBoundingClientRect(), host = (a.closest('.panel') || a).getBoundingClientRect();
+    m.style.bottom = 'auto';
+    if (S.menu === 'flows') {                                        // above the walk options, which sit at the bottom of the screen
+      var topEdge = (R.top.getBoundingClientRect().bottom - hud.top) + pad;
+      m.style.top = 'auto'; m.style.bottom = Math.round(hud.height - (host.top - hud.top) + 6) + 'px';
+      m.style.maxHeight = Math.max(160, host.top - hud.top - topEdge - 6) + 'px';
+      var fw2 = m.offsetWidth;
+      if (size() === 'narrow') { m.style.left = pad + 'px'; m.style.right = pad + 'px'; return; }
+      m.style.right = 'auto'; m.style.left = Math.round(Math.max(pad, Math.min(host.right - hud.left - fw2, hud.width - fw2 - pad))) + 'px';
+      return;
+    }
     m.style.maxHeight = Math.max(160, hud.height - host.bottom - pad - 6) + 'px';
     m.style.top = Math.round(host.bottom - hud.top + 6) + 'px';
     var mw = m.offsetWidth, left = S.menu === 'more' ? host.right - mw : S.menu === 'org' ? host.left : r.right - mw;
@@ -812,6 +856,8 @@
     if (keep !== false) OS.store.set('hud.walkfold', S.fold);
     syncFold(); renderHint(); layout(); layoutSoon();
   }
+  /* true for a moment after a click outside a menu closed it: that click is not also meant for the scene */
+  Hud.menuJustClosed = function () { return !!S.menuShut && Date.now() - S.menuShut < 450; };
   Hud.folded = function () { return S.ready ? folded() : false; };
   Hud.setFold = function (on, keep) { if (S.ready) setFold(on, keep); };
 
@@ -848,6 +894,13 @@
       case 'walk-look': if (OS.camera) OS.camera('look'); break;
       case 'walk-lock': if (OS.camera) OS.camera('lock'); break;
       case 'walk-panels': setFold(!S.fold, true); break;
+      case 'flows':
+        if (OS.setWalkFlows) {
+          var st2 = state();
+          OS.setWalkFlows(v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
+            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
+        }
+        closeMenu(true); break;
       case 'enter': Hud.hideStart(); break;
       case 'close': OS.selectPerson(null); break;
       case 'find': p = selected(); if (p) OS.selectPerson(p.id, { locate: true }); if (size() === 'narrow') setSheet('peek'); break;
@@ -906,7 +959,7 @@
     R.root.addEventListener('click', onClick);
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('pointerdown', function (e) {
-      if (S.menu && !R.menu.contains(e.target) && !(e.target.closest && e.target.closest('[data-hud="menu"]'))) closeMenu(false);
+      if (S.menu && !R.menu.contains(e.target) && !(e.target.closest && e.target.closest('[data-hud="menu"]'))) { closeMenu(false); S.menuShut = Date.now(); }
     }, true);
     bindSheet();
     var evs = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
@@ -931,7 +984,7 @@
     bus.on('floor:changed', syncFloor);
     bus.on('mode:changed', syncMode);
     bus.on('theme:changed', syncTheme);
-    bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); layoutSoon(); });
+    bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); syncFlowsBtn(); layoutSoon(); });
     bus.on('flow:clicked', function (m) {
       if (!m || !m.flow) return;
       S.flow = m.flow; renderBody(false);

@@ -62,7 +62,8 @@
     R.arrange(mode, st.floor);
     C.preset(mode);
     if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
-    if (mode !== 'map' && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);
+    if (walkFlows && mode !== 'walk') { walkFlows = false; OS.setFlowFilter(null); }
+    else if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);
     Sat.refresh();
     OS.bus.emit('mode:changed', { mode: mode });
     if (mode === 'floor') visitFloor(st.floor);
@@ -157,11 +158,16 @@
     OS.bus.emit('workflow:request', { deptId: d.id, wfId: wfId });
   };
   OS.setFlowFilter = function (f) {
-    if (f && !(f.wfId || f.deptId || f.personId != null || f.floor != null)) f = null;
+    if (f && !(f.all || f.wfId || f.deptId || f.personId != null || f.floor != null)) f = null;
     st.flowFilter = f || null;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });
   };
+  /* Walk view: which documents fly between the desks while the player walks (the Workflows button in the walk options).
+     { all: true }, { floor }, { deptId }, { wfId }, { personId } or null for none. It ends when the walk view is left. */
+  var walkFlows = false;
+  OS.setWalkFlows = function (f) { walkFlows = !!f; OS.setFlowFilter(f || null); };
+  OS.walkFlows = function () { return walkFlows && st.mode === 'walk' ? st.flowFilter : null; };
   OS.showWorkflowOnMap = function (wfId) {
     if (!OS.world || !OS.world.workflows[wfId]) { toast('This workflow is not running at this company size.', 'Not here'); return; }
     if (st.mode !== 'map') OS.setMode('map');
@@ -283,30 +289,29 @@
   });
 
   /* ------------------------------------------------------------------ pointer */
-  /* With the mouse captured there is no cursor to point with. The person looked at is the one nearest to the line of the
-     view, within ten metres on this floor (a wider cone close by); they light up, and a click picks them. */
+  /* With the mouse captured there is no cursor: a pointer on the screen (js/camera.js, C.aimPoint) shows where a click
+     lands. Whoever is under it, or within a finger's width of it, lights up and is picked by the click. */
   var aimId = null;
   function aimAt() {
-    var pl = S.player, yaw = C.state.yaw, best = null, bs = 1e9, id, e, dx, dz, d, a, sc;
-    for (id in S.ents) {
-      e = S.ents[id]; if (!e || e.tile !== pl.tile || e.vis === false) continue;
-      dx = e.x - pl.x; dz = e.z - pl.z; d = Math.sqrt(dx * dx + dz * dz); if (d < 0.5 || d > 10) continue;
-      a = Math.atan2(-dx, -dz) - yaw; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-      if (a > (d < 3 ? 0.42 : 0.22)) continue;
-      sc = a + d * 0.03; if (sc < bs) { bs = sc; best = +id; }
-    }
-    return best;
+    var p = C.aimPoint(), id = R.pickPerson(p.x, p.y), r, k, a;
+    for (r = 12; id == null && r <= 26; r += 14) for (k = 0; id == null && k < 8; k++) { a = k * Math.PI / 4; id = R.pickPerson(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r); }
+    return id;
   }
   function aim() {
     if (!OS.world || !st.started || st.mode !== 'walk') return;
-    var id = aimAt(); if (id === aimId) return;
-    aimId = id; R.setHover(id); Sat.hover(null);
+    var id = aimAt(), flow = id == null ? Sat.pick(C.aimPoint().x, C.aimPoint().y) : null;
+    if (C.aimHot) C.aimHot(id != null || !!flow);
+    Sat.hover(flow);
+    if (id === aimId) return;
+    aimId = id; R.setHover(id);
   }
   function click(x, y) {
     if (!OS.world || !st.started) return;
+    if (OS.Hud && OS.Hud.menuJustClosed && OS.Hud.menuJustClosed()) return;   // the click that closed a menu does nothing else
     if (st.mode === 'walk' && C.walkState().locked) {                // mouse captured: the click goes to whoever is being looked at
-      var who = aimAt();
+      var who = aimAt(), ap = C.aimPoint(), wf = who == null ? Sat.pick(ap.x, ap.y) : null;
       if (who != null) { OS.selectPerson(who); var hh = S.ents[who].at || S.ents[who].home; if (hh && hh.ax != null) C.walkTo(hh.ax, hh.az); }
+      else if (wf) { Sat.pin(wf); OS.bus.emit('flow:clicked', { flow: wf }); }
       return;
     }
     var id = R.pickPerson(x, y), flow = id == null ? Sat.pick(x, y) : null;
@@ -396,8 +401,11 @@
     C.onClick = click; C.onHover = hover; C.onAim = aim;
     OS.aimed = function () { return aimId; };                       // who lights up while the mouse is captured (for tests)
     C.onPress = function () { if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = 0; } };
+    OS.bus.on('floor:changed', function (m) {                       // 'this floor' follows the player up and down
+      if (walkFlows && st.mode === 'walk' && st.flowFilter && st.flowFilter.floor != null && m && m.floor !== st.flowFilter.floor) OS.setFlowFilter({ floor: m.floor });
+    });
     OS.bus.on('walk:lockrefused', function () { toast('Click the scene or press L to look around', 'The browser kept the cursor'); });
-    OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); } });
+    OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); if (C.aimHot) C.aimHot(false); } });
     OS.bus.on('walk:lock', function (m) {                           // said once: where the cursor went and how to get it back
       if (!m || !m.locked || OS.store.get('hud.locktold', false)) return;
       OS.store.set('hud.locktold', true); toast('Esc switches back to the cursor', 'The mouse now turns the view');

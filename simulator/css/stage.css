@@ -48,3 +48,14 @@
 }
 .stage-pad__btn:active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 
+/* the pointer of the captured mouse: a small ring with a dot, readable on light and dark floors; it swells over
+   somebody or something that a click would pick */
+.stage-aim {
+  position: absolute; z-index: 6; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; pointer-events: none;
+  border: 2px solid rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 1px rgba(16, 24, 38, 0.55), inset 0 0 0 1px rgba(16, 24, 38, 0.35);
+  transition: width 0.12s ease, height 0.12s ease, margin 0.12s ease, border-color 0.12s ease;
+}
+.stage-aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(16, 24, 38, 0.6); }
+.stage-aim.is-hot { width: 26px; height: 26px; margin: -13px 0 0 -13px; border-color: var(--accent); }
+.stage-aim.is-hot::after { background: var(--accent); }
+.stage-aim[hidden] { display: none; }
