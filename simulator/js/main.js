@@ -158,11 +158,13 @@
     OS.bus.emit('workflow:request', { deptId: d.id, wfId: wfId });
   };
   OS.setFlowFilter = function (f) {
-    if (f && !(f.all || f.wfId || f.deptId || f.level || f.personId != null || f.floor != null)) f = null;
+    if (f && !(f.all || f.wfId || f.deptId || f.level || f.stage || f.personId != null || f.floor != null)) f = null;
     st.flowFilter = f || null;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });
   };
+  /* How the workflow lines and documents are coloured: 'none' (one colour), 'stage', 'team' or 'level'. Kept. */
+  OS.setFlowColor = function (m) { Sat.setColorBy(m); OS.store.set('flowcolor', Sat.colorBy()); OS.bus.emit('flowcolor:changed', { by: Sat.colorBy() }); };
   /* Walk view: which documents fly between the desks while the player walks (the Workflows button in the walk options).
      { all: true }, { floor }, { deptId }, { wfId }, { personId } or null for none. It ends when the walk view is left. */
   var walkFlows = false;
@@ -435,6 +437,7 @@
     };
     if (dbg.theme) document.documentElement.setAttribute('data-theme', dbg.theme);
     R.setTheme(OS.theme());
+    Sat.setColorBy(OS.store.get('flowcolor', 'none'));
     if (saved.game && OS.Game && OS.Game.setState) { try { OS.Game.setState(saved.game); } catch (e) { /* ignore */ } }
     if (saved.atlas && OS.Atlas && OS.Atlas.setState) { try { OS.Atlas.setState(saved.atlas); } catch (e) { /* ignore */ } }
 

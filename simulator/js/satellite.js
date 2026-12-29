@@ -34,6 +34,12 @@
   Sat.setWorld = function (w, layout) {
     world = w; L = layout; filter = null; hoverItem = null; pinned = null; faintKey = '';
     items = w.flows.map(function (f) { return { f: f, hot: false, pts: new Float32Array((SEG + 1) * 3), ok: false, len: 1, cell: null, side: (f.id % 2 ? 1 : -1) }; });
+    // where each document sits in its workflow: the first step, the final output, or a hand-off in between
+    Object.keys(w.workflows).forEach(function (wfId) {
+      var ids = w.workflows[wfId].flows, lo = 1e9, hi = -1e9;
+      ids.forEach(function (fid) { var o = items[fid].f.order || 0; if (o < lo) lo = o; if (o > hi) hi = o; });
+      ids.forEach(function (fid) { var it = items[fid], o = it.f.order || 0; it.f.stage = o === hi ? 'last' : o === lo ? 'first' : 'mid'; });
+    });
     var rng = OS.rng(OS.hash(w.org.id + ':sat:' + w.sizeIdx));
     amb.run = null; amb.next = 3; amb.rng = OS.rng(OS.hash(w.org.id + ':amb'));
     runs = Object.keys(w.workflows).map(function (wfId) {
@@ -53,11 +59,39 @@
   Sat.relabel = function () {
     if (!world) return;
     items.forEach(function (it) { it.cell = Rr().labelCell(it.f.doc.length > 34 ? it.f.doc.slice(0, 33) + '…' : it.f.doc, 'doc'); });
-    var c = new T.Color(accent()); mats.faint.color.copy(c); mats.hot.color.copy(c);
+    var c = new T.Color(accent()); mats.faint.color.copy(c); mats.hot.color.set(0xffffff); mats.hot.vertexColors = true; mats.hot.needsUpdate = true;   // bright lines carry their own colour
+    paint();
     mats.faint.opacity = Rr().theme() === 'dark' ? 0.3 : 0.22;
     if (packets) { var w2 = new T.Color(Rr().theme() === 'dark' ? '#22061A' : '#FFFFFF'); for (var i = 0; i < packCap; i++) packets.setColorAt(i, i % 2 ? w2 : c); packets.instanceColor.needsUpdate = true; }
     faintKey = '';
   };
+
+  /* ---------- colour coding: one colour, or by stage, by team, by the sender's seniority ---------- */
+  var colorBy = 'none';
+  var STAGES = [{ id: 'first', name: 'First step', color: '#2F80ED' }, { id: 'mid', name: 'In between', color: '#E6A100' }, { id: 'last', name: 'Final output', color: '#0E9E77' }];
+  var TEAM_COLORS = ['#C40F78', '#2F80ED', '#0E9E77', '#E6A100', '#7C5CFC', '#E2622B', '#0BA5B5', '#8A6D3B', '#5C7CFA', '#2B8A3E', '#D9480F', '#868E96'];
+  function teamColor(deptId) { var i = world.depts.indexOf(world.deptById[deptId]); return TEAM_COLORS[(i < 0 ? 0 : i) % TEAM_COLORS.length]; }
+  function senderLevel(f) { var P = world.people, a = P[f.fromId], b = P[f.toId], p = a && !a.outside ? a : b && !b.outside ? b : null; return p ? p.level : null; }
+  function colorOf(f) {
+    if (colorBy === 'stage') { for (var i = 0; i < STAGES.length; i++) if (STAGES[i].id === f.stage) return STAGES[i].color; }
+    if (colorBy === 'team') return teamColor(f.deptId);
+    if (colorBy === 'level') { var lv = senderLevel(f); return lv ? OS.level(lv).color : '#868E96'; }
+    return accent();
+  }
+  function paint() { items.forEach(function (it) { (it.col || (it.col = new T.Color())).set(colorOf(it.f)); }); faintKey = ''; }
+  Sat.COLOR_MODES = [{ id: 'none', name: 'One colour' }, { id: 'stage', name: 'Stage' }, { id: 'team', name: 'Team' }, { id: 'level', name: 'Seniority' }];
+  Sat.setColorBy = function (m) { colorBy = Sat.COLOR_MODES.some(function (x) { return x.id === m; }) ? m : 'none'; if (world) paint(); };
+  Sat.colorBy = function () { return colorBy; };
+  /* what each colour stands for right now: [{ name, color }], empty for one colour */
+  Sat.colorKey = function () {
+    if (!world || colorBy === 'none') return [];
+    var seen = {};
+    world.flows.forEach(function (f) { seen[colorBy === 'stage' ? f.stage : colorBy === 'team' ? f.deptId : (senderLevel(f) || 'outside')] = 1; });
+    if (colorBy === 'stage') return STAGES.filter(function (x) { return seen[x.id]; }).map(function (x) { return { name: x.name, color: x.color }; });
+    if (colorBy === 'team') return world.depts.filter(function (d) { return seen[d.id]; }).map(function (d) { return { name: d.name, color: teamColor(d.id) }; });
+    return OS.LEVELS.filter(function (L) { return seen[L.id]; }).map(function (L) { return { name: L.name, color: L.color }; });
+  };
+  Sat.STAGES = STAGES;
 
   /* which arrows are emphasized */
   function matches(f, flt) {
@@ -67,6 +101,7 @@
     if (flt.deptId) return f.deptId === flt.deptId;
     if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;
     if (flt.floor != null) return onFloor(f, flt.floor);
+    if (flt.stage) return f.stage === flt.stage;
     if (flt.level) { var P = OS.world && OS.world.people, pa = P && P[f.fromId], pb = P && P[f.toId]; return !!((pa && !pa.outside && pa.level === flt.level) || (pb && !pb.outside && pb.level === flt.level)); }
     return false;
   }
@@ -124,9 +159,9 @@
   /* camera-facing ribbons with an arrow head, for a list of items */
   function ribbons(list, mesh, widthPx, flat) {
     var cam = Rr().camera.position, n = list.length;
-    var P = new Float32Array(n * ((SEG + 1) * 2 + 3) * 3), I = new Uint32Array(n * (SEG * 6 + 3)), v = 0, ix = 0;
+    var P = new Float32Array(n * ((SEG + 1) * 2 + 3) * 3), CL = new Float32Array(n * ((SEG + 1) * 2 + 3) * 3), I = new Uint32Array(n * (SEG * 6 + 3)), v = 0, ix = 0;
     for (var k = 0; k < n; k++) {
-      var it = list[k], p = it.pts, base = v;
+      var it = list[k], p = it.pts, base = v, cr = it.col ? it.col.r : 1, cg = it.col ? it.col.g : 1, cb = it.col ? it.col.b : 1;
       var mx = p[SEG / 2 * 3] - cam.x, my = p[SEG / 2 * 3 + 1] - cam.y, mz = p[SEG / 2 * 3 + 2] - cam.z;
       var w = Math.sqrt(mx * mx + my * my + mz * mz) / Rr().ppm(1) * widthPx * 0.5;   // half width in meters
       var sx = 0, sy = 0, sz = 0;
@@ -147,9 +182,11 @@
       P[v * 3] = bx - sx * hw; P[v * 3 + 1] = by - sy * hw; P[v * 3 + 2] = bz - sz * hw; v++;
       P[v * 3] = p[he]; P[v * 3 + 1] = p[he + 1]; P[v * 3 + 2] = p[he + 2]; v++;
       I[ix++] = v - 3; I[ix++] = v - 2; I[ix++] = v - 1;
+      for (var c3 = base * 3; c3 < v * 3; c3 += 3) { CL[c3] = cr; CL[c3 + 1] = cg; CL[c3 + 2] = cb; }
     }
     var g = mesh.geometry;
     g.setAttribute('position', new T.BufferAttribute(P.subarray(0, v * 3), 3));
+    g.setAttribute('color', new T.BufferAttribute(CL.subarray(0, v * 3), 3));
     g.setIndex(new T.BufferAttribute(I.subarray(0, ix), 1));
     g.setDrawRange(0, ix);
     void flat;
@@ -224,6 +261,7 @@
         at(it, u, q);
         var d = Math.sqrt((q.x - cam.x) * (q.x - cam.x) + (q.y - cam.y) * (q.y - cam.y) + (q.z - cam.z) * (q.z - cam.z));
         var m = 1 / R.ppm(d), sz = Math.max(0.42, (it.hot ? 13 : 9) * m), pop = Math.min(1, r.t * 6, (1 - Math.min(1, r.t)) * 6 + 0.4);
+        if (it.col) packets.setColorAt(pc, it.col);
         sheet(arr, pc++, q.x, q.y + 0.05, q.z, sz * pop, sz * 1.28 * pop, time + i);
         sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
         act.push({ it: it, x: q.x, y: q.y, z: q.z });
@@ -234,7 +272,7 @@
     }
     for (i = pc; i < packets.count; i++) for (var z0 = 0; z0 < 16; z0++) arr[i * 16 + z0] = 0;
     packets.count = Math.max(pc, 1); if (!pc) for (var z1 = 0; z1 < 16; z1++) arr[z1] = 0;
-    packets.instanceMatrix.needsUpdate = true;
+    packets.instanceMatrix.needsUpdate = true; if (packets.instanceColor) packets.instanceColor.needsUpdate = true;
     packets.visible = pc > 0;
 
     // step numbers on the arrows of one workflow

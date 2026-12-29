@@ -125,7 +125,7 @@
       + '</div></div></aside>';
 
     h += '<div class="hud-dock" id="hud-dock">'
-      + '<div class="hud-hints" id="hud-hints"><div class="hud-prompt" id="hud-prompt" role="status" hidden></div><div class="hud-hint panel" id="hud-hint" hidden></div></div>'
+      + '<div class="hud-hints" id="hud-hints"><div class="hud-flowkey panel" id="hud-flowkey" aria-label="What the colours of the workflow lines mean" hidden></div><div class="hud-prompt" id="hud-prompt" role="status" hidden></div><div class="hud-hint panel" id="hud-hint" hidden></div></div>'
       + '<div class="hud-tracker" id="hud-tracker"></div>'
       + '</div>';
 
@@ -149,7 +149,7 @@
     R.root.innerHTML = h;
 
     ['top', 'org', 'size', 'modes', 'filter', 'chart', 'badge', 'theme', 'help', 'more', 'floors', 'card', 'legend', 'sheet', 'grab', 'peek', 'body',
-      'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start'].forEach(function (k) { R[k] = $('hud-' + k); });
+      'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey'].forEach(function (k) { R[k] = $('hud-' + k); });
     R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
 
     R.modes.innerHTML = MODES.map(function (m, i) {
@@ -181,6 +181,14 @@
   }
   function pressed(group, value) {
     Array.prototype.forEach.call(group.querySelectorAll('[data-v]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-v') === value ? 'true' : 'false'); });
+  }
+  /* the key to the colours of the workflow lines: shown while lines are coloured by something and are on screen */
+  function renderFlowKey() {
+    if (!R.flowkey) return;
+    var st = state(), key = OS.Sat && OS.Sat.colorKey ? OS.Sat.colorKey() : [];
+    var show = key.length > 0 && !S.start && (st.mode === 'map' || !!st.flowFilter) && !doc.body.classList.contains('is-shadowing');
+    R.flowkey.hidden = !show;
+    R.flowkey.innerHTML = show ? key.map(function (k) { return '<span class="hud-flowkey__i"><i style="background:' + esc(k.color) + '"></i>' + esc(k.name) + '</span>'; }).join('') : '';
   }
   /* the Workflows button in the walk options: lit while documents are being shown, and its tooltip says which */
   function syncFlowsBtn() {
@@ -460,6 +468,7 @@
     var w = world(), f = state().flowFilter, o = { kind: '', label: 'All documents', n: w.flows.length };
     if (!f) return o;
     if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
+    else if (f.stage) { o.kind = 'Stage'; o.label = ((OS.Sat.STAGES || []).filter(function (x) { return x.id === f.stage; })[0] || { name: f.stage }).name; o.n = w.flows.filter(function (x) { return x.stage === f.stage; }).length; }
     else if (f.level) { o.kind = 'Level'; o.label = OS.level(f.level).name; o.n = w.flows.filter(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === f.level) || (b && !b.outside && b.level === f.level); }).length; }
     else if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
     else if (f.wfId && w.workflows[f.wfId]) { o.kind = 'Workflow'; o.label = w.workflows[f.wfId].wf.name; o.n = w.workflows[f.wfId].flows.length; }
@@ -508,6 +517,9 @@
       };
       var nOf = function (test) { return w.flows.filter(test).length; };
       h += '<div class="hud-menu__head"><span class="kicker">Workflows on the move</span><span class="hud-menu__note">While you walk</span></div><div class="hud-menu__list scroll">';
+      var cb = OS.Sat.colorBy ? OS.Sat.colorBy() : 'none';
+      h += '<div class="hud-menu__color"><span class="kicker">Colour by</span><div class="seg" role="group" aria-label="Colour the workflow lines by">' + (OS.Sat.COLOR_MODES || []).map(function (m) {
+        return '<button type="button" data-hud="flowcolor" data-v="' + m.id + '" aria-pressed="' + (cb === m.id ? 'true' : 'false') + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>';
       h += opt('off', 'None', 'Only one document at a time drifts by', !ff);
       h += opt('all', 'All workflows', OS.plural(w.flows.length, 'document') + ' in ' + OS.plural(Object.keys(w.workflows).length, 'workflow'), !!(ff && ff.all));
       if (fl) h += opt('floor', 'This floor', floorName(fl) + ': ' + OS.plural(nOf(function (x) { return OS.Sat.onFloor(x, fl.index); }), 'document') + ' leave from it or arrive on it', !!(ff && ff.floor != null));
@@ -519,6 +531,11 @@
         return '<button type="button" class="hud-menu__fold" data-hud="flows-sec" data-v="' + key + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span class="kicker">' + esc(title) + '</span><span class="hud-menu__foldn num">' + count + '</span>' + ico(on ? 'chevUp' : 'chevDown', 14) + '</button>'
           + (on ? '<div class="hud-menu__group">' + body() + '</div>' : '');
       };
+      var stg = (OS.Sat.STAGES || []).map(function (x) { return { x: x, n: nOf(function (f) { return f.stage === x.id; }) }; }).filter(function (o) { return o.n > 0; });
+      var stgSub = { first: 'Where each workflow starts', mid: 'Hand-offs on the way', last: 'What each workflow delivers' };
+      h += sec('stage', 'By stage', stg.length, ff && ff.stage, function () {
+        return stg.map(function (o) { return opt('stage:' + o.x.id, o.x.name, stgSub[o.x.id] + ': ' + OS.plural(o.n, 'document'), !!(ff && ff.stage === o.x.id)); }).join('');
+      });
       var teams = w.depts.filter(function (d) { return nOf(function (x) { return x.deptId === d.id; }) > 0; });
       h += sec('team', 'By team', teams.length, ff && ff.deptId, function () {
         return teams.map(function (d) { return opt('dept:' + d.id, d.name, OS.plural(nOf(function (x) { return x.deptId === d.id; }), 'document') + ' in ' + OS.plural(d.workflows.length, 'workflow'), !!(ff && ff.deptId === d.id)); }).join('');
@@ -929,6 +946,10 @@
       case 'walk-look': if (OS.camera) OS.camera('look'); break;
       case 'walk-lock': if (OS.camera) OS.camera('lock'); break;
       case 'walk-panels': setFold(!S.fold, true); break;
+      case 'flowcolor':                                                 // recolour and keep the menu open, so the choices can be tried one after the other
+        if (OS.setFlowColor) OS.setFlowColor(v);
+        if (S.menu === 'flows') { var fl2 = R.menu.querySelector('.hud-menu__list'), keep2 = fl2 ? fl2.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl2 = R.menu.querySelector('.hud-menu__list'); if (fl2) fl2.scrollTop = keep2; }
+        break;
       case 'flows-sec':                                                 // fold or unfold one group of the Workflows menu, in place
         if (S.menu === 'flows') {
           var fo = S.flowsOpen || (S.flowsOpen = {}), cur = t.getAttribute('aria-expanded') === 'true', list = R.menu.querySelector('.hud-menu__list'), keep = list ? list.scrollTop : 0;
@@ -942,7 +963,7 @@
         if (OS.setWalkFlows) {
           var st2 = state();
           OS.setWalkFlows(v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
-            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
+            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
         }
         closeMenu(true); break;
       case 'enter': Hud.hideStart(); break;
@@ -1029,6 +1050,8 @@
     bus.on('mode:changed', syncMode);
     bus.on('theme:changed', syncTheme);
     bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); syncFlowsBtn(); layoutSoon(); });
+    bus.on('flowcolor:changed', function () { renderFlowKey(); layoutSoon(); });
+    ['filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended'].forEach(function (ev) { bus.on(ev, function () { setTimeout(renderFlowKey, 0); }); });
     bus.on('flow:clicked', function (m) {
       if (!m || !m.flow) return;
       S.flow = m.flow; renderBody(false);
