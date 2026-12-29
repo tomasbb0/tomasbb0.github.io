@@ -114,9 +114,10 @@
       + '</div>'
       + '</header>';
 
-    h += '<nav class="hud-floors" id="hud-floors" aria-label="Floors"><div class="hud-floors__panel panel"><div class="hud-floors__head kicker">Floor</div><div class="hud-floors__list scroll" id="hud-floor-list"></div></div></nav>';
+    h += '<nav class="hud-floors" id="hud-floors" aria-label="Floors"><div class="hud-floors__panel panel"><div class="hud-floors__head kicker"><span>Floor</span><button type="button" class="btn btn--ghost btn--icon btn--sm hud-pin" data-hud="pin" data-v="floors" aria-pressed="false" title="Keep the floor names open" aria-label="Keep the floor names open">' + ico('pin', 14) + '</button></div><div class="hud-floors__list scroll" id="hud-floor-list"></div></div></nav>';
 
     h += '<aside class="hud-card" id="hud-card" aria-label="Legend and details"><div class="hud-card__panel panel">'
+      + '<button type="button" class="btn btn--ghost btn--icon btn--sm hud-pin hud-pin--card" data-hud="pin" data-v="card" aria-pressed="false" title="Keep the company card open" aria-label="Keep the company card open">' + ico('pin', 14) + '</button>'
       + '<div class="hud-legend" id="hud-legend"></div>'
       + '<div class="hud-sheet" id="hud-sheet">'
       +   '<div class="hud-sheet__bar" id="hud-sheet-bar"><button type="button" class="hud-sheet__grab" id="hud-grab" data-hud="sheet" aria-label="Open the details" aria-expanded="false"><i></i><span class="hud-peek" id="hud-peek"></span></button><span class="hud-sheet__x" id="hud-sheet-x"></span></div>'
@@ -165,7 +166,7 @@
   }
   function sizeButtons() {
     return OS.SIZES.map(function (s, i) {
-      var n = (String(s.people).match(/\d+/) || [''])[0];
+      var n = (String(s.people).match(/[\d,]+/) || [''])[0];
       return '<button type="button" data-hud="size" data-v="' + i + '" aria-pressed="false" title="' + esc(s.name + ': ' + s.people) + '">' + esc(s.name) + (n ? '<span class="hud-size__n num">' + n + '</span>' : '') + '</button>';
     }).join('');
   }
@@ -192,7 +193,7 @@
     var mode = state().mode || 'floor';
     R.root.setAttribute('data-mode', mode);
     pressed(R.modes, mode);
-    syncFold(); syncFlowsBtn();
+    syncFold(); syncFlowsBtn(); syncPins();
     renderHint(); renderFilter(); layout();
   }
   function syncTheme() {
@@ -459,6 +460,7 @@
     var w = world(), f = state().flowFilter, o = { kind: '', label: 'All documents', n: w.flows.length };
     if (!f) return o;
     if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
+    else if (f.level) { o.kind = 'Level'; o.label = OS.level(f.level).name; o.n = w.flows.filter(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === f.level) || (b && !b.outside && b.level === f.level); }).length; }
     else if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
     else if (f.wfId && w.workflows[f.wfId]) { o.kind = 'Workflow'; o.label = w.workflows[f.wfId].wf.name; o.n = w.workflows[f.wfId].flows.length; }
     else if (f.floor != null && w.floors[f.floor]) { o.kind = 'Floor'; o.label = floorName(w.floors[f.floor]) + ': ' + w.floors[f.floor].name; o.n = w.flows.filter(function (x) { return OS.Sat.onFloor(x, f.floor); }).length; }
@@ -511,17 +513,23 @@
       if (fl) h += opt('floor', 'This floor', floorName(fl) + ': ' + OS.plural(nOf(function (x) { return OS.Sat.onFloor(x, fl.index); }), 'document') + ' leave from it or arrive on it', !!(ff && ff.floor != null));
       h += selP ? opt('person', selP.name, 'The person you picked: ' + OS.plural(nOf(function (x) { return x.fromId === selP.id || x.toId === selP.id; }), 'document'), !!(ff && ff.personId === selP.id))
         : opt('person', 'One person', 'Click somebody first, then come back here', false, true);
-      h += '<div class="kicker hud-menu__sec">By team</div>';
-      w.depts.forEach(function (d) {
-        var n = nOf(function (x) { return x.deptId === d.id; });
-        h += opt('dept:' + d.id, d.name, OS.plural(n, 'document') + ' in ' + OS.plural(d.workflows.length, 'workflow'), !!(ff && ff.deptId === d.id), !n);
+      var open = S.flowsOpen || (S.flowsOpen = {});
+      var sec = function (key, title, count, active, body) {             // a group that folds: its header says how many choices it holds
+        var on = open[key] != null ? open[key] : !!active;
+        return '<button type="button" class="hud-menu__fold" data-hud="flows-sec" data-v="' + key + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span class="kicker">' + esc(title) + '</span><span class="hud-menu__foldn num">' + count + '</span>' + ico(on ? 'chevUp' : 'chevDown', 14) + '</button>'
+          + (on ? '<div class="hud-menu__group">' + body() + '</div>' : '');
+      };
+      var teams = w.depts.filter(function (d) { return nOf(function (x) { return x.deptId === d.id; }) > 0; });
+      h += sec('team', 'By team', teams.length, ff && ff.deptId, function () {
+        return teams.map(function (d) { return opt('dept:' + d.id, d.name, OS.plural(nOf(function (x) { return x.deptId === d.id; }), 'document') + ' in ' + OS.plural(d.workflows.length, 'workflow'), !!(ff && ff.deptId === d.id)); }).join('');
       });
-      h += '<div class="kicker hud-menu__sec">By workflow</div>';
-      w.depts.forEach(function (d) {
-        d.workflows.forEach(function (wf) {
-          var e = w.workflows[wf.id]; if (!e || !e.flows.length) return;
-          h += opt('wf:' + wf.id, wf.name, d.name + ' · ' + OS.plural(e.flows.length, 'document'), !!(ff && ff.wfId === wf.id));
-        });
+      var lv = OS.LEVELS.map(function (L) { return { L: L, n: nOf(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === L.id) || (b && !b.outside && b.level === L.id); }) }; }).filter(function (o) { return o.n > 0; });
+      h += sec('level', 'By seniority', lv.length, ff && ff.level, function () {
+        return lv.map(function (o) { return opt('level:' + o.L.id, o.L.name, OS.plural(o.n, 'document') + ' sent or received at this level', !!(ff && ff.level === o.L.id)); }).join('');
+      });
+      var wfs = []; w.depts.forEach(function (d) { d.workflows.forEach(function (wf) { var e = w.workflows[wf.id]; if (e && e.flows.length) wfs.push({ wf: wf, d: d, n: e.flows.length }); }); });
+      h += sec('wf', 'By workflow', wfs.length, ff && ff.wfId, function () {
+        return wfs.map(function (o) { return opt('wf:' + o.wf.id, o.wf.name, o.d.name + ' · ' + OS.plural(o.n, 'document'), !!(ff && ff.wfId === o.wf.id)); }).join('');
       });
       h += '</div>';
     } else if (kind === 'more') {
@@ -603,7 +611,7 @@
       + '<div class="hud-start__size"><div class="hud-start__step"><span class="hud-start__num num">2</span><span class="kicker">Choose a size</span></div>'
       + '<div class="hud-sizes" role="group" aria-label="Company size">' + OS.SIZES.map(function (s, i) {
         var on = w ? w.sizeIdx === i : state().sizeIdx === i, bars = '';
-        for (var k = 0; k < [1, 3, 5][i]; k++) bars += '<i></i>';
+        for (var k = 0; k < [1, 3, 5, 7][i]; k++) bars += '<i></i>';
         return '<button type="button" class="hud-pick hud-pick--size" data-hud="size" data-v="' + i + '" aria-pressed="' + (on ? 'true' : 'false') + '">'
           + '<span class="hud-pick__t"><b>' + esc(s.name) + '</b><span class="hud-pick__fact">' + esc(s.people) + '</span></span><span class="hud-pick__bars" aria-hidden="true">' + bars + '</span></button>';
       }).join('') + '</div></div>'
@@ -816,7 +824,7 @@
       r = box(R.sheet); if (r) o.bottom = H - (r.top - hud.top);
       r = box(R.dock); if (r && r.height > 4) o.bottom = Math.max(o.bottom, H - (r.top - hud.top));
     } else {
-      r = box(R.card); if (r) o.right = W - (r.left - hud.left);
+      r = cardCovers() ? box(R.card) : null; if (r) o.right = W - (r.left - hud.left);
       r = box(R.floors); if (r) o.left = r.right - hud.left;
       var free = W - o.left - o.right;
       [R.hint, R.prompt, R.tracker].forEach(function (el) {            // a bottom piece counts when it spans most of the free width
@@ -831,6 +839,21 @@
     return round(o);
   }
   function round(o) { for (var k in o) o[k] = Math.max(0, Math.round(o[k])); return o; }
+
+  /* ---------- floors and company card: short until hovered, or pinned open ----------
+     With a mouse, the floors panel shows only its numbers and the company card only the company's name; the mouse
+     over one opens it in place, on top of the scene, and its pin keeps it open. Kept under 'hud.pins'. A card that
+     shows a person or a document is always open. css: .hud[data-pin-floors], .hud[data-pin-card]. */
+  function syncPins() {
+    if (!R.root) return;
+    ['floors', 'card'].forEach(function (k) {
+      var on = !!(S.pins && S.pins[k]), b = R.root.querySelector('[data-hud="pin"][data-v="' + k + '"]');
+      R.root.setAttribute('data-pin-' + k, on ? '1' : '0');
+      if (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = on ? 'Pinned open. Click to let it fold again' : (k === 'floors' ? 'Keep the floor names open' : 'Keep the company card open'); b.setAttribute('aria-label', b.title); }
+    });
+  }
+  /* does the card take room away from the scene right now? Not while it is only the short company line. */
+  function cardCovers() { return touch() || size() === 'narrow' || !!(S.pins && S.pins.card) || R.root.getAttribute('data-card') !== 'org'; }
 
   /* ---------- walking with the side panels folded ----------
      In walk view the panels fold away by default so that the scene has the screen: a one-line hint, the floors as
@@ -856,6 +879,18 @@
     if (keep !== false) OS.store.set('hud.walkfold', S.fold);
     syncFold(); renderHint(); layout(); layoutSoon();
   }
+  /* A click on the scene, away from the card: whatever specific thing the card was showing goes away (a document,
+     a requested workflow, the picked person) and the card is the short company line again. True if there was something. */
+  Hud.dismiss = function () {
+    if (!S.ready) return false;
+    var did = false;
+    if (S.flow) { S.flow = null; did = true; }
+    if (S.wfOpen) { S.wfOpen = null; did = true; }
+    if (did) renderBody(false);
+    if (state().selectedId != null || S.sel != null) { OS.selectPerson(null); did = true; }
+    if (did && size() === 'narrow' && S.sheet !== 'peek') setSheet('peek');
+    return did;
+  };
   /* true for a moment after a click outside a menu closed it: that click is not also meant for the scene */
   Hud.menuJustClosed = function () { return !!S.menuShut && Date.now() - S.menuShut < 450; };
   Hud.folded = function () { return S.ready ? folded() : false; };
@@ -894,11 +929,20 @@
       case 'walk-look': if (OS.camera) OS.camera('look'); break;
       case 'walk-lock': if (OS.camera) OS.camera('lock'); break;
       case 'walk-panels': setFold(!S.fold, true); break;
+      case 'flows-sec':                                                 // fold or unfold one group of the Workflows menu, in place
+        if (S.menu === 'flows') {
+          var fo = S.flowsOpen || (S.flowsOpen = {}), cur = t.getAttribute('aria-expanded') === 'true', list = R.menu.querySelector('.hud-menu__list'), keep = list ? list.scrollTop : 0;
+          fo[v] = !cur; R.menu.innerHTML = menuHtml('flows'); placeMenu();
+          list = R.menu.querySelector('.hud-menu__list'); if (list) list.scrollTop = keep;
+          var again = R.menu.querySelector('[data-hud="flows-sec"][data-v="' + v + '"]'); if (again) safe(function () { again.focus({ preventScroll: true }); });
+        }
+        break;
+      case 'pin': S.pins[v] = !S.pins[v]; OS.store.set('hud.pins', S.pins); syncPins(); if (t.blur) t.blur(); layout(); layoutSoon(); break;
       case 'flows':
         if (OS.setWalkFlows) {
           var st2 = state();
           OS.setWalkFlows(v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
-            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
+            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : null);
         }
         closeMenu(true); break;
       case 'enter': Hud.hideStart(); break;
@@ -1022,10 +1066,11 @@
     if (!root) { root = doc.createElement('div'); root.id = 'hud'; doc.body.appendChild(root); }
     root.classList.add('hud');
     root.setAttribute('data-size', 'wide'); root.setAttribute('data-sheet', 'peek'); root.setAttribute('data-start', '0'); root.setAttribute('data-sel', 'none');
-    root.setAttribute('data-fold', '0'); root.setAttribute('data-card', 'org');
+    root.setAttribute('data-fold', '0'); root.setAttribute('data-card', 'org'); root.setAttribute('data-pin-floors', '0'); root.setAttribute('data-pin-card', '0');
     R.root = root;
     S.hintOff = OS.store.get('hud.hints', {}) || {};
     S.fold = OS.store.get('hud.walkfold', true) !== false;
+    S.pins = OS.store.get('hud.pins', null) || {};
     build();
     bind();
     S.ready = true;

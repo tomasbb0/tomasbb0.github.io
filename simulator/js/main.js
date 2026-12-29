@@ -47,7 +47,7 @@
 
   /* ------------------------------------------------------------------ actions */
   OS.setOrg = function (orgId) { if (orgId !== st.orgId) { st.floor = 0; build(orgId, st.sizeIdx); } };
-  OS.setSize = function (i) { i = OS.clamp(i | 0, 0, 2); if (i !== st.sizeIdx) build(st.orgId, i); };
+  OS.setSize = function (i) { i = OS.clamp(i | 0, 0, OS.SIZES.length - 1); if (i !== st.sizeIdx) build(st.orgId, i); };
 
   OS.setMode = function (mode) {
     if (['floor', 'stack', 'walk', 'map'].indexOf(mode) < 0 || !OS.world) return;
@@ -158,7 +158,7 @@
     OS.bus.emit('workflow:request', { deptId: d.id, wfId: wfId });
   };
   OS.setFlowFilter = function (f) {
-    if (f && !(f.all || f.wfId || f.deptId || f.personId != null || f.floor != null)) f = null;
+    if (f && !(f.all || f.wfId || f.deptId || f.level || f.personId != null || f.floor != null)) f = null;
     st.flowFilter = f || null;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });
@@ -235,7 +235,7 @@
   }
   OS.enterOrg = function (orgId, sizeIdx) {
     if (!window.ORGSIM_DATA[orgId]) return;
-    sizeIdx = sizeIdx == null ? st.sizeIdx : OS.clamp(sizeIdx | 0, 0, 2);
+    sizeIdx = sizeIdx == null ? st.sizeIdx : OS.clamp(sizeIdx | 0, 0, OS.SIZES.length - 1);
     if (OS.Shadow && OS.Shadow.active && OS.Shadow.active()) OS.Shadow.stop();
     if (orgId !== st.orgId || sizeIdx !== st.sizeIdx) { st.floor = 0; build(orgId, sizeIdx); }
     var was = st.started;
@@ -267,8 +267,8 @@
     org.execs.forEach(function (x) { if (x.id === roleId) raw = x; });
     org.departments.forEach(function (d) { d.roles.forEach(function (x) { if (x.id === roleId) raw = x; }); });
     if (!raw) { toast('That position is not in this organization.', 'Shadow'); return; }
-    var order = [sizeIdx, orgId === st.orgId ? st.sizeIdx : null, 1, 2, 0], size = null;
-    for (var i = 0; i < order.length && size == null; i++) if (order[i] != null && raw.sizes[order[i]] > 0) size = order[i];
+    var order = [sizeIdx, orgId === st.orgId ? st.sizeIdx : null, 1, 2, 3, 0], size = null;
+    for (var i = 0; i < order.length && size == null; i++) if (order[i] != null && OS.SIZES[order[i]] && (OS.headcount ? OS.headcount(org, order[i])[roleId] : raw.sizes[order[i]]) > 0) size = order[i];
     if (size == null) size = 2;
     if (OS.Shadow && OS.Shadow.active && OS.Shadow.active()) OS.Shadow.stop();
     if (orgId !== st.orgId || size !== st.sizeIdx) { st.floor = 0; build(orgId, size); }
@@ -312,6 +312,7 @@
       var who = aimAt(), ap = C.aimPoint(), wf = who == null ? Sat.pick(ap.x, ap.y) : null;
       if (who != null) { OS.selectPerson(who); var hh = S.ents[who].at || S.ents[who].home; if (hh && hh.ax != null) C.walkTo(hh.ax, hh.az); }
       else if (wf) { Sat.pin(wf); OS.bus.emit('flow:clicked', { flow: wf }); }
+      else dismiss();
       return;
     }
     var id = R.pickPerson(x, y), flow = id == null ? Sat.pick(x, y) : null;
@@ -322,7 +323,8 @@
     }
     if (flow) { Sat.pin(flow); OS.bus.emit('flow:clicked', { flow: flow }); return; }
     if (st.mode === 'walk') {
-      if (C.walkState().locked) return;                             // mouse captured: handled above, a click on nobody does nothing
+      if (C.walkState().locked) return;                             // mouse captured: handled above
+      dismiss();                                                    // away from the card: it lets go of what it was showing
       if (C.capture && C.capture()) return;                         // a click on the scene captures the mouse, as in a first-person game
       var gp = R.groundPoint(x, y, 0); if (gp) C.walkTo(gp.x, gp.z); return;
     }
@@ -331,9 +333,16 @@
     emptyTimer = setTimeout(function () { emptyTimer = 0; emptyClick(x, y); }, 270);
   }
   var emptyTimer = 0;
+  /* a click away from everything: the card lets go of the person, document or workflow it was showing */
+  function dismiss() {
+    Sat.pin(null);
+    if (OS.Hud && OS.Hud.dismiss) return OS.Hud.dismiss();
+    if (st.selectedId != null) { OS.selectPerson(null); return true; }
+    return false;
+  }
   function emptyClick(x, y) {
     if (!OS.world) return;
-    if (st.selectedId != null) { OS.selectPerson(null); return; }
+    if (dismiss()) return;
     var k = R.pickTile(x, y);
     if (k == null) return;
     var plan = OS.layout.tiles[k];
@@ -442,7 +451,7 @@
     if (dbg.nohud) { OS.Hud = null; var hudEl = document.getElementById('hud'); if (hudEl) hudEl.style.display = 'none'; }
     if (OS.Hud && OS.Hud.init) { try { OS.Hud.init(); } catch (e) { if (window.console) console.error(e); } }
     if (dbg.panels != null && OS.Hud && OS.Hud.setFold) OS.Hud.setFold(dbg.panels === '0', false);   // test hook: panels=1 keeps the walk view's panels open, panels=0 folds them, for this visit only
-    build(orgId, OS.clamp(sizeIdx | 0, 0, 2));
+    build(orgId, OS.clamp(sizeIdx | 0, 0, OS.SIZES.length - 1));
     C.showStick(st.mode === 'walk');
 
     OS.bus.on('start:hidden', function () { st.started = true; C.idle = false; if (st.mode === 'stack') { st.floor = 0; OS.setMode('floor'); OS.bus.emit('floor:changed', { floor: 0 }); } else visitFloor(st.floor); });

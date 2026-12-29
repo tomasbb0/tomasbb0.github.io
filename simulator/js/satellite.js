@@ -65,6 +65,7 @@
     if (flt.deptId) return f.deptId === flt.deptId;
     if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;
     if (flt.floor != null) return onFloor(f, flt.floor);
+    if (flt.level) { var P = OS.world && OS.world.people, pa = P && P[f.fromId], pb = P && P[f.toId]; return !!((pa && !pa.outside && pa.level === flt.level) || (pb && !pb.outside && pb.level === flt.level)); }
     return false;
   }
   /* does this document leave from or arrive at somebody who works on that floor? (outside parties have no floor) */

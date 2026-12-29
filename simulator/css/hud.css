@@ -524,8 +524,6 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
 /* ---------- walking with the side panels folded (data-fold="1" is only ever set in walk view) ----------
    The scene gets the screen: a one-line hint, the floors as numbers, and no card while it would only hold the company
    overview (data-card="org"); the quest folds to its next step in js/ui/game.js. The Panels button and H undo it. */
-.hud[data-fold="1"] .hud-floor { grid-template-columns: 30px auto; gap: 6px; padding-right: 6px; }
-.hud[data-fold="1"] .hud-floor__name, .hud[data-fold="1"] .hud-floors__head { display: none; }
 .hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) { --hud-card-w: 0px; }
 .hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) .hud-card { display: none; }
 .hud[data-fold="1"][data-size="narrow"] .hud-legend { display: none; }
@@ -534,4 +532,43 @@ body.is-shadowing .hud-walk [data-hud="walk-panels"], .hud[data-touch="1"] .hud-
 /* ---------- the Workflows menu of the walk options: which documents fly between the desks ---------- */
 .hud-menu--flows { width: 300px; }
 .hud-menu__sec { padding: 10px 8px 4px; }
+/* a group of the Workflows menu that folds: one line with its name, how many choices it holds and a chevron */
+.hud-menu__fold {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; margin-top: 4px; padding: 6px 8px; flex: none;
+  border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: transparent; color: var(--ink-2); text-align: left; cursor: pointer;
+}
+.hud-menu__fold:hover, .hud-menu__fold:focus-visible { background: var(--panel-2); color: var(--ink); }
+.hud-menu__fold .kicker { flex: 1; }
+.hud-menu__foldn { font: 500 11px/1 var(--font-mono); color: var(--ink-3); }
+.hud-menu__group { display: flex; flex-direction: column; gap: 1px; padding-bottom: 4px; }
 body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
+
+/* ---------- floors and company card: short until hovered, or pinned open (windows with a mouse, not phones) ----------
+   Short: the floors as numbers, the card as the company's name. The mouse over one opens it in place, on top of the
+   scene and without moving anything else; its pin keeps it open. The folded walk view keeps the floors short. */
+.hud-pin { width: 22px; height: 22px; color: var(--ink-3); }
+.hud-pin[aria-pressed="true"] { color: var(--accent); }
+.hud-floors__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hud[data-touch="1"] .hud-pin, .hud[data-size="narrow"] .hud-pin { display: none; }
+
+.hud:not([data-size="narrow"])[data-touch="0"]:is([data-pin-floors="0"], [data-fold="1"]) .hud-floors { width: 68px; align-items: flex-start; overflow: visible; position: relative; z-index: 4; }
+.hud:not([data-size="narrow"])[data-touch="0"]:is([data-pin-floors="0"], [data-fold="1"]) .hud-floors__panel { width: max-content; max-width: 330px; }
+.hud:not([data-size="narrow"])[data-touch="0"]:is([data-pin-floors="0"], [data-fold="1"]) .hud-floors:not(:hover) .hud-floor { grid-template-columns: 30px auto; gap: 6px; padding-right: 6px; }
+.hud:not([data-size="narrow"])[data-touch="0"]:is([data-pin-floors="0"], [data-fold="1"]) .hud-floors:not(:hover) .hud-floor__name,
+.hud:not([data-size="narrow"])[data-touch="0"]:is([data-pin-floors="0"], [data-fold="1"]) .hud-floors:not(:hover) .hud-floors__head { display: none; }
+/* open: under the mouse, or pinned (the mid window is short by default, so say it in full) */
+.hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:hover .hud-floor,
+.hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floor { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 9px; padding-right: 8px; }
+.hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:hover .hud-floor__name,
+.hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floor__name { display: flex; }
+.hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:hover .hud-floors__head,
+.hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floors__head { display: flex; }
+
+.hud-card__panel { position: relative; }
+.hud-pin--card { position: absolute; top: 7px; right: 7px; z-index: 2; display: none; }
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"] .hud-pin--card { display: inline-grid; }
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card { z-index: 4; }
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:not(:hover) .hud-legend,
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:not(:hover) .hud-body > .hud-sec:not(.hud-about),
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:not(:hover) .hud-about .hud-text { display: none; }
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:not(:hover) .hud-pin--card { opacity: 0.55; }
