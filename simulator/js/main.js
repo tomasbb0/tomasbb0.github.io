@@ -282,8 +282,32 @@
   });
 
   /* ------------------------------------------------------------------ pointer */
+  /* With the mouse captured there is no cursor to point with. The person looked at is the one nearest to the line of the
+     view, within ten metres on this floor (a wider cone close by); they light up, and a click picks them. */
+  var aimId = null;
+  function aimAt() {
+    var pl = S.player, yaw = C.state.yaw, best = null, bs = 1e9, id, e, dx, dz, d, a, sc;
+    for (id in S.ents) {
+      e = S.ents[id]; if (!e || e.tile !== pl.tile || e.vis === false) continue;
+      dx = e.x - pl.x; dz = e.z - pl.z; d = Math.sqrt(dx * dx + dz * dz); if (d < 0.5 || d > 10) continue;
+      a = Math.atan2(-dx, -dz) - yaw; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      if (a > (d < 3 ? 0.42 : 0.22)) continue;
+      sc = a + d * 0.03; if (sc < bs) { bs = sc; best = +id; }
+    }
+    return best;
+  }
+  function aim() {
+    if (!OS.world || !st.started || st.mode !== 'walk') return;
+    var id = aimAt(); if (id === aimId) return;
+    aimId = id; R.setHover(id); Sat.hover(null);
+  }
   function click(x, y) {
     if (!OS.world || !st.started) return;
+    if (st.mode === 'walk' && C.walkState().locked) {                // mouse captured: the click goes to whoever is being looked at
+      var who = aimAt();
+      if (who != null) { OS.selectPerson(who); var hh = S.ents[who].at || S.ents[who].home; if (hh && hh.ax != null) C.walkTo(hh.ax, hh.az); }
+      return;
+    }
     var id = R.pickPerson(x, y), flow = id == null ? Sat.pick(x, y) : null;
     if (id != null) {
       OS.selectPerson(id);
@@ -291,7 +315,11 @@
       return;
     }
     if (flow) { Sat.pin(flow); OS.bus.emit('flow:clicked', { flow: flow }); return; }
-    if (st.mode === 'walk') { var gp = R.groundPoint(x, y, 0); if (gp) C.walkTo(gp.x, gp.z); return; }
+    if (st.mode === 'walk') {
+      if (C.walkState().locked) return;                             // mouse captured: handled above, a click on nobody does nothing
+      if (C.capture && C.capture()) return;                         // a click on the scene captures the mouse, as in a first-person game
+      var gp = R.groundPoint(x, y, 0); if (gp) C.walkTo(gp.x, gp.z); return;
+    }
     // a click on empty space waits a moment: a second press right away makes it a double-click drag, which turns the view
     clearTimeout(emptyTimer);
     emptyTimer = setTimeout(function () { emptyTimer = 0; emptyClick(x, y); }, 270);
@@ -364,9 +392,15 @@
     try { R.init(canvas); } catch (e) { fail('This browser could not start WebGL, which the 3D view needs.'); return; }
     Sat.init(R.scene);
     C.attach(canvas, uiRoot);
-    C.onClick = click; C.onHover = hover;
+    C.onClick = click; C.onHover = hover; C.onAim = aim;
+    OS.aimed = function () { return aimId; };                       // who lights up while the mouse is captured (for tests)
     C.onPress = function () { if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = 0; } };
     OS.bus.on('walk:lockrefused', function () { toast('Mouse look still works', 'The mouse cannot be captured here'); });
+    OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); } });
+    OS.bus.on('walk:lock', function (m) {                           // said once: where the cursor went and how to get it back
+      if (!m || !m.locked || OS.store.get('hud.locktold', false)) return;
+      OS.store.set('hud.locktold', true); toast('Esc gives the cursor back', 'The mouse now turns the view');
+    });
     C.onFloor = function (i) { st.floor = i; R.focusFloor(i); OS.bus.emit('floor:changed', { floor: i }); };
     window.addEventListener('keydown', function (e) {
       var t = e.target;

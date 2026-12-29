@@ -27,7 +27,7 @@
   var lastTap = { t: -9999, x: 0, y: 0 };   // the last plain click, to recognise double-click-and-drag
   var EYE = 1.6, BODY = 1.78, SLAB = 0.3, WALL = 1.25, GROUND = -0.3;
   C.idle = false;
-  C.onClick = null; C.onHover = null; C.onUse = null; C.onFloor = null; C.onMove = null; C.onPress = null;
+  C.onClick = null; C.onHover = null; C.onAim = null; C.onUse = null; C.onFloor = null; C.onMove = null; C.onPress = null;
   C.state = s; C.goal = g;
 
   function R() { return OS.Render; }
@@ -92,7 +92,7 @@
     else if (cmd === 'view') C.setFirstPerson(!fp);
     else if (cmd === 'fly') toggleFly();
     else if (cmd === 'look') C.setMouseLook(!look.on);
-    else if (cmd === 'lock') { if (locked) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } else C.lockPointer(); }
+    else if (cmd === 'lock') { if (locked) unlock(); else C.lockPointer(true); }
   };
   C.setInsets = function (i) { if (i) inset = i; };
   C.insets = function () { return inset; };   // read by tests
@@ -411,7 +411,13 @@
   function lookOff() { look.active = false; look.inside = false; }
 
   C.step = function (dt) {
-    if (kind === 'walk') stepWalk(dt);
+    if (kind === 'walk') {
+      if (locked) {
+        if (blocked() || document.body.classList.contains('is-laptop')) unlock();
+        else if ((lockHover += dt) > 0.12 && C.onAim) { lockHover = 0; C.onAim(); }
+      }
+      stepWalk(dt);
+    }
     else {
       if (prompt) setPrompt(null);
       if (kind === 'cine') return;
@@ -425,24 +431,46 @@
   /* ------------------------------------------------------------------ input */
   function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
   function blocked() { return OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen(); }
-  var locked = false;
-  C.lockPointer = function () {
+  var locked = false, lockFails = 0, lockByHand = false, lockHover = 0, lockLeft = -1e9;
+  C.lockPointer = function (byHand) {
     if (!canvas || !canvas.requestPointerLock) return false;
+    lockByHand = byHand !== false;
     try { var r = canvas.requestPointerLock(); if (r && r.catch) r.catch(function () { /* refused */ }); } catch (e) { return false; }
     return true;
+  };
+  function unlock() { if (locked) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }
+  /* The mouse is captured without being asked as soon as the player walks or clicks the scene, as in a first-person
+     game: only then can the view keep turning past the edge of the screen. Not while shadowing (that conversation
+     needs the cursor), not under a panel or the laptop, not on touch screens, and not after the browser said no
+     three times in a row. Esc frees the mouse; so does picking a person, whose card needs the cursor. */
+  C.capture = function () {
+    if (kind !== 'walk' || !look.on || locked || lockFails >= 3 || OS.isTouch() || blocked()) return false;
+    var c = document.body.classList; if (c.contains('is-shadowing') || c.contains('is-laptop')) return false;
+    return C.lockPointer(false);
   };
 
   C.attach = function (cv, uiRoot) {
     canvas = cv;
     cv.style.touchAction = 'none';
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    document.addEventListener('pointerlockerror', function () { OS.bus.emit('walk:lockrefused', {}); });   // a frame or a browser that will not hand over the mouse
-    document.addEventListener('pointerlockchange', function () { locked = document.pointerLockElement === cv; lookOff(); OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState()); });
+    // a frame or a browser that will not hand over the mouse: said once when it was asked for by hand, or when it keeps refusing
+    document.addEventListener('pointerlockerror', function () {
+      var soon = performance.now() - lockLeft < 2500;                  // browsers turn a request down for a moment after Esc: that is not a refusal
+      if (!soon) lockFails++;
+      if (lockByHand ? !soon : lockFails === 3) OS.bus.emit('walk:lockrefused', {});
+      lockByHand = false;
+    });
+    document.addEventListener('pointerlockchange', function () {
+      var was = locked; locked = document.pointerLockElement === cv; lookOff(); if (locked) lockFails = 0; else if (was) lockLeft = performance.now();
+      OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState());
+    });
+    OS.bus.on('person:selected', function (m) { if (m && m.id != null) unlock(); });      // their card and its buttons need the cursor
+    OS.bus.on('shadow:started', unlock);
     try { look.on = OS.store.get('mouselook', true) !== false; } catch (e) { look.on = true; }
     document.addEventListener('mousemove', function (e) {
       if (!locked || kind !== 'walk') return;
       lookBy(e.movementX || 0, e.movementY || 0);
-      if (C.onHover) { var b = freeBox(); hoverAt(b.cx, b.cy); }           // whoever is in the middle of the view lights up: that is the aim, no cross needed
+      if (C.onAim) C.onAim();                                              // whoever the view is turned to lights up: that is the aim, no cross needed
     });
     cv.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button > 2) return;
@@ -512,7 +540,7 @@
       var k = e.key.toLowerCase();
       if (k === 'shift') { keys.shift = true; return; }
       if (k === ' ' || k === 'spacebar') {
-        if (kind === 'walk') { e.preventDefault(); if (!e.repeat) space(); keys.space = true; }
+        if (kind === 'walk') { e.preventDefault(); if (!e.repeat) { space(); C.capture(); } keys.space = true; }
         return;
       }
       if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) >= 0) {
@@ -524,11 +552,12 @@
           mv.lastFwd = now;
         }
         keys[k] = true; if (k.indexOf('arrow') === 0) e.preventDefault();
+        if (kind === 'walk' && !e.repeat) C.capture();
       } else if (k === '+' || k === '=') C.command('zoomIn');
       else if (k === '-' || k === '_') C.command('zoomOut');
       else if (k === 'f' && kind !== 'walk') C.command('fit');
       else if (k === 'v' && kind === 'walk' && !e.repeat) C.setFirstPerson(!fp);
-      else if (k === 'l' && kind === 'walk' && !e.repeat) { if (locked) document.exitPointerLock(); else C.lockPointer(); }
+      else if (k === 'l' && kind === 'walk' && !e.repeat) { if (locked) document.exitPointerLock(); else C.lockPointer(true); }
       else if (k === 't' && kind === 'walk' && !e.repeat && !document.body.classList.contains('is-laptop')) C.setMouseLook(!look.on);   // T for turn: M is the music, Q and E turn the view
     });
     window.addEventListener('keyup', function (e) {
