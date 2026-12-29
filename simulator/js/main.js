@@ -62,7 +62,7 @@
     R.arrange(mode, st.floor);
     C.preset(mode);
     if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
-    if (mode !== 'map' && st.flowFilter && st.flowFilter.personId != null) OS.setFlowFilter(null);
+    if (mode !== 'map' && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);
     Sat.refresh();
     OS.bus.emit('mode:changed', { mode: mode });
     if (mode === 'floor') visitFloor(st.floor);
@@ -85,6 +85,7 @@
     } else {
       t = R.tile(i);
       C.focus(t.tx, 0, t.tz, C.fitDist(L.W / 2, 0, L.D / 2, 1.555) * 1.1);
+      OS.setFlowFilter({ floor: i });                              // satellite view: picking a floor lights up every document that leaves from it or arrives on it
     }
     OS.bus.emit('floor:changed', { floor: i });
     if (st.mode !== 'walk') visitFloor(i);
@@ -156,7 +157,7 @@
     OS.bus.emit('workflow:request', { deptId: d.id, wfId: wfId });
   };
   OS.setFlowFilter = function (f) {
-    if (f && !(f.wfId || f.deptId || f.personId != null)) f = null;
+    if (f && !(f.wfId || f.deptId || f.personId != null || f.floor != null)) f = null;
     st.flowFilter = f || null;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });

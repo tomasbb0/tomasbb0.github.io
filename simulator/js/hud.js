@@ -452,6 +452,7 @@
     if (!f) return o;
     if (f.deptId && w.deptById[f.deptId]) { o.kind = 'Department'; o.label = w.deptById[f.deptId].name; o.n = w.flows.filter(function (x) { return x.deptId === f.deptId; }).length; }
     else if (f.wfId && w.workflows[f.wfId]) { o.kind = 'Workflow'; o.label = w.workflows[f.wfId].wf.name; o.n = w.workflows[f.wfId].flows.length; }
+    else if (f.floor != null && w.floors[f.floor]) { o.kind = 'Floor'; o.label = floorName(w.floors[f.floor]) + ': ' + w.floors[f.floor].name; o.n = w.flows.filter(function (x) { return OS.Sat.onFloor(x, f.floor); }).length; }
     else if (f.personId != null && w.people[f.personId]) { o.kind = 'Person'; o.label = w.people[f.personId].name; o.n = w.flows.filter(function (x) { return x.fromId === f.personId || x.toId === f.personId; }).length; }
     return o;
   }

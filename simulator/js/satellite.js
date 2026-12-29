@@ -63,8 +63,15 @@
     if (flt.wfId) return f.wfId === flt.wfId;
     if (flt.deptId) return f.deptId === flt.deptId;
     if (flt.personId != null) return f.fromId === flt.personId || f.toId === flt.personId;
+    if (flt.floor != null) return onFloor(f, flt.floor);
     return false;
   }
+  /* does this document leave from or arrive at somebody who works on that floor? (outside parties have no floor) */
+  function onFloor(f, floor) {
+    var P = OS.world && OS.world.people, a = P && P[f.fromId], b = P && P[f.toId];
+    return !!((a && !a.outside && a.floor === floor) || (b && !b.outside && b.floor === floor));
+  }
+  Sat.onFloor = onFloor;
   function mark() {
     var mode = OS.state.mode, flt = filter, selId = OS.state.selectedId;
     if (!flt && mode !== 'map' && mode !== 'walk' && selId != null) flt = { personId: selId };   // on foot the arcs of the selected person would cut across the whole view
