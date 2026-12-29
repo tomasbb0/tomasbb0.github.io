@@ -21,7 +21,7 @@
   var people = null, peopleCap = 0, moverBase = 0, movers = [];
   var decalAtlas = null, labelAtlas = null, labelCells = {}, labelMesh = null, labelCap = 2600, labelN = 0;
   var lab = { pos: null, uv: null, dim: null };
-  var lab2 = { pos: null, uv: null, dim: null }, labelMesh2 = null, label2Cap = 900, labelN2 = 0;   // labels that floors and objects hide (document names)
+  var lab2 = { pos: null, uv: null, dim: null }, labelMesh2 = null, label2Cap = 2600, labelN2 = 0;   // labels that floors and objects hide (document names)
   var ring = null, hoverRing = null, beacon = null, hint = null;
   var vp = new T.Matrix4(), tmpV = new T.Vector3(), tmpC = new T.Color();
   var size = { w: 1, h: 1, dpr: 1 };
@@ -830,7 +830,8 @@
       }
       var o = c.o, lv = show ? 1 : 0;
       if (o) { o.lv = (o.lv || 0) + (lv - (o.lv || 0)) * k; lv = o.lv; }
-      if (lv * c.a > 0.02) R.label(c.c, c.x, c.y, c.z, c.s, c.a * lv, c.l);
+      // on foot a title or a place name is part of the scene: a floor, a wall or a person in front hides it. The picked and the pointed-at person keep theirs on top
+      if (lv * c.a > 0.02) (mode === 'walk' && c.p < 90 && lab2.pos ? R.labelBehind : R.label)(c.c, c.x, c.y, c.z, c.s, c.a * lv, c.l);
     }
     cands.length = 0;
   }
@@ -852,7 +853,7 @@
       if (a <= 0.02 || (stacked() && underSlab(e.wx, e.wy + 1, e.wz))) { e.lv = 0; continue; }
       var sc = near ? 1.08 : OS.clamp(ppm / 26, 0.72, 1);
       want(e, p._cell, e.wx, e.wy + top, e.wz, sc, a, i === sid ? 100 : i === hov ? 95 : near ? 80 : 50 - p.levelIdx * 5 - dist * 0.01);
-      if (p.isYou && p._youCell) R.label(p._youCell, e.wx, e.wy + top, e.wz, 1, Math.max(a, OS.clamp((ppm * 1.7 - 6) / 8, 0, 1)), 30);
+      if (p.isYou && p._youCell) (walk && lab2.pos ? R.labelBehind : R.label)(p._youCell, e.wx, e.wy + top, e.wz, 1, Math.max(a, OS.clamp((ppm * 1.7 - 6) / 8, 0, 1)), 30);
     }
     var pl = S.player;
     if (pl && pl.active && !pl.hide) R.label(R.youCell, pl.wx, pl.wy + 1.85, pl.wz, 1, 1);
@@ -941,6 +942,6 @@
   R.palette = function () { return pal; };
   R.debug = function () {
     var cells = Object.keys(labelCells), nulls = cells.filter(function (k) { return labelCells[k] === null; });
-    return { labelCells: cells.length, labelMissing: nulls.length, labelRows: labelAtlas.y + labelAtlas.rowH, decalRows: decalAtlas.y + decalAtlas.rowH, decalScale: R._decalScale, labelsDrawn: labelN, tiles: tiles.length, instances: peopleCap };
+    return { labelCells: cells.length, labelMissing: nulls.length, labelRows: labelAtlas.y + labelAtlas.rowH, decalRows: decalAtlas.y + decalAtlas.rowH, decalScale: R._decalScale, labelsDrawn: labelN, labelsBehind: labelN2, tiles: tiles.length, instances: peopleCap };
   };
 })();
