@@ -165,6 +165,17 @@
   };
   /* How the workflow lines and documents are coloured: 'none' (one colour), 'stage', 'team' or 'level'. Kept. */
   OS.setFlowColor = function (m) { Sat.setColorBy(m); OS.store.set('flowcolor', Sat.colorBy()); OS.bus.emit('flowcolor:changed', { by: Sat.colorBy() }); };
+  /* Between floors: straight through the slabs, or by the lift. Kept. */
+  OS.setFlowLift = function (on) { Sat.setViaLift(!!on); OS.store.set('flowlift', !!on); OS.bus.emit('flowlift:changed', { on: !!on }); };
+  /* One workflow picked in a view of the building: everything else turns to pale glass, the people who take part stay solid */
+  function syncXray() {
+    var f = st.flowFilter, ids = null, w = OS.world;
+    if (f && f.wfId && w && w.workflows[f.wfId] && (st.mode === 'walk' || st.mode === 'stack' || st.mode === 'floor') && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) {
+      var seen = {}; ids = [];
+      w.workflows[f.wfId].flows.forEach(function (fid) { var fl = w.flows[fid]; if (!fl) return; [fl.fromId, fl.toId].forEach(function (id) { if (id != null && !seen[id] && w.people[id]) { seen[id] = 1; ids.push(id); } }); });
+    }
+    if (R.setXray) R.setXray(ids);
+  }
   /* Walk view: which documents fly between the desks while the player walks (the Workflows button in the walk options).
      { all: true }, { floor }, { deptId }, { wfId }, { personId } or null for none. It ends when the walk view is left. */
   var walkFlows = false;
@@ -438,6 +449,8 @@
     if (dbg.theme) document.documentElement.setAttribute('data-theme', dbg.theme);
     R.setTheme(OS.theme());
     Sat.setColorBy(OS.store.get('flowcolor', 'none'));
+    Sat.setViaLift(!!OS.store.get('flowlift', false));
+    ['filter:changed', 'mode:changed', 'shadow:started', 'shadow:ended', 'world:built'].forEach(function (ev) { OS.bus.on(ev, function () { setTimeout(syncXray, 0); }); });
     if (saved.game && OS.Game && OS.Game.setState) { try { OS.Game.setState(saved.game); } catch (e) { /* ignore */ } }
     if (saved.atlas && OS.Atlas && OS.Atlas.setState) { try { OS.Atlas.setState(saved.atlas); } catch (e) { /* ignore */ } }
 

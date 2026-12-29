@@ -133,12 +133,35 @@
     if (!ot || !ot.shown || ot.plan.type !== 'floor' || !ot.plan.lift) { out.ok = false; return; }
     out.x = ot.x + ot.plan.lift.x; out.y = ot.y; out.z = ot.z + ot.plan.lift.z - 1.2; out.ok = true; out.via = true;
   }
+  /* Between two floors that are both on screen a document can take the lift instead of cutting through the slabs:
+     from the desk to the lift on its floor, up or down the shaft, and from the lift to the other desk. */
+  var viaLift = false;
+  Sat.setViaLift = function (on) { viaLift = !!on; faintKey = ''; };
+  Sat.viaLift = function () { return viaLift; };
+  function liftPath(it, a, b, ta, tb) {
+    var H = 1.25, ax = a.x, ay = a.y + H, az = a.z, bx = b.x, by = b.y + H, bz = b.z;
+    var lax = ta.x + ta.plan.lift.x, laz = ta.z + ta.plan.lift.z - 1.2, lbx = tb.x + tb.plan.lift.x, lbz = tb.z + tb.plan.lift.z - 1.2;
+    var l1 = Math.sqrt((lax - ax) * (lax - ax) + (laz - az) * (laz - az)), l2 = Math.sqrt((lbx - lax) * (lbx - lax) + (by - ay) * (by - ay) + (lbz - laz) * (lbz - laz)), l3 = Math.sqrt((bx - lbx) * (bx - lbx) + (bz - lbz) * (bz - lbz));
+    var L = l1 + l2 + l3 || 0.001, p = it.pts, h1 = OS.clamp(l1 * 0.16, 0.5, 2), h3 = OS.clamp(l3 * 0.16, 0.5, 2);
+    for (var i = 0; i <= SEG; i++) {
+      var d = (0.02 + 0.96 * i / SEG) * L, t, x, y, z;
+      if (d <= l1) { t = l1 ? d / l1 : 1; x = ax + (lax - ax) * t; z = az + (laz - az) * t; y = ay + Math.sin(t * Math.PI) * h1; }
+      else if (d <= l1 + l2) { t = l2 ? (d - l1) / l2 : 1; x = lax + (lbx - lax) * t; z = laz + (lbz - laz) * t; y = ay + (by - ay) * t; }
+      else { t = l3 ? (d - l1 - l2) / l3 : 1; x = lbx + (bx - lbx) * t; z = lbz + (bz - lbz) * t; y = by + Math.sin(t * Math.PI) * h3; }
+      p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;
+    }
+    it.len = L; it.via = false;
+  }
   var P0 = { x: 0, y: 0, z: 0, ok: false, via: false }, P1 = { x: 0, y: 0, z: 0, ok: false, via: false };
   function curve(it, flat) {
     var f = it.f;
     endpoint(f.fromId, f.toId, P0); endpoint(f.toId, f.fromId, P1);
     it.ok = P0.ok && P1.ok && !(P0.via && P1.via);
     if (!it.ok) return;
+    if (viaLift && !flat && !P0.via && !P1.via) {
+      var ea = OS.Sim.ents[f.fromId], eb = OS.Sim.ents[f.toId], ta = Rr().tile(ea.tile), tb = Rr().tile(eb.tile);
+      if (ta && tb && ta !== tb && ta.plan.type === 'floor' && tb.plan.type === 'floor' && ta.plan.lift && tb.plan.lift) { liftPath(it, P0, P1, ta, tb); return; }
+    }
     var ax = P0.x, az = P0.z, bx = P1.x, bz = P1.z, ay = P0.y + (flat ? 0.3 : 1.25), by = P1.y + (flat ? 0.3 : 1.25);
     var dx = bx - ax, dz = bz - az, len = Math.sqrt(dx * dx + dz * dz + (by - ay) * (by - ay)) || 0.001;
     it.len = len; it.via = P0.via || P1.via;
@@ -266,7 +289,7 @@
         sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
         act.push({ it: it, x: q.x, y: q.y, z: q.z });
         var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
-        if (la > 0.02) R.label(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
+        if (la > 0.02) (R.labelBehind || R.label)(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
       }
       if (r.t >= 1.12) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
     }

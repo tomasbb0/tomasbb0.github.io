@@ -21,6 +21,7 @@
   var people = null, peopleCap = 0, moverBase = 0, movers = [];
   var decalAtlas = null, labelAtlas = null, labelCells = {}, labelMesh = null, labelCap = 2600, labelN = 0;
   var lab = { pos: null, uv: null, dim: null };
+  var lab2 = { pos: null, uv: null, dim: null }, labelMesh2 = null, label2Cap = 900, labelN2 = 0;   // labels that floors and objects hide (document names)
   var ring = null, hoverRing = null, beacon = null, hint = null;
   var vp = new T.Matrix4(), tmpV = new T.Vector3(), tmpC = new T.Color();
   var size = { w: 1, h: 1, dpr: 1 };
@@ -149,6 +150,17 @@
     labelMesh = new T.Mesh(g, mats.label);
     labelMesh.frustumCulled = false; labelMesh.renderOrder = 30;
     scene.add(labelMesh);
+    // the same quads once more, drawn with the depth test on: for names that must not show through a floor
+    var g2 = new T.InstancedBufferGeometry();
+    g2.setAttribute('position', g.getAttribute('position')); g2.setAttribute('uv', g.getAttribute('uv')); g2.setIndex(g.getIndex());
+    lab2.pos = new T.InstancedBufferAttribute(new Float32Array(label2Cap * 3), 3); lab2.pos.setUsage(T.DynamicDrawUsage);
+    lab2.uv = new T.InstancedBufferAttribute(new Float32Array(label2Cap * 4), 4); lab2.uv.setUsage(T.DynamicDrawUsage);
+    lab2.dim = new T.InstancedBufferAttribute(new Float32Array(label2Cap * 4), 4); lab2.dim.setUsage(T.DynamicDrawUsage);
+    g2.setAttribute('iPos', lab2.pos); g2.setAttribute('iUv', lab2.uv); g2.setAttribute('iDim', lab2.dim);
+    mats.label2 = mats.label.clone(); mats.label2.depthTest = true;
+    mats.label2.uniforms.map = mats.label.uniforms.map;                // one atlas, whatever is put in it later
+    labelMesh2 = new T.Mesh(g2, mats.label2); labelMesh2.frustumCulled = false; labelMesh2.renderOrder = 29;
+    scene.add(labelMesh2);
   }
 
   function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
@@ -198,6 +210,14 @@
   };
 
   /* queue one label for this frame. (x, y, z) is the anchor in the world; the label sits above it. */
+  /* like R.label, but hidden by whatever stands in front of the spot it is anchored to */
+  R.labelBehind = function (cell, x, y, z, scale, alpha, lift) {
+    if (!cell || !lab2.pos || labelN2 >= label2Cap || alpha <= 0.02) return;
+    var i = labelN2++;
+    lab2.pos.array[i * 3] = x; lab2.pos.array[i * 3 + 1] = y; lab2.pos.array[i * 3 + 2] = z;
+    lab2.uv.array[i * 4] = cell.uv[0]; lab2.uv.array[i * 4 + 1] = cell.uv[1]; lab2.uv.array[i * 4 + 2] = cell.uv[2]; lab2.uv.array[i * 4 + 3] = cell.uv[3];
+    lab2.dim.array[i * 4] = cell.w * scale; lab2.dim.array[i * 4 + 1] = cell.h * scale; lab2.dim.array[i * 4 + 2] = alpha; lab2.dim.array[i * 4 + 3] = lift == null ? 5 : lift;
+  };
   R.label = function (cell, x, y, z, scale, alpha, lift) {
     if (!cell || labelN >= labelCap || alpha <= 0.02) return;
     var i = labelN++;
@@ -254,7 +274,7 @@
     // biggest first so the wide department names get full rows
     jobs.sort(function (a, b) { return b.tx.s - a.tx.s; });
     var per = new Map();
-    for (var pass = 0, scale = 1; pass < 4; pass++, scale *= 0.72) {
+    for (var pass = 0, scale = 1; pass < 5; pass++) {
       decalAtlas.reset(); per = new Map(); var ok = true;
       for (var i = 0; i < jobs.length && ok; i++) {
         var tx = jobs[i].tx, fam = tx.f === 'display' ? FONT.display : FONT.mono;
@@ -275,7 +295,11 @@
         var list = per.get(jobs[i].t); if (!list) { list = []; per.set(jobs[i].t, list); }
         list.push({ x0: x0, x1: x0 + wm, z0: z0, z1: z1, uv: decalAtlas.uv(r) });
       }
+      R._decalScale = ok ? scale : 0;      // read by R.debug: below 1 the floor lettering had to shrink to fit its texture
       if (ok) break;
+      // the lettering of a big building does not fit: first a taller texture, then smaller letters
+      if (decalAtlas.c.height < 4096) { decalAtlas.tex.dispose(); decalAtlas = new Atlas(2048, 4096); mats.decal.map = decalAtlas.tex; mats.decal.needsUpdate = true; g = decalAtlas.g; }
+      else scale *= 0.72;
     }
     per.forEach(function (list, t) {
       var P = new Float32Array(list.length * 12), U = new Float32Array(list.length * 8), U2 = new Float32Array(list.length * 8), I = new Uint16Array(list.length * 6);
@@ -398,10 +422,10 @@
       var ang = i / 84 * Math.PI * 2 + rng.range(-0.02, 0.02), rad = rng.range(430, 640), hh = rng.range(18, 110) * (rng.chance(0.15) ? 1.6 : 1), ww = rng.range(22, 52);
       b.box(Math.cos(ang) * rad, hh / 2 - 0.4, Math.sin(ang) * rad, ww, hh, rng.range(22, 46), 'skyline', ang);
     }
-    // a few slow clouds, for anyone who flies up there
-    var cb = new OS.Batch();
+    // a few slow clouds, for anyone who flies up there. They stay above the roof of the spread-out building
+    var cb = new OS.Batch(), roofY = (L.floors.length - 1) * L.floorH * EXPLODE, cloudLift = roofY > 80 ? roofY - 60 : 0;
     for (i = 0; i < 16; i++) {
-      var cx0 = rng.range(-420, 420), cz0 = rng.range(-420, 420), cy0 = rng.range(70, 125), n = rng.int(3, 5);
+      var cx0 = rng.range(-420, 420), cz0 = rng.range(-420, 420), cy0 = rng.range(70, 125) + cloudLift, n = rng.int(3, 5);
       for (var q = 0; q < n; q++) cb.box(cx0 + rng.range(-9, 9), cy0 + rng.range(-2, 2), cz0 + rng.range(-6, 6), rng.range(9, 20), rng.range(3, 5.5), rng.range(8, 15), 'cloud');
     }
     var cbaked = cb.bake(pal);
@@ -456,8 +480,67 @@
   function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).trim() + '…' : s; }
   function shortTitle(s) { return clip(s, 30); }
 
+  /* ------------------------------------------------------------------ see-through building
+     When one workflow is being followed, everything turns pale glass so that its path can be seen through floors and
+     walls; only the people who take part, and the desks and chairs they sit at, stay solid. R.setXray(ids) with the
+     ids of those people turns it on, R.setXray(null) off. Solids are extra meshes on top of the pale originals. */
+  var xray = { ids: null, key: '', solid: null, meshes: [], colored: false };
+  R.setXray = function (ids) {
+    var key = ids && ids.length ? ids.slice().sort(function (a, b) { return a - b; }).join(',') : '';
+    if (key === xray.key) return;
+    xray.key = key; xray.ids = key ? ids.slice() : null;
+    applyXray();
+  };
+  R.xray = function () { return xray.ids ? xray.ids.slice() : null; };
+  function clearXraySolids() {
+    xray.meshes.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }); xray.meshes = [];
+    if (xray.solid) { scene.remove(xray.solid); xray.solid.dispose(); xray.solid = null; }
+    xray.colored = false;
+  }
+  function applyXray() {
+    var on = !!xray.ids;
+    [mats.opaque, mats.flat].forEach(function (m) { m.transparent = on; m.opacity = on ? 0.13 : 1; m.depthWrite = !on; m.needsUpdate = true; });
+    mats.people.transparent = on; mats.people.opacity = on ? 0.16 : 1; mats.people.depthWrite = !on; mats.people.needsUpdate = true;
+    mats.glass.opacity = on ? 0.08 : 0.34;
+    mats.glow.transparent = on; mats.glow.opacity = on ? 0.16 : 1; mats.glow.depthWrite = !on; mats.glow.needsUpdate = true;      // screens and lamps too
+    if (mats.decal) mats.decal.opacity = on ? 0.14 : 1;
+    if (sun) { sun.castShadow = on ? false : shadowsOn; renderer.shadowMap.needsUpdate = true; }
+    clearXraySolids();
+    if (!on || !world || !people) return;
+    if (!mats.solid) { mats.solid = new T.MeshLambertMaterial({ vertexColors: true }); mats.peopleSolid = new T.MeshLambertMaterial({ color: 0xffffff }); }
+    var home = OS.layout && OS.layout.home, byTile = {};
+    xray.ids.forEach(function (id) { var h = home && home[id]; if (h && h.tile != null) (byTile[h.tile] = byTile[h.tile] || []).push(h); });
+    Object.keys(byTile).forEach(function (k) {
+      var t = tiles[k]; if (!t || !t.plan || !t.plan.batch) return;
+      var b = new OS.Batch(), hs = byTile[k];
+      t.plan.batch.items.forEach(function (it) {
+        if (it[1] + it[4] / 2 <= 0.07 || it[3] > 3.4 || it[5] > 3.4) return;      // not the floor, not walls: the furniture at the desk
+        for (var i = 0; i < hs.length; i++) { var dx = it[0] - hs[i].x, dz = it[2] - hs[i].z; if (dx * dx + dz * dz < 2.9) { b.items.push(it); break; } }
+      });
+      var baked = b.bake(pal);
+      if (baked.opaque && baked.opaque.count) { var m = new T.Mesh(geo(baked.opaque), mats.solid); m.userData.xray = true; m.renderOrder = 1; t.group.add(m); xray.meshes.push(m); }
+    });
+    xray.solid = new T.InstancedMesh(people.geometry, mats.peopleSolid, (xray.ids.length + 1) * PARTS);      // the people who take part, and the player
+    xray.solid.instanceMatrix.setUsage(T.DynamicDrawUsage); xray.solid.frustumCulled = false; xray.solid.renderOrder = 1;
+    scene.add(xray.solid);
+  }
+  /* each frame: the solid copies of the people who take part, and of the player, stand exactly where the pale originals stand */
+  function updateXray() {
+    if (!xray.solid || !people || !world) return;
+    var src = people.instanceMatrix.array, dst = xray.solid.instanceMatrix.array, sc = people.instanceColor ? people.instanceColor.array : null, c = new T.Color(), k, q, id, n = xray.ids.length;
+    for (k = 0; k <= n; k++) {
+      id = k < n ? xray.ids[k] : world.people.length;                // the last one is the player
+      dst.set(src.subarray(id * PARTS * 16, (id + 1) * PARTS * 16), k * PARTS * 16);
+      if (sc) for (q = 0; q < PARTS; q++) { c.fromArray(sc, (id * PARTS + q) * 3); xray.solid.setColorAt(k * PARTS + q, c); }
+    }
+    if (xray.solid.instanceColor) xray.solid.instanceColor.needsUpdate = true;
+    xray.solid.instanceMatrix.needsUpdate = true;
+  }
+
   /* ------------------------------------------------------------------ people */
   function buildPeople() {
+    if (xray.ids || xray.solid) { xray.ids = null; xray.key = ''; applyXray(); }     // a new world: back to solid before the old figures go
+
     if (people) { scene.remove(people); people.dispose(); }
     movers = [];
     tiles.forEach(function (t, k) {
@@ -826,9 +909,9 @@
     if (flip !== R._flip) { R._flip = flip; tiles.forEach(function (t) { if (t.decal) t.decal.visible = !flip; if (t.decalFlip) t.decalFlip.visible = flip; }); }
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    updatePeople(time);
+    updatePeople(time); updateXray();
     if (clouds && !OS.reducedMotion()) clouds.position.x = ((time * 1.4) % 240) - 120;
-    labelN = 0;
+    labelN = 0; labelN2 = 0;
     if (world) {
       marks(dt, time);
       tileLabels();
@@ -839,6 +922,7 @@
     labelMesh.geometry.instanceCount = labelN;
     lab.pos.needsUpdate = true; lab.uv.needsUpdate = true; lab.dim.needsUpdate = true;
     mats.label.uniforms.uView.value.set(size.w, size.h);
+    if (labelMesh2) { labelMesh2.geometry.instanceCount = labelN2; lab2.pos.needsUpdate = true; lab2.uv.needsUpdate = true; lab2.dim.needsUpdate = true; mats.label2.uniforms.uView.value.set(size.w, size.h); }
     var fogFar = mode === 'map' ? 2600 : 900 + camera.position.y * 3;
     scene.fog.near = fogFar * 0.45; scene.fog.far = fogFar;
     if (!R.noDraw) renderer.render(scene, camera);
@@ -857,6 +941,6 @@
   R.palette = function () { return pal; };
   R.debug = function () {
     var cells = Object.keys(labelCells), nulls = cells.filter(function (k) { return labelCells[k] === null; });
-    return { labelCells: cells.length, labelMissing: nulls.length, labelRows: labelAtlas.y + labelAtlas.rowH, decalRows: decalAtlas.y + decalAtlas.rowH, labelsDrawn: labelN, tiles: tiles.length, instances: peopleCap };
+    return { labelCells: cells.length, labelMissing: nulls.length, labelRows: labelAtlas.y + labelAtlas.rowH, decalRows: decalAtlas.y + decalAtlas.rowH, decalScale: R._decalScale, labelsDrawn: labelN, tiles: tiles.length, instances: peopleCap };
   };
 })();
