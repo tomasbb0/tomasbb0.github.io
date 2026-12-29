@@ -22,9 +22,11 @@
 
   Sat.init = function (sc) {
     scene = sc;
-    mats.faint = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthTest: false, depthWrite: false, side: T.DoubleSide });
-    mats.hot = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, depthTest: false, depthWrite: false, side: T.DoubleSide });
-    mats.pack = new T.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true });
+    // Lines and documents are part of the scene: floors, walls, furniture and people in front of them hide them
+    // (they used to be painted over everything, which turned a busy building into a tangle).
+    mats.faint = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthTest: true, depthWrite: false, side: T.DoubleSide });
+    mats.hot = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, depthTest: true, depthWrite: false, side: T.DoubleSide });
+    mats.pack = new T.MeshBasicMaterial({ color: 0xffffff, depthTest: true, depthWrite: false, transparent: true });
     faint = new T.Mesh(new T.BufferGeometry(), mats.faint); faint.frustumCulled = false; faint.renderOrder = 10; faint.visible = false; scene.add(faint);
     hot = new T.Mesh(new T.BufferGeometry(), mats.hot); hot.frustumCulled = false; hot.renderOrder = 11; scene.add(hot);
   };
