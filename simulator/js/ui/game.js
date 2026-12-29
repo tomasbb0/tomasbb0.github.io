@@ -129,17 +129,22 @@
   G.ranks = function () { return ladder().map(function (l, i) { return { levelId: l.id, name: l.name, color: l.color, xp: RANK_XP[i] }; }); };
 
   /* ---------- the raw dataset, indexed: what exists at which company size ---------- */
+  /* people in a role at each of the four sizes: the fitted headcount of js/core/expand.js, or the dataset's own numbers without it */
+  function countsOf(o, r) {
+    if (typeof OS.headcounts === 'function') { try { return OS.headcounts(o).map(function (h) { return h[r.id] || 0; }); } catch (e) { /* fall through */ } }
+    return r.sizes || [];
+  }
   function buildIndex(o) {
     var x = { count: map(), title: map(), roleDept: map(), roleLevel: map(), deptRoles: map(), deptName: map(), wfDept: map(), wf: map(), docFlows: map(), sh: map() };
     var depts = o.departments || [];
     var execDept = depts.filter(function (d) { return d.kind === 'exec'; })[0] || depts[depts.length - 1];
     depts.forEach(function (d) { x.deptRoles[d.id] = []; x.deptName[d.id] = d.name; });
     (o.execs || []).forEach(function (e) {
-      x.count[e.id] = e.sizes || []; x.title[e.id] = e.title; x.roleLevel[e.id] = 'exec';
+      x.count[e.id] = countsOf(o, e); x.title[e.id] = e.title; x.roleLevel[e.id] = 'exec';
       if (execDept) { x.roleDept[e.id] = execDept.id; x.deptRoles[execDept.id].push(e.id); }
     });
     depts.forEach(function (d) {
-      (d.roles || []).forEach(function (r) { x.count[r.id] = r.sizes || []; x.title[r.id] = r.title; x.roleLevel[r.id] = r.level; x.roleDept[r.id] = d.id; x.deptRoles[d.id].push(r.id); });
+      (d.roles || []).forEach(function (r) { x.count[r.id] = countsOf(o, r); x.title[r.id] = r.title; x.roleLevel[r.id] = r.level; x.roleDept[r.id] = d.id; x.deptRoles[d.id].push(r.id); });
       (d.workflows || []).forEach(function (w) {
         x.wfDept[w.id] = d.id; x.wf[w.id] = w;
         (w.flows || []).forEach(function (f) { (x.docFlows[f.doc] = x.docFlows[f.doc] || []).push({ doc: f.doc, from: f.from, to: f.to, what: f.what, deptId: d.id, wfId: w.id }); });
@@ -499,7 +504,18 @@
       + (collapsed ? '' : '<div class="gm-tracker__body">' + body + '</div>')
       + '</section>';
   }
-  function renderTracker(m) { swap(m.el, trackerHTML(m)); }
+  /* the card is rebuilt on every change; when the change is its folding, the new one grows or shrinks into place */
+  var trackerWas = null;
+  function renderTracker(m) {
+    var c = isCollapsed(), h0 = m.el && m.el.firstElementChild ? m.el.firstElementChild.offsetHeight : 0;
+    swap(m.el, trackerHTML(m));
+    var n = m.el && m.el.firstElementChild;
+    if (n && trackerWas != null && trackerWas !== c && h0 && n.animate) {
+      var h1 = n.offsetHeight;
+      try { n.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 260, easing: 'ease' }); } catch (e) { /* no animation, no harm */ }
+    }
+    trackerWas = c;
+  }
   /* until the player chooses, the tracker is folded on phone-width windows, where it would cover the building */
   /* while the walk view has its side panels folded (js/hud.js), the tracker is its one line too, until it is opened by hand */
   var foldOpen = false;

@@ -528,8 +528,8 @@
       var open = S.flowsOpen || (S.flowsOpen = {});
       var sec = function (key, title, count, active, body) {             // a group that folds: its header says how many choices it holds
         var on = open[key] != null ? open[key] : !!active;
-        return '<button type="button" class="hud-menu__fold" data-hud="flows-sec" data-v="' + key + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span class="kicker">' + esc(title) + '</span><span class="hud-menu__foldn num">' + count + '</span>' + ico(on ? 'chevUp' : 'chevDown', 14) + '</button>'
-          + (on ? '<div class="hud-menu__group">' + body() + '</div>' : '');
+        return '<button type="button" class="hud-menu__fold" data-hud="flows-sec" data-v="' + key + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span class="kicker">' + esc(title) + '</span><span class="hud-menu__foldn num">' + count + '</span>' + ico('chevDown', 14) + '</button>'
+          + '<div class="hud-menu__group"' + (on ? ' style="max-height:none"' : ' inert') + '>' + body() + '</div>';      // always there, so that opening and closing can glide
       };
       var stg = (OS.Sat.STAGES || []).map(function (x) { return { x: x, n: nOf(function (f) { return f.stage === x.id; }) }; }).filter(function (o) { return o.n > 0; });
       var stgSub = { first: 'Where each workflow starts', mid: 'Hand-offs on the way', last: 'What each workflow delivers' };
@@ -950,12 +950,14 @@
         if (OS.setFlowColor) OS.setFlowColor(v);
         if (S.menu === 'flows') { var fl2 = R.menu.querySelector('.hud-menu__list'), keep2 = fl2 ? fl2.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl2 = R.menu.querySelector('.hud-menu__list'); if (fl2) fl2.scrollTop = keep2; }
         break;
-      case 'flows-sec':                                                 // fold or unfold one group of the Workflows menu, in place
+      case 'flows-sec':                                                 // fold or unfold one group of the Workflows menu: it unrolls in place
         if (S.menu === 'flows') {
-          var fo = S.flowsOpen || (S.flowsOpen = {}), cur = t.getAttribute('aria-expanded') === 'true', list = R.menu.querySelector('.hud-menu__list'), keep = list ? list.scrollTop : 0;
-          fo[v] = !cur; R.menu.innerHTML = menuHtml('flows'); placeMenu();
-          list = R.menu.querySelector('.hud-menu__list'); if (list) list.scrollTop = keep;
-          var again = R.menu.querySelector('[data-hud="flows-sec"][data-v="' + v + '"]'); if (again) safe(function () { again.focus({ preventScroll: true }); });
+          var fo = S.flowsOpen || (S.flowsOpen = {}), was = t.getAttribute('aria-expanded') === 'true', grp = t.nextElementSibling;
+          fo[v] = !was; t.setAttribute('aria-expanded', was ? 'false' : 'true');
+          if (grp) {
+            if (was) { grp.style.maxHeight = grp.scrollHeight + 'px'; void grp.offsetHeight; grp.style.maxHeight = '0px'; grp.setAttribute('inert', ''); }
+            else { grp.removeAttribute('inert'); grp.style.maxHeight = grp.scrollHeight + 'px'; (function (g) { setTimeout(function () { if (g.previousElementSibling && g.previousElementSibling.getAttribute('aria-expanded') === 'true') g.style.maxHeight = 'none'; }, 320); })(grp); }
+          }
         }
         break;
       case 'pin': S.pins[v] = !S.pins[v]; OS.store.set('hud.pins', S.pins); syncPins(); if (t.blur) t.blur(); layout(); layoutSoon(); break;
