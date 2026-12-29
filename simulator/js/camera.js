@@ -310,7 +310,7 @@
     var prevTile = pl.tile;
     pl.tile = best.plan.tile; pl.x = nx - best.x; pl.z = nz - best.z; pl.y = ny - best.y;
     if (dx || dz) pl.ry = OS.dampAngle(pl.ry, Math.atan2(dx, dz), 14, dt);
-    else if (((look.on && look.active) || locked) && !auto && follow.id == null && mv.grounded) pl.ry = OS.dampAngle(pl.ry, s.yaw + PI, 9, dt);
+    else if (locked && !auto && follow.id == null && mv.grounded) pl.ry = OS.dampAngle(pl.ry, s.yaw + PI, 9, dt);
     pl.moving = moved > 0.0005 && mv.grounded; pl.phase = (pl.phase || 0) + (mv.grounded ? moved * 3.4 : dt * 2);
     pl.arms = mv.grounded ? 'idle' : 'fly';
     if (auto && moved < 0.0004 && (dx || dz)) auto = null;
@@ -392,7 +392,7 @@
   /* Mouse look, direct: the view turns by exactly as much as the mouse moves and rests when the mouse rests, as in a
      first-person game. There is no still zone and no speed that depends on where the cursor is. Crossing the part of
      the screen the panels leave free turns the view by LOOK.span, whatever the window's size, within LOOK.min and
-     LOOK.max radians a pixel. The same numbers serve the free cursor and the captured mouse (L). */
+     LOOK.max radians a pixel. Only the captured mouse looks around; a free cursor leaves the view alone. */
   var LOOK = { span: 3.84, min: 0.0028, max: 0.0052, tilt: 0.55 };     // 220 degrees across; 0.16 to 0.30 degrees a pixel; up and down at 55% of sideways
   function freeBox() {
     var z = R().size(), fw = Math.max(120, z.w - inset.left - inset.right), fh = Math.max(120, z.h - inset.top - inset.bottom);
@@ -457,7 +457,7 @@
     document.addEventListener('pointerlockerror', function () {
       var soon = performance.now() - lockLeft < 2500;                  // browsers turn a request down for a moment after Esc: that is not a refusal
       if (!soon) lockFails++;
-      if (lockByHand ? !soon : lockFails === 3) OS.bus.emit('walk:lockrefused', {});
+      if (lockByHand || lockFails === 3) OS.bus.emit('walk:lockrefused', { byHand: lockByHand });
       lockByHand = false;
     });
     document.addEventListener('pointerlockchange', function () {
@@ -490,11 +490,8 @@
       var p = pointers[e.pointerId], rect = cv.getBoundingClientRect();
       if (!p) {
         if (e.pointerType === 'mouse' && !locked) {
-          if (kind === 'walk' && look.on) {
-            // the first move after the cursor came in, or after a press, only sets where it is: no jump
-            if (look.inside) lookBy(e.clientX - look.px, e.clientY - look.py);
-            look.px = e.clientX; look.py = e.clientY; look.inside = true; look.active = true;
-          }
+          // A free cursor does not move the view (the owner's rule: only the captured mouse looks around), so that
+          // going to a button or a person leaves the scene where it is. Esc, a walk key or a click on the scene captures.
           if (C.onHover) hoverAt(e.clientX - rect.left, e.clientY - rect.top);
         }
         return;

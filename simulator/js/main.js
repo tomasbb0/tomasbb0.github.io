@@ -396,11 +396,11 @@
     C.onClick = click; C.onHover = hover; C.onAim = aim;
     OS.aimed = function () { return aimId; };                       // who lights up while the mouse is captured (for tests)
     C.onPress = function () { if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = 0; } };
-    OS.bus.on('walk:lockrefused', function () { toast('Mouse look still works', 'The mouse cannot be captured here'); });
+    OS.bus.on('walk:lockrefused', function () { toast('Click the scene or press L to look around', 'The browser kept the cursor'); });
     OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); } });
     OS.bus.on('walk:lock', function (m) {                           // said once: where the cursor went and how to get it back
       if (!m || !m.locked || OS.store.get('hud.locktold', false)) return;
-      OS.store.set('hud.locktold', true); toast('Esc gives the cursor back', 'The mouse now turns the view');
+      OS.store.set('hud.locktold', true); toast('Esc switches back to the cursor', 'The mouse now turns the view');
     });
     C.onFloor = function (i) { st.floor = i; R.focusFloor(i); OS.bus.emit('floor:changed', { floor: i }); };
     window.addEventListener('keydown', function (e) {
