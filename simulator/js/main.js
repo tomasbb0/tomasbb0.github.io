@@ -50,6 +50,7 @@
   OS.setOrg = function (orgId) { if (orgId !== st.orgId) { st.floor = 0; build(orgId, st.sizeIdx); } };
   OS.setSize = function (i) { i = OS.clamp(i | 0, 0, OS.SIZES.length - 1); if (i !== st.sizeIdx) build(st.orgId, i); };
 
+  var talkNext = false;                                              // walking begins only because a talk does: the cursor stays free for it
   OS.setMode = function (mode) {
     if (['floor', 'stack', 'walk', 'map'].indexOf(mode) < 0 || !OS.world) return;
     if (mode === st.mode) { C.preset(mode); return; }
@@ -70,6 +71,8 @@
     if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);   // what the Workflows menu picked stays from view to view
     Sat.refresh();
     OS.bus.emit('mode:changed', { mode: mode });
+    var ua = window.navigator.userActivation;                      // walking starts with the mouse locked, when a click or a key brought us here (browsers allow it only then)
+    if (mode === 'walk' && !talkNext && ua && ua.isActive && C.capture) C.capture();
     if (st.floor !== fl0) OS.bus.emit('floor:changed', { floor: st.floor });
     if (mode === 'floor') visitFloor(st.floor);
   };
@@ -359,12 +362,13 @@
     R.walkAll = false; R.walkLayout = 'floor';
     // the view shadowing starts from is handed back when it ends (not when one shadow replaces another)
     if (!(OS.Shadow.active && OS.Shadow.active())) shadowFrom = st.mode !== 'walk' ? { mode: st.mode, orgId: st.orgId, sizeIdx: st.sizeIdx } : null;
-    if (st.mode !== 'walk') { st.floor = p.floor; OS.setMode('walk'); OS.bus.emit('floor:changed', { floor: st.floor }); }
+    if (st.mode !== 'walk') { st.floor = p.floor; talkNext = true; OS.setMode('walk'); talkNext = false; OS.bus.emit('floor:changed', { floor: st.floor }); }
     else if (p.floor !== st.floor) OS.setFloor(p.floor);
     var e = S.ents[id], h = e.home;
-    C.placePlayer(p.floor, { x: h.ax != null ? h.ax : h.x, z: (h.az != null ? h.az : h.z) + 1.2 });
+    var eye = C.beside(id);                                          // through the eyes: face to face with them
+    C.placePlayer(p.floor, eye || { x: h.ax != null ? h.ax : h.x, z: (h.az != null ? h.az : h.z) + 1.2 });
     OS.selectPerson(id);
-    C.set({ yaw: (h.ry || 0) + Math.PI + 0.6, pitch: 0.5, dist: 8.5 });
+    C.set(eye ? { yaw: eye.yaw, pitch: eye.pitch } : { yaw: (h.ry || 0) + Math.PI + 0.6, pitch: 0.5, dist: 8.5 });
     OS.Shadow.start(id);
   };
   OS.shadowRole = function (orgId, roleId, sizeIdx) {
@@ -531,7 +535,7 @@
       if (walkFlows && st.mode !== 'map' && st.flowFilter && st.flowFilter.floor != null && m && m.floor !== st.flowFilter.floor) OS.setWalkFlows({ floor: m.floor });
     });
     OS.bus.on('flow:closed', function () { endFocus(); Sat.pin(null); });      // its card was closed
-    OS.bus.on('walk:lockrefused', function () { toast('Click the scene or press L to look around', 'The browser kept the cursor'); });
+    OS.bus.on('walk:lockrefused', function () { toast('Drag with the mouse to look around', 'The browser keeps the cursor here'); });
     OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); if (C.aimHot) C.aimHot(false); } });
     OS.bus.on('walk:lock', function (m) {                           // said once: where the cursor went and how to get it back
       if (!m || !m.locked || OS.store.get('hud.locktold', false)) return;
@@ -578,6 +582,7 @@
     var orgId = dbg.org || saved.orgId || lastPick.orgId || 'insurance';
     if (list.indexOf(orgId) < 0) orgId = list[0];
     var sizeIdx = dbg.size != null ? +dbg.size : saved.sizeIdx != null ? saved.sizeIdx : lastPick.sizeIdx != null ? lastPick.sizeIdx : 1;
+    if (dbg.fp != null) C.setFirstPerson(String(dbg.fp) !== '0', false);             // for one visit only: #fp=0 walks seen from behind
     var resume = !!saved.started || dbg.start === '0' || !!dbg.mode;
     st.mode = resume ? (dbg.mode || saved.mode || 'floor') : 'stack';
     st.floor = dbg.floor != null ? +dbg.floor : saved.floor || 0;
@@ -622,7 +627,6 @@
     if (dbg.walls != null) setTimeout(function () { OS.setWalls(dbg.walls !== '0' && dbg.walls !== 0); }, 300);
     if (dbg.walklayout) setTimeout(function () { OS.setWalkLayout(dbg.walklayout); }, 350);
     if (dbg.fly) setTimeout(function () { C.command('fly'); S.player.y = +dbg.fly; }, 450);
-    if (dbg.fp) setTimeout(function () { C.setFirstPerson(true); }, 450);
     if (dbg.dept) setTimeout(function () { OS.setFlowFilter({ deptId: dbg.dept }); }, 300);
     if (dbg.cam) setTimeout(function () { var a = dbg.cam.split(',').map(Number); C.set({ yaw: a[0], pitch: a[1], dist: a[2], tx: a[3] || 0, tz: a[4] || 0 }, true); }, 400);
     if (dbg.run) setTimeout(function () { R.noDraw = true; for (var i = 0, n = Math.round(+dbg.run * 30); i < n; i++) tick(1 / 30); R.noDraw = false; tick(1 / 30); }, 700);

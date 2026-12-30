@@ -405,7 +405,7 @@
         else stairMesh(t, 'lite');
       }
       if (!t.wallA) return;
-      t.wallA.visible = t.wallG.visible = t.ceil.visible = !!R.walls;
+      t.wallA.visible = t.wallG.visible = !!R.walls; t.ceil.visible = R.ceilOn();
       t.ceil.castShadow = mode === 'walk';                          // indoors is in the shade of its ceiling; on the floor plan the light comes in
       if (t.roof) t.roof.visible = R.roofOn();
     });
@@ -413,6 +413,8 @@
   }
   /* The roof lies on the building seen from outside and on foot. On the floor plan nobody could look into the top floor. */
   R.roofOn = function () { return !!R.walls && (mode === 'stack' || (mode === 'walk' && !flatLay(mode))); };
+  /* Ceilings belong to a building that stands. Laid flat (the satellite, and walking in it) every floor stays open from above, also with Walls on: the owner's rule. */
+  R.ceilOn = function () { return !!R.walls && !flatLay(mode); };
   R.setWalls = function (on) { R.walls = !!on; showShell(); };
 
   /* the sliding doors: they open for the player, from either side */
@@ -778,7 +780,7 @@
     scene.add(stains);
   }
   function updateStains() {
-    var on = quality.every === 0 && shadowsOn && !xray.ids && !(R.walls && mode === 'walk') && !!people && !!world && !!OS.Sim.ents;      // under a ceiling there is no sun, and in the see-through building no shadows
+    var on = quality.every === 0 && shadowsOn && !xray.ids && !(mode === 'walk' && R.ceilOn()) && !!people && !!world && !!OS.Sim.ents;      // under a ceiling there is no sun, and in the see-through building no shadows
     if (stains) stains.visible = on;
     if (!on) return;
     if (!stains) stainMesh();
@@ -1135,7 +1137,8 @@
     var S = OS.Sim, e;
     var close = OS.Cam && OS.Cam.kind() === 'cine';
     e = !close && sel.id != null && S.ents[sel.id] && S.ents[sel.id].vis ? S.ents[sel.id] : null;
-    ring.visible = !!e; beacon.visible = !!e && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active());   // while shadowing the talk bubble sits where the beacon would be
+    var eyes = e && mode === 'walk' && OS.Sim.player.hide && Math.abs(camera.position.x - e.wx) + Math.abs(camera.position.z - e.wz) < 5;      // right in front of them, seen through the eyes, the ring would lie across the desk
+    ring.visible = !!e && !eyes; beacon.visible = !!e && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active());   // while shadowing the talk bubble sits where the beacon would be
     if (e) {
       var pu = 1 + Math.sin(time * 4) * 0.06;
       ring.position.set(e.wx, e.wy + 0.06, e.wz); ring.scale.set(pu, pu, 1);
@@ -1158,7 +1161,7 @@
   var indoor = 0;
   function indoorLight(dt) {
     var want = 0, c = camera.position;
-    if (R.walls && mode === 'walk') for (var i = 0; i < tiles.length && !want; i++) {
+    if (mode === 'walk' && R.ceilOn()) for (var i = 0; i < tiles.length && !want; i++) {
       var t = tiles[i], p = t.plan;
       if (p.type === 'floor' && t.shown && c.y > t.y && c.y < t.y + L.floorH - 0.3 && Math.abs(c.x - t.x) < p.W / 2 && Math.abs(c.z - t.z) < p.D / 2) want = 1;
     }

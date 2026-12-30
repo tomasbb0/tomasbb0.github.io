@@ -18,8 +18,9 @@
   var prompt = null, lastDept = null;
   var climb = null, stairLatch = false, liftIn = false;   // a flight of stairs being walked; no second flight until the stairs are left; standing in the lift
   var mv = { fly: false, vy: 0, grounded: true, sprint: false, fall: false, lastSpace: -9999, lastFwd: -9999 };
-  var fp = false;                      // first person
-  var follow = { id: null, obj: null, swing: true, t: 0 };     // who the player's avatar walks behind: a person (id), or any live thing { tile, x, z, ry, moving } (obj)
+  var fp = true;                       // first person: how walking starts, until the visitor chooses otherwise (kept in the store key 'firstperson')
+  var startYaw = PI;                   // where the eyes look when walking starts (js/core/sight.js)
+  var follow = { id: null, obj: null, swing: true, t: 0, key: null };     // who the player's avatar walks behind: a person (id), or any live thing { tile, x, z, ry, moving } (obj)
   var lookAt = -1e9;                   // when the view was last turned by hand
   var cine = null;                     // saved rig while a desk shot is on: { kind, lim, g, fp }
   var fovNow = 35, distNow = 80;
@@ -52,6 +53,9 @@
   };
   C.kind = function () { return kind; };
 
+  /* the same direction, written so that the view turns the short way round */
+  function nearYaw(y) { while (y - s.yaw > PI) y -= 2 * PI; while (y - s.yaw < -PI) y += 2 * PI; return y; }
+
   /* the standard view of each mode */
   C.preset = function (mode, instant) {
     var L = OS.layout; if (!L) return;
@@ -69,7 +73,7 @@
       C.set({ tx: 0, ty: H / 2 - 2, tz: 0, yaw: 0.62, pitch: 0.5, dist: ds * 1.06 }, instant);
     } else if (mode === 'walk') {
       kind = 'walk'; walkLimits();
-      C.set({ yaw: PI, pitch: 0.52, dist: 9.5 }, instant);
+      C.set(fp ? { yaw: nearYaw(startYaw), pitch: 0.05, dist: 0.05 } : { yaw: PI, pitch: 0.52, dist: 9.5 }, instant);
     } else {
       kind = 'orbit';
       var df = C.fitDist(W / 2 + 1, 1, D / 2 + 1, 0.92, 0);
@@ -94,23 +98,28 @@
     else if (cmd === 'tilt') { if (kind === 'top') g.pitch = g.pitch > 1.3 ? 0.92 : 1.555; }      // satellite: flat from above, and back to 3D
     else if (cmd === 'view') C.setFirstPerson(!fp);
     else if (cmd === 'fly') toggleFly();
-    else if (cmd === 'look') C.setMouseLook(!look.on);
+    else if (cmd === 'look') C.setMouseLook(!C.walkState().mouseLook);
     else if (cmd === 'lock') { if (locked) unlock(); else C.lockPointer(true); }
   };
   C.setInsets = function (i) { if (i) inset = i; };
   C.insets = function () { return inset; };   // read by tests
 
   /* first person on or off (walk view only) */
-  C.setFirstPerson = function (on) {
-    fp = !!on;
+  C.setFirstPerson = function (on, keep) {
+    fp = !!on; if (keep !== false) OS.store.set('firstperson', fp);
     if (kind === 'walk') { walkLimits(); if (fp) { g.pitch = OS.clamp(g.pitch * 0.3, lim.pmin, lim.pmax); g.dist = 0.05; } else { g.dist = 9.5; g.pitch = Math.max(0.42, g.pitch); } }
     OS.bus.emit('walk:state', C.walkState());
   };
-  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: look.on, locked: locked }; };
-  /* mouse look on or off; the choice is remembered */
+  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: document.body.classList.contains('is-shadowing') ? locked : look.on && !lockFails, locked: locked }; };      // mouseLook is what the menu shows: not on where the browser keeps the cursor
+  /* Lock mouse, one switch, on from the start and remembered. On: the mouse is captured when walking starts, on a walk key and on
+     a click on the scene, and then turns the view; Esc lends the cursor until the next step. Off: the cursor stays free, dragging
+     turns the view. */
   C.setMouseLook = function (on) {
+    if (on) lockFails = 0;
+    if (document.body.classList.contains('is-shadowing')) { if (on) C.lockPointer(true); else unlock(); return; }      // in a talk the cursor is free; here it is locked for the moment only, and how walking starts stays as it was
     look.on = !!on; lookOff();
     OS.store.set('mouselook', look.on);
+    if (kind === 'walk' && !OS.isTouch()) { if (look.on) C.lockPointer(true); else unlock(); }
     OS.bus.emit('walk:state', C.walkState());
   };
   C.mouseLook = function () { return look.on; };
@@ -156,7 +165,7 @@
           if (ft.y - SLAB > s.ty + 0.15 && over(ft, s.tx, s.tz) && s.ty + dist * sp > bottom) dist = Math.min(dist, Math.max(1.3, (bottom - s.ty) / sp));
         }
       }
-      if (kind === 'walk' && Rr.walls && sp > 0.02) {                // behind outer walls there is a ceiling: the view from behind stays under it
+      if (kind === 'walk' && Rr.ceilOn() && sp > 0.02) {                // behind outer walls there is a ceiling: the view from behind stays under it
         var ut = Rr.tile(pl.tile), under = ut && ut.plan.type === 'floor' ? ut.y + clearH() - 0.25 : 0;
         if (under && s.ty > ut.y && s.ty < under + 0.2 && over(ut, s.tx, s.tz) && s.ty + dist * sp > under) { dist = Math.min(dist, Math.max(2.2, (under - s.ty) / sp)); lid = Math.min(lid, under); }      // close under it the view flattens instead of going through
       }
@@ -212,7 +221,22 @@
     pl.tile = plan.tile; pl.x = cell ? plan.nav.cx(cell[0]) : q.x; pl.z = cell ? plan.nav.cz(cell[1]) : q.z; pl.y = 0;
     pl.ry = 0; pl.moving = false; pl.active = true; auto = null; lastDept = null; climb = null; stairLatch = false;
     mv.fly = false; mv.vy = 0; mv.grounded = true; mv.fall = false; mv.sprint = false;
+    // through the eyes: out of the lift, or into the office where the view is open and people are; coming off the stairs the view stays as it was
+    if (fp && OS.Sight && (where === 'lobby' || (where && where.yaw == null && typeof where === 'object'))) {
+      startYaw = plan.lift && inRect(plan.lift, pl.x, pl.z, 0.1) ? Math.atan2(pl.x - plan.lobby.x, pl.z - plan.lobby.z) : OS.Sight.open(plan, pl.x, pl.z, onTile(plan.tile));
+      if (kind === 'walk') C.set({ yaw: nearYaw(startYaw), pitch: 0.05 });
+    }
     OS.bus.emit('walk:state', C.walkState());
+  };
+  function onTile(i) { return OS.Sim.ents.filter(function (e) { return e.tile === i; }); }
+  /* In first person a talk begins face to face: where to stand and where to look so that nothing is between the eyes and the
+     face. Null from behind, and where there is no such place. */
+  C.beside = function (id) {
+    var e = OS.Sim.ents[id], h = e && e.home, plan = e && OS.layout.tiles[h.tile != null ? h.tile : e.tile];
+    if (!fp || !OS.Sight || !plan || plan.type !== 'floor') return null;
+    var b = OS.Sight.beside(plan, { x: h.x, z: h.z, ry: h.ry || 0, pose: h.pose, seatH: e.seatH }, onTile(plan.tile).filter(function (o) { return o !== e; }));
+    if (b) b.yaw = nearYaw(b.yaw);
+    return b;
   };
   function inRect(r, x, z, pad) { return r && x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad; }
   function setPrompt(p) {
@@ -397,6 +421,8 @@
         var q = auto.pts[auto.i], ex = q[0] - pl.x, ez = q[1] - pl.z, el = Math.sqrt(ex * ex + ez * ez), st = (auto.fast ? 4.4 : 3.6) * dt;
         if (el < Math.max(0.12, st)) { auto.i++; if (auto.i >= auto.pts.length) auto = null; }
         else { dx = ex / el * st; dz = ez / el * st; }
+        var fe = fp && follow.id != null && follow.t <= 0 ? OS.Sim.ents[follow.id] : null;
+        if (fe && fe.tile === pl.tile) eyesOn(fe, fe.x - pl.x, fe.z - pl.z, dt);                    // through the eyes the look stays on them on the way
       }
     }
     // sideways: furniture and walls when on a floor, otherwise only the edges of slabs
@@ -441,7 +467,7 @@
       var en = t.plan.entry;
       if (en && Math.abs(nx - t.x - en.x) < en.w / 2 + 0.5 && nz - t.z > en.z && nz - t.z < en.z + 1.1 && ay > t.y - 0.6) support = Math.max(support, t.y - 0.15);      // the step in front of the door
       if (!over(t, nx, nz)) continue;
-      if (R().walls) {
+      if (R().ceilOn()) {
         var under = t.y + clearH() - BODY - 0.05, rt = t.y + clearH() + 0.3, pt = rt + 2.2;
         if (ay > t.y - 0.05 && ay <= under + 0.05) ceil = Math.min(ceil, under);
         if (roofed(t)) { if (rt <= ay + 0.4) support = Math.max(support, rt); if (pt <= ay + 0.4 && plantAt(t, nx, nz, 0.3)) support = Math.max(support, pt); }
@@ -508,6 +534,18 @@
       return;
     }
     var ddx = e.x - pl.x, ddz = e.z - pl.z, d = Math.sqrt(ddx * ddx + ddz * ddz);
+    // through the eyes: as soon as they stand or sit still, step to where their face can be seen, once per place they stop at
+    if (fp && OS.Sight && !follow.obj && !e.moving) {
+      var at = e.x.toFixed(1) + ' ' + e.z.toFixed(1) + ' ' + (e.ry || 0).toFixed(1);
+      if (follow.key !== at) {
+        follow.key = at;
+        var off = Math.abs(OS.angleDelta(e.ry || 0, Math.atan2(-ddx, -ddz)));
+        if (d > 2.7 || d < 1.1 || off > 1.75) {
+          var b = OS.Sight.beside(wt.plan, e, onTile(pl.tile).filter(function (o) { return o !== e; })), way = b && wt.plan.nav.path(pl.x, pl.z, b.x, b.z, 30000);
+          if (way && way.length > 1) { auto = { pts: way, i: 1, fast: d > 5 }; return; }
+        }
+      }
+    } else if (e.moving) follow.key = null;
     if (d > 2.7 || (e.moving && d > 2.0)) {
       follow.next = (follow.next || 0) - dt;
       if (follow.next <= 0) {
@@ -525,7 +563,13 @@
       pl.ry = OS.dampAngle(pl.ry, Math.atan2(ddx, ddz), 6, dt);
     }
     // the view swings round slowly so the person stays ahead of the avatar
-    if (follow.swing && d > 1.3 && !locked && npointers === 0) g.yaw = OS.dampAngle(g.yaw, Math.atan2(-ddx, -ddz), 1.6, dt);
+    eyesOn(e, ddx, ddz, dt);
+  }
+  function eyesOn(e, ddx, ddz, dt) {
+    var d = Math.sqrt(ddx * ddx + ddz * ddz), v = fp ? 2.6 : 1.6;
+    if (!follow.swing || d < (fp ? 0.8 : 1.3) || locked || npointers) return;
+    g.yaw = OS.dampAngle(g.yaw, Math.atan2(-ddx, -ddz), v, dt);
+    if (fp && OS.Sight) g.pitch += (OS.clamp(Math.atan2(EYE - OS.Sight.face(e) + 0.02, d), lim.pmin, lim.pmax) - g.pitch) * (1 - Math.exp(-v * dt));     // and at the height of their eyes
   }
   /* The avatar walks behind a live thing that is not a person of the simulation: obj = { tile, x, z, ry, moving }, kept up to
      date by its owner. Across floors the avatar takes the stairs after it. opts.swing false: the view is not turned for it. */
@@ -538,7 +582,7 @@
   /* seconds since the view was last turned by hand (mouse, drag or keys): what turns the view by itself waits for it */
   C.sinceLook = function () { return (performance.now() - lookAt) / 1000; };
   C.follow = function (id) {
-    follow.id = id == null ? null : +id; follow.t = 0; follow.next = 0; follow.swing = true;
+    follow.id = id == null ? null : +id; follow.t = 0; follow.next = 0; follow.swing = true; follow.key = null;
     OS.bus.emit('walk:state', C.walkState());
   };
   /* a close shot over a person's shoulder at their desk. null goes back to what was before. */
@@ -652,16 +696,18 @@
     document.addEventListener('pointerlockerror', function () {
       var soon = performance.now() - lockLeft < 2500;                  // browsers turn a request down for a moment after Esc: that is not a refusal
       if (!soon) lockFails++;
-      if (lockByHand || lockFails === 3) OS.bus.emit('walk:lockrefused', { byHand: lockByHand });
-      lockByHand = false;
+      if (lockByHand || lockFails === 1) OS.bus.emit('walk:lockrefused', { byHand: lockByHand });
+      lockByHand = false; OS.bus.emit('walk:state', C.walkState());
     });
+    OS.bus.on('shadow:ended', function () { setTimeout(function () { OS.bus.emit('walk:state', C.walkState()); }, 0); });      // the menu shows the walking switches again
     document.addEventListener('pointerlockchange', function () {
-      var was = locked; locked = document.pointerLockElement === cv; lookOff(); if (locked) lockFails = 0; else if (was) lockLeft = performance.now();
+      var was = locked; locked = document.pointerLockElement === cv; lookOff();
+      if (locked && !was && !lockByHand && document.body.classList.contains('is-shadowing')) { unlock(); return; }      // granted a moment too late: a talk has begun, which needs the cursor if (locked) lockFails = 0; else if (was) lockLeft = performance.now();
       OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState());
     });
     OS.bus.on('person:selected', function (m) { if (m && m.id != null) unlock(); });      // their card and its buttons need the cursor
     OS.bus.on('shadow:started', unlock);
-    try { look.on = OS.store.get('mouselook', true) !== false; } catch (e) { look.on = true; }
+    try { look.on = OS.store.get('mouselook', true) !== false; fp = OS.store.get('firstperson', true) !== false; } catch (e) { look.on = true; }
     document.addEventListener('mousemove', function (e) {
       if (!locked || kind !== 'walk') return;
       lookBy(e.movementX || 0, e.movementY || 0);
@@ -748,9 +794,8 @@
       } else if (k === '+' || k === '=') C.command('zoomIn');
       else if (k === '-' || k === '_') C.command('zoomOut');
       else if (k === 'f' && kind !== 'walk') C.command('fit');
-      else if (k === 'v' && kind === 'walk' && !e.repeat) C.setFirstPerson(!fp);
-      else if (k === 'l' && kind === 'walk' && !e.repeat) { if (locked) document.exitPointerLock(); else C.lockPointer(true); }
-      else if (k === 't' && kind === 'walk' && !e.repeat && !document.body.classList.contains('is-laptop')) C.setMouseLook(!look.on);   // T for turn: M is the music, Q and E turn the view
+      else if ((k === 'f' || k === 'v') && kind === 'walk' && !e.repeat) C.setFirstPerson(!fp);                   // F for first person; V as in many games
+      else if (k === 'l' && kind === 'walk' && !e.repeat && !document.body.classList.contains('is-laptop')) C.setMouseLook(!locked);   // L for lock
     });
     window.addEventListener('keyup', function (e) {
       var k = e.key.toLowerCase();

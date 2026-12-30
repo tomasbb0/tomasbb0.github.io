@@ -19,7 +19,7 @@
       hint: 'Click a floor to open it. Drag to move. Double-click and keep holding, then drag, to turn and tilt the building.',
       touch: 'Tap a floor to open it. Drag to move, twist two fingers to rotate, double-tap and drag to tilt.' },
     { id: 'walk', name: 'Walk', icon: 'walk', what: 'Go inside on foot',
-      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. The mouse looks around while it is captured: <kbd>Esc</kbd> switches between looking and the cursor, and walking or clicking the scene captures it too (<kbd>T</kbd> off). <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>V</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
+      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. The mouse turns the view: <kbd>Esc</kbd> lends you the cursor, a step or a click on the scene locks the mouse again, <kbd>L</kbd> switches the lock off and on. <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>F</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
       touch: 'Stick to walk, push it past the rim to run. Up jumps, twice flies: hold Up to rise and Down to sink. View switches to first person. Drag to look, tap a person to talk.' },
     { id: 'map', name: 'Satellite', icon: 'satellite', what: 'Every document on the move',
       hint: 'Every arrow is a document on its way. Click a moving document to see what it is. Drag to move. Double-click and keep holding, then drag, to turn and tilt the map.',
@@ -136,12 +136,10 @@
       + '</div>';
 
     h += '<div class="hud-walk panel" id="hud-walk" role="group" aria-label="Moving">'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly (Space twice)">' + ico('send', 16) + '<span>Fly</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-view" aria-pressed="false" title="First person (V)">' + ico('eye', 16) + '<span>First person</span></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly: press Space twice. Then Space goes up, Shift goes down, and Space twice lands">' + ico('send', 16) + '<span>Fly</span><small class="hud-walk__k"><kbd>Space</kbd> twice</small></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-view" aria-pressed="true" title="First person: you see with your own eyes. Off: you see yourself from behind (F)">' + ico('eye', 16) + '<span>First person</span><small class="hud-walk__k"><kbd>F</kbd></small></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-follow" aria-pressed="true" title="Auto follow: when you stand still, you follow the person you are shadowing">' + ico('locate', 16) + '<span>Auto follow</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-look" aria-pressed="true" title="Mouse look: walking, clicking the scene or Esc captures the mouse, and it then turns the view. Off: the mouse is never captured by itself (T)">' + ico('hand', 16) + '<span>Mouse look</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="false" title="Capture the mouse now: it turns the view, without limit. Esc gives the cursor back (L)">' + ico('lock', 16) + '<span>Lock mouse</span></button>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-panels" aria-pressed="false" title="Show the side panels (H)">' + ico('grid', 16) + '<span>Panels</span></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="true" title="Lock mouse: moving the mouse turns the view, as in a game. Esc lends you the cursor. Off: the cursor stays free and dragging turns the view (L)">' + ico('lock', 16) + '<span>Lock mouse</span><small class="hud-walk__k"><kbd>L</kbd></small></button>'
       + '</div>';
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
     h += '<div class="hud-coach" id="hud-coach" role="dialog" aria-label="Short tour" hidden></div><i class="hud-ring" id="hud-ring" hidden></i>';
@@ -1111,9 +1109,7 @@
       case 'walk-view': if (OS.camera) OS.camera('view'); break;
       case 'walk-all': if (OS.setWalkAll && OS.Render) OS.setWalkAll(!OS.Render.walkAll); break;
       case 'walk-follow': if (has('Shadow', 'setFollow')) OS.Shadow.setFollow(!OS.Shadow.following()); break;
-      case 'walk-look': if (OS.camera) OS.camera('look'); break;
-      case 'walk-lock': if (OS.camera) OS.camera('lock'); break;
-      case 'walk-panels': setFold(!S.fold, true); break;
+      case 'walk-lock': if (OS.camera) OS.camera('look'); break;
       case 'flowcolor':                                                 // recolour and keep the menu open, so the choices can be tried one after the other
         if (OS.setFlowColor) OS.setFlowColor(v);
         if (S.menu === 'flows') { var fl2 = R.menu.querySelector('.hud-menu__list'), keep2 = fl2 ? fl2.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl2 = R.menu.querySelector('.hud-menu__list'); if (fl2) fl2.scrollTop = keep2; }
@@ -1272,9 +1268,8 @@
       var bf = R.walk.querySelector('[data-hud="walk-fly"]'), bv = R.walk.querySelector('[data-hud="walk-view"]');
       if (bf) bf.setAttribute('aria-pressed', m.flying ? 'true' : 'false');
       if (bv) bv.setAttribute('aria-pressed', m.firstPerson ? 'true' : 'false');
-      var bl = R.walk.querySelector('[data-hud="walk-look"]'), bk = R.walk.querySelector('[data-hud="walk-lock"]');
-      if (bl) bl.setAttribute('aria-pressed', m.mouseLook ? 'true' : 'false');
-      if (bk) bk.setAttribute('aria-pressed', m.locked ? 'true' : 'false');
+      var bk = R.walk.querySelector('[data-hud="walk-lock"]');
+      if (bk) bk.setAttribute('aria-pressed', m.mouseLook ? 'true' : 'false');
     });
     bus.on('walk:layout', function () { syncMode(); });
     bus.on('walls:changed', function () { syncMode(); });

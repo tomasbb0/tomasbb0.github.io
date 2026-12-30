@@ -521,6 +521,12 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud[data-mode="walk"] .hud-walk { display: flex; }
 .hud-walk .btn { justify-content: flex-start; height: 32px; padding: 0 9px; font-size: 12px; }
 .hud-walk .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.hud-walk__k { margin-left: auto; padding-left: 16px; font: 500 11px/1 var(--font-body); color: var(--ink-2, inherit); white-space: nowrap; }
+.hud-walk .btn[aria-pressed="true"] .hud-walk__k { color: inherit; }
+.hud-walk .btn[aria-pressed="true"] kbd { background: transparent; border-color: currentColor; color: inherit; }
+.hud[data-size="narrow"] .hud-walk__k, .hud[data-touch="1"] .hud-walk__k { display: none; }
+body.is-shadowing .hud-walk__k { padding-left: 4px; }
+@media (max-width: 1279px) { body.is-shadowing .hud-walk__k { display: none; } }
 .hud[data-size="narrow"] .hud-walk .btn span, .hud[data-touch="1"] .hud-walk .btn span { display: none; }
 .hud[data-size="narrow"] .hud-walk .btn { width: 34px; justify-content: center; padding: 0; }
 
@@ -540,8 +546,8 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
    to two letters before the bar tightened. With a floor under it, the tightening steps (data-tight) take over instead. */
 .hud:not([data-size="narrow"]) .hud-top:not([data-tight="3"]) .hud-org__text { min-width: 118px; }
 
-/* mouse look and mouse capture need a mouse */
-.hud[data-touch="1"] .hud-walk [data-hud="walk-look"], .hud[data-touch="1"] .hud-walk [data-hud="walk-lock"] { display: none; }
+/* locking the mouse needs a mouse */
+.hud[data-touch="1"] .hud-walk [data-hud="walk-lock"] { display: none; }
 
 /* ---------- walking with the side panels folded (data-fold="1" is only ever set in walk view) ----------
    The scene gets the screen: a one-line hint, the floors as numbers, and no card while it would only hold the company
@@ -554,7 +560,6 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
 .hud[data-size="wide"][data-fold="1"][data-card="org"] .hud-card__panel { width: 340px; }
 .hud[data-size="mid"][data-fold="1"][data-card="org"] .hud-card__panel { width: 300px; }
 .hud[data-fold="1"][data-size="narrow"] .hud-legend { display: none; }
-body.is-shadowing .hud-walk [data-hud="walk-panels"], .hud[data-touch="1"] .hud-walk [data-hud="walk-panels"] { display: none; }
 
 /* ---------- the Workflows menu of the walk options: which documents fly between the desks ---------- */
 .hud-menu--flows { width: 300px; }
