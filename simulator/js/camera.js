@@ -139,8 +139,16 @@
       cam.lookAt(s.tx - sy * cp, s.ty - sp, s.tz - cy * cp);
     } else {
       // walking inside the stacked building: keep the camera under the slab above the player
-      var dist = s.dist;
-      if (kind === 'walk' && Rr.walkAll && sp > 0.02) {
+      var dist = s.dist, lid = 1e9;
+      var cs = kind === 'walk' && climb && climb.path.spread && sp > 0.02 ? climb.path : null;
+      if (cs) {
+        // on a staircase: under the landing or the floor above the walker's head. A flight that rises towards the view would hide the
+        // walker from below, so there the view goes over its upper end and stays under the next one
+        var ry = OS.Building.flights(cs.H).rise, on = -1, q;
+        for (q = 1; q < cs.pts.length; q++) if (cs.pts[q].st && (climb.s > cs.len[q - 1] || on < 0)) on++;
+        lid = Rr.tile(cs.lower).y + ry * (on + ((on % 2 === 1) === (cy >= 0) ? 3 : 2)) - 0.4;
+        if (s.ty + dist * sp > lid) dist = Math.min(dist, Math.max(3.4, (lid - s.ty) / sp));
+      } else if (kind === 'walk' && Rr.walkAll && sp > 0.02) {
         var tl = Rr.tiles();
         for (var i = 0; i < tl.length; i++) {
           var ft = tl[i]; if (ft.plan.type !== 'floor' || !ft.shown) continue;
@@ -148,8 +156,12 @@
           if (ft.y - SLAB > s.ty + 0.15 && over(ft, s.tx, s.tz) && s.ty + dist * sp > bottom) dist = Math.min(dist, Math.max(1.3, (bottom - s.ty) / sp));
         }
       }
+      if (kind === 'walk' && Rr.walls && sp > 0.02) {                // behind outer walls there is a ceiling: the view from behind stays under it
+        var ut = Rr.tile(pl.tile), under = ut && ut.plan.type === 'floor' ? ut.y + clearH() - 0.25 : 0;
+        if (under && s.ty > ut.y && s.ty < under + 0.2 && over(ut, s.tx, s.tz) && s.ty + dist * sp > under) { dist = Math.min(dist, Math.max(2.2, (under - s.ty) / sp)); lid = Math.min(lid, under); }      // close under it the view flattens instead of going through
+      }
       distNow += (dist - distNow) * (dist < distNow ? 1 : k);
-      cam.position.set(s.tx + distNow * sy * cp, s.ty + distNow * sp, s.tz + distNow * cy * cp);
+      cam.position.set(s.tx + distNow * sy * cp, Math.min(lid, s.ty + distNow * sp), s.tz + distNow * cy * cp);
       cam.up.set(-sy * sp, cp, -cy * sp);
       cam.lookAt(s.tx, s.ty, s.tz);
     }
@@ -244,6 +256,51 @@
   }
   function over(t, x, z) { return Math.abs(x - t.x) <= t.plan.W / 2 && Math.abs(z - t.z) <= t.plan.D / 2; }
 
+  /* ---- the outer walls. With Walls on, glass, ceilings and the roof are solid; the way in and out is through the openings of
+     the ground floor. IN and OUT: how near to the glass the player comes on either side. STEP: the step at a door. */
+  var IN = 0.4, OUT = 0.35, STEP = 0.42, PARAPET = 0.85;
+  function clearH() { return OS.layout.floorH - SLAB; }              // from a slab to the ceiling above it
+  function roofed(t) { return t.plan.index === OS.layout.floors.length - 1 && R().roofOn(); }
+  /* the opening in the front of the ground floor at x, high enough for somebody whose feet are at y. Both in the floor's own coordinates */
+  function openingAt(t, x, y) {
+    if (t.plan.index !== 0) return null;
+    var ops = t.plan.openings || [];
+    for (var i = 0; i < ops.length; i++) if (x > ops[i].x0 + 0.25 && x < ops[i].x1 - 0.25 && y + BODY < ops[i].h + 0.05) return ops[i];
+    return null;
+  }
+  /* 1 inside, 2 outside, 3 in an opening, 0 where the wall is */
+  function side(t, x, z, y) {
+    var lx = Math.abs(x - t.x), lz = Math.abs(z - t.z), W2 = t.plan.W / 2, D2 = t.plan.D / 2;
+    if (lx <= W2 - IN && lz <= D2 - IN) return 1;
+    if (lx >= W2 + OUT || lz >= D2 + OUT) return 2;
+    return z > t.z && lz > D2 - IN - 0.01 && openingAt(t, x - t.x, y) ? 3 : 0;
+  }
+  /* the plant room on the roof, in the floor's own coordinates (js/core/building.js draws it) */
+  function plantAt(t, x, z, pad) { var W = t.plan.W, D = t.plan.D; return Math.abs(x - t.x + W * 0.18) < Math.min(9, W * 0.24) / 2 + pad && Math.abs(z - t.z + D * 0.12) < Math.min(7, D * 0.3) / 2 + pad; }
+  /* where a step from (ax, az) to (nx, nz) at height ay really ends: along the wall if it is in the way */
+  function contain(floors, ax, az, nx, nz, ay) {
+    for (var i = 0; i < floors.length; i++) {
+      var t = floors[i], y = ay - t.y, H = clearH(), rf = roofed(t);
+      if (y < -SLAB - 0.02 || y >= H + (rf ? PARAPET : 0)) {
+        if (rf && y < H + 2.1 && y > H && plantAt(t, nx, nz, 0.3) && !plantAt(t, ax, az, 0.3)) { nx = ax; nz = az; }
+        continue;
+      }
+      var a = side(t, ax, az, y), onRoof = rf && y > H, wasIn = onRoof && plantAt(t, ax, az, 0.3);
+      var may = function (x, z) { var b = side(t, x, z, y); return !!b && (a === b || a === 3 || b === 3 || !a) && !(onRoof && !wasIn && plantAt(t, x, z, 0.3)); };
+      if (may(nx, nz)) continue;
+      if (may(nx, az)) nz = az;
+      else if (may(ax, nz)) nx = ax;
+      else if (a) { nx = ax; nz = az; }
+      else {                                                        // the walls came on around somebody who stood in them
+        var W2 = t.plan.W / 2, D2 = t.plan.D / 2, lx = ax - t.x, lz = az - t.z;
+        if (Math.abs(lx) <= W2 && Math.abs(lz) <= D2) { nx = t.x + OS.clamp(lx, -W2 + IN, W2 - IN); nz = t.z + OS.clamp(lz, -D2 + IN, D2 - IN); }
+        else if (Math.abs(lx) - W2 > Math.abs(lz) - D2) { nx = t.x + (lx < 0 ? -1 : 1) * (W2 + OUT); nz = az; }
+        else { nx = ax; nz = t.z + (lz < 0 ? -1 : 1) * (D2 + OUT); }
+      }
+    }
+    return [nx, nz];
+  }
+
   /* On the stairs: the player keeps walking and rises or sinks a step at a time until the next floor is reached.
      climb = { to, where, dy, dur, t, vz, ry }. Nothing else moves the player meanwhile. */
   /* On the stairs the player follows the staircase itself (R.stairPath): flight, landing, flight, as far as the next floor,
@@ -252,7 +309,7 @@
   function climbPath(lower, ex, ez, atTop) {
     var path = R().stairPath(lower); if (!path) return null;
     var P = path.pts, len = [0], i;
-    if (ex != null) { var e = P[atTop ? P.length - 1 : 0]; e.x = ex; e.z = ez; }      // from where the player stands, not from the middle of the tread
+    if (ex != null) { var e = P[atTop ? P.length - 1 : 0]; e.x = ex; e.z = atTop ? Math.max(ez, P[P.length - 2].z + 0.02) : ez; }      // from where the player stands, not from the middle of the tread
     for (i = 1; i < P.length; i++) len.push(len[i - 1] + Math.sqrt((P[i].x - P[i - 1].x) * (P[i].x - P[i - 1].x) + (P[i].z - P[i - 1].z) * (P[i].z - P[i - 1].z)));
     path.len = len; path.L = len[len.length - 1];
     return path;
@@ -367,10 +424,12 @@
           t = floors[i];
           var hitsSlab = ay < t.y - 0.02 && ay + BODY > t.y - SLAB;
           var intoFloor = ay >= t.y - 0.02 && ay - t.y < WALL && !t.plan.nav.openAt(nx - t.x, nz - t.z) && Math.abs(nx - t.x) < t.plan.W / 2 - 0.2 && Math.abs(nz - t.z) < t.plan.D / 2 - 0.2;
+          if (hitsSlab && t.y - ay <= STEP && nz > t.z && openingAt(t, nx - t.x, ay - t.y)) hitsSlab = false;      // the step at the entrance
           if (over(t, nx, nz) && ((hitsSlab && !over(t, ax, az)) || intoFloor)) { nx = ax; nz = az; break; }
         }
       }
     }
+    if (R().walls) { var kept = contain(floors, ax, az, nx, nz, ay); nx = kept[0]; nz = kept[1]; }
     // up and down
     if (mv.fly) {
       var v = ((keys.space || btn.up) ? 1 : 0) - ((keys.shift || btn.down) ? 1 : 0);
@@ -379,7 +438,14 @@
     var ny = ay + mv.vy * dt, support = GROUND, ceil = 1e9, top = 0;
     for (i = 0; i < floors.length; i++) {
       t = floors[i]; top = Math.max(top, t.y);
+      var en = t.plan.entry;
+      if (en && Math.abs(nx - t.x - en.x) < en.w / 2 + 0.5 && nz - t.z > en.z && nz - t.z < en.z + 1.1 && ay > t.y - 0.6) support = Math.max(support, t.y - 0.15);      // the step in front of the door
       if (!over(t, nx, nz)) continue;
+      if (R().walls) {
+        var under = t.y + clearH() - BODY - 0.05, rt = t.y + clearH() + 0.3, pt = rt + 2.2;
+        if (ay > t.y - 0.05 && ay <= under + 0.05) ceil = Math.min(ceil, under);
+        if (roofed(t)) { if (rt <= ay + 0.4) support = Math.max(support, rt); if (pt <= ay + 0.4 && plantAt(t, nx, nz, 0.3)) support = Math.max(support, pt); }
+      }
       if (t.y <= ay + 0.4 && t.y > support) support = t.y;
       if (t.y - SLAB >= ay + 1.0 && t.y - SLAB - BODY - 0.05 < ceil) ceil = t.y - SLAB - BODY - 0.05;
     }

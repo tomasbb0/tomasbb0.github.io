@@ -147,7 +147,7 @@
   };
   FP.text = function (t, x, z, s, o) {
     o = o || {};
-    this.texts.push({ t: String(t), x: x, z: z, s: s, c: o.c || 'ink', f: o.f || 'mono', a: o.a || 'left', maxW: o.maxW || 0, alpha: o.alpha == null ? 1 : o.alpha, rot: o.rot || 0 });
+    this.texts.push({ t: String(t), x: x, z: z, s: s, c: o.c || 'ink', f: o.f || 'mono', a: o.a || 'left', maxW: o.maxW || 0, alpha: o.alpha == null ? 1 : o.alpha, rot: o.rot || 0, v: o.v == null ? null : o.v });      // v: upright on a wall, facing the street, at that height
   };
   /* flat paint on the floor */
   FP.paint = function (x0, z0, x1, z1, c, lift) { this.box((x0 + x1) / 2, (lift || 0.02) / 2, (z0 + z1) / 2, Math.abs(x1 - x0), lift || 0.02, Math.abs(z1 - z0), c); };
@@ -183,14 +183,10 @@
   /* ------------------------------------------------------------------ shell */
   FP.shell = function () {
     var W = this.W, D = this.D, self = this, i;
-    // slab, with a hole for the stair coming up from below
-    if (this.fl.index > 0) {
-      var hx0 = 2.6, hx1 = 4.5, hz0 = this.zF - 4.2, hz1 = this.zF - 1.5;
-      this.box((this.ox + hx0) / 2, -0.15, 0, hx0 - this.ox, 0.3, D, 'slab');
-      this.box((hx1 - this.ox) / 2, -0.15, 0, -this.ox - hx1, 0.3, D, 'slab');
-      this.box((hx0 + hx1) / 2, -0.15, (this.oz + hz0) / 2, hx1 - hx0, 0.3, hz0 - this.oz, 'slab');
-      this.box((hx0 + hx1) / 2, -0.15, (hz1 - this.oz) / 2, hx1 - hx0, 0.3, -this.oz - hz1, 'slab');
-    } else this.box(0, -0.15, 0, W, 0.3, D, 'slab');
+    // slab, with the stairwell open: nothing may lie across it, neither slab nor joint lines
+    var BB = OS.Building, d = (this.well = { sz: this.zF - 1.5, zl1: this.zF - 4.2, zl0: this.zN + 0.4 }), holes = this.fl.index > 0 ? BB.holes(d, this.top) : [];
+    function strip(r, h, y, c) { BB.minus(r, holes).forEach(function (q) { self.box((q[0] + q[2]) / 2, y, (q[1] + q[3]) / 2, q[2] - q[0], h, q[3] - q[1], c); }); }
+    strip([this.ox, this.oz, -this.ox, -this.oz], 0.3, -0.15, 'slab');
     // inked edge of the cut slab
     this.box(0, -0.13, this.oz - 0.04, W + 0.16, 0.34, 0.08, 'slabEdge'); this.box(0, -0.13, -this.oz + 0.04, W + 0.16, 0.34, 0.08, 'slabEdge');
     this.box(this.ox - 0.04, -0.13, 0, 0.08, 0.34, D, 'slabEdge'); this.box(-this.ox + 0.04, -0.13, 0, 0.08, 0.34, D, 'slabEdge');
@@ -201,8 +197,8 @@
       if (c !== 'zoneA') self.paint(z.x0 - (z.first ? 0.5 : 0), z.z0 - (GROUND[z.kind] ? 0 : 0), z.x1 + (z.last ? 0.5 : 0), -self.oz - (z.kind === 'lot' ? 0 : 0.4), c, 0.012);
     });
     // drafting grid every 2 m
-    for (i = Math.ceil(this.ox / 2) * 2; i < -this.ox; i += 2) if (Math.abs(i - this.ox) > 0.5) this.box(i, 0.008, 0, 0.03, 0.016, D - 0.8, 'gridLine');
-    for (i = Math.ceil(this.oz / 2) * 2; i < -this.oz; i += 2) if (Math.abs(i - this.oz) > 0.5) this.box(0, 0.008, i, W - 0.8, 0.016, 0.03, 'gridLine');
+    for (i = Math.ceil(this.ox / 2) * 2; i < -this.ox; i += 2) if (Math.abs(i - this.ox) > 0.5) strip([i - 0.015, this.oz + 0.4, i + 0.015, -this.oz - 0.4], 0.016, 0.008, 'gridLine');
+    for (i = Math.ceil(this.oz / 2) * 2; i < -this.oz; i += 2) if (Math.abs(i - this.oz) > 0.5) strip([this.ox + 0.4, i - 0.015, -this.ox - 0.4, i + 0.015], 0.016, 0.008, 'gridLine');
     // perimeter: north always; west and east unless an open-air zone touches them
     var xw = this.ox + 0.25, xe = -this.ox - 0.25;
     this.wall(xw, this.zN, xe, this.zN, { t: 0.3 });
@@ -213,6 +209,9 @@
   /* the south edge of one zone. gaps: [[x0, x1], ...] openings. kind as in wall(). */
   FP.south = function (zone, gaps, kind) {
     if (zone.southDone) return; zone.southDone = true;
+    var ops = (this.openings = this.openings || []);                // ways in from the street: doors for people, gates for vehicles
+    if (this.fl.index === 0) (gaps || []).forEach(function (g) { var gate = kind === 'fence' || (PHYSICAL[zone.kind] && zone.kind !== 'store'); ops.push({ x0: g[0], x1: g[1], kind: gate ? 'gate' : 'door', h: gate ? 3.2 : OS.Building.DOOR_H }); });
+    if (this.fl.index === 0) (gaps || []).forEach(function (g) { this.mark(this.keep, g[0], this.zS - 2.2, g[1], this.zS, 1); }, this);      // nothing is put in a doorway
     var xa = zone.first ? this.ox + 0.25 : zone.x0, xb = zone.last ? -this.ox - 0.25 : zone.x1;
     this.wall(xa, this.zS, xb, this.zS, { t: 0.3, gaps: gaps || [], kind: kind || 'solid' });
   };
@@ -222,7 +221,7 @@
     var zN = this.zN, zF = this.zF, zL = zN + 3.25, i;
     var h = 1.6;
     // lift cabins
-    [-4.75, -2.25, 0.25].forEach(function (x) { this.wall(x, zN, x, zL, { h: h, color: 'core' }); }, this);
+    [-4.75, -2.25, 0.25].forEach(function (x) { this.wall(x, zN, x, zL, { h: h, color: 'core', t: 0.23 }); }, this);      // a little thicker than the room walls that stand in the same line, or the two flicker
     this.wall(-4.75, zL, 0.25, zL, { h: h, color: 'core', gaps: [[-4.25, -2.75], [-1.75, -0.25]] });
     for (i = 0; i < 2; i++) {
       var cx = -3.5 + i * 2.5;
@@ -234,28 +233,24 @@
     this.mark(this.keep, -4.75, zL, 0.25, zF + 2.5, 1);
     this.lift = { x: -2.25, z: (zL + zF) / 2 + 0.2, x0: -4.5, x1: 0, z0: zL + 0.3, z1: zF + 0.3 };
     this.lobby = { x: -2.25, z: zF + 1.2 };
-    // stair: up flight on the west half, the flight from below arrives in the east half
-    this.wall(4.75, zN, 4.75, zF - 0.5, { h: h, color: 'core' });
-    this.wall(2.5, zF - 4.2, 2.5, zF - 1.5, { h: 0.95, t: 0.1 });
+    // stairs: up the west half, down the east half. The staircase itself is built by js/core/building.js and js/render.js,
+    // because its shape depends on how far apart the floors stand; here is its place, and what cannot be walked on
+    this.wall(4.75, zN, 4.75, zF - 0.5, { h: h, color: 'core', t: 0.23 });
     var sz = zF - 1.5;
+    this.mark(this.occ, 0.5, zN + 0.3, 4.5, sz - 2.7, 1);
     if (!this.top) {
-      for (i = 0; i < 9; i++) this.box(1.42, (i + 1) * 0.105, sz - (i + 0.5) * 0.3, 1.9, (i + 1) * 0.21, 0.3, 'stair');
-      this.mark(this.occ, 0.5, sz - 2.7, 2.4, sz, 1);
-      this.box(2.5, 1.89 - 0.06, (zN + 0.4 + sz - 2.7) / 2, 4.1, 0.12, sz - 2.7 - zN - 0.4, 'stair');
-      this.mark(this.occ, 0.5, zN + 0.3, 4.5, sz - 2.7, 1);
+      this.mark(this.occ, 0.5, sz - 2.7, 2.55, sz, 1);
       this.stairUp = { x0: 0.5, x1: 2.4, z0: sz, z1: sz + 0.9, x: 1.45, z: sz + 0.6 };
       this.text('UP', 1.45, sz + 0.75, 0.32, { a: 'center', c: 'ink', alpha: 0.55 });
-    } else {
-      this.mark(this.occ, 0.5, zN + 0.3, 4.5, sz - 2.7, 1);
-      this.box(2.5, 0.5, sz - 2.7, 4.2, 1.0, 0.12, 'wall');
+    } else {                                                        // the top floor: nothing goes further up, a balustrade guards the opening
+      this.wall(2.5, sz - 2.7, 2.5, sz, { h: 0.95, t: 0.1 });
+      this.wall(0.4, sz - 2.66, 2.5, sz - 2.66, { h: 0.95, t: 0.1 });
     }
     if (this.fl.index > 0) {
-      for (i = 0; i < 9; i++) this.box(3.55, -(i + 1) * 0.21 + 0.105, sz - (i + 0.5) * 0.3, 1.9, 0.21, 0.3, 'stair');
-      this.box(3.55, -2.0, sz - 1.35, 1.9, 0.05, 2.7, 'black');
-      this.mark(this.occ, 2.6, sz - 2.7, 4.5, sz, 1);
+      this.mark(this.occ, 2.55, sz - 2.7, 4.5, sz, 1);
       this.stairDown = { x0: 2.6, x1: 4.5, z0: sz, z1: sz + 0.9, x: 3.55, z: sz + 0.6 };
       this.text('DOWN', 3.55, sz + 0.75, 0.32, { a: 'center', c: 'ink', alpha: 0.55 });
-    } else this.mark(this.occ, 2.6, sz - 2.7, 4.5, sz, 1);
+    } else this.mark(this.occ, 2.55, sz - 2.7, 4.5, sz - 0.9, 1);     // under the second flight there is only headroom near its foot
     this.mark(this.keep, 0.25, sz, 4.75, zF + 2.5, 1);
     // big floor number in the lift lobby
     this.text(this.fl.label, -2.25, zF + 2.9, 2.6, { f: 'display', a: 'center', c: 'supergraphic' });
@@ -595,10 +590,53 @@
     void world;
   };
 
+  /* ------------------------------------------------------------------ the entrance
+     Every building has a door to the street, in the middle of its front or as near to it as there is room: a frame with a
+     sign and a canopy, a step, a path to the road. The leaves slide (js/render.js). Where the ground floor has no opening
+     for people (a warehouse, a clinic with ambulance bays, a car lot) one is cut into the front wall. */
+  FP.entrance = function () {
+    var ops = (this.openings = this.openings || []); if (this.fl.index !== 0) return;
+    var self = this, zS = this.zS, zO = -this.oz, H = OS.Building.DOOR_H, door = null, w = 2.6, lo = this.ox + 1.6, hi = -this.ox - 1.6, pass, i, s, x;
+    ops.forEach(function (o) { if (o.kind === 'door' && (!door || Math.abs(o.x0 + o.x1) < Math.abs(door.x0 + door.x1))) door = o; });
+    for (pass = 0; pass < 2 && !door; pass++) for (i = 0; i * 0.5 < hi && !door; i++) for (s = 1; s >= -1 && !door; s -= 2) {
+      x = s * i * 0.5; var a = x - w / 2, b = x + w / 2;
+      if (a < lo || b > hi || ops.some(function (o) { return b + 0.7 > o.x0 && a - 0.7 < o.x1; })) continue;
+      if (!this.isFree(a, zS - 2.2, b, zS - 0.4, pass === 0)) continue;
+      door = { x0: a, x1: b, kind: 'door', h: H }; ops.push(door); this.cutSouth(a, b);
+    }
+    if (!door) { this.warn.push('no room for an entrance'); return; }
+    var xc = (door.x0 + door.x1) / 2, dw = door.x1 - door.x0, name = String(this.L.world.org.company || '');
+    this.mark(this.keep, door.x0, zS - 2.2, door.x1, zS, 1);
+    [door.x0 - 0.1, door.x1 + 0.1].forEach(function (px) { self.box(px, (H + 0.2) / 2, zS, 0.2, H + 0.2, 0.36, 'wallTop'); });
+    this.box(xc, H + 0.1, zS, dw + 0.4, 0.2, 0.36, 'wallTop');
+    this.box(xc, H + 0.26, zO + 0.55, dw + 1.3, 0.1, 1.7, 'steel'); this.box(xc, H + 0.2, zO + 1.36, dw + 1.3, 0.16, 0.08, 'wallTop');      // canopy
+    if (name) {                                                      // the company's name stands on the front edge of the canopy, clear of the glass behind it
+      var sw = Math.max(dw + 0.4, Math.min(7, name.length * 0.25 + 0.7)), sy = H + 0.31 + 0.36;
+      this.box(xc, sy, zO + 1.3, sw, 0.72, 0.1, 'slab'); this.text(name.toUpperCase(), xc, zO + 1.365, 0.46, { f: 'display', a: 'center', c: 'ink', v: sy, maxW: sw - 0.3 });
+    }
+    this.box(xc, 0.014, zS - 1.05, dw - 0.3, 0.02, 1.4, 'rubber');                              // mat
+    this.box(xc, -0.235, zO + 0.55, dw + 1, 0.17, 1.1, 'concrete');                             // one step up from the street
+    this.box(xc, -0.312, zO + 2.05, dw + 0.4, 0.05, 1.9, 'concrete');                           // the path to the road
+    [door.x0 - 0.85, door.x1 + 0.85].forEach(function (px) { self.box(px, -0.08, zO + 0.6, 0.6, 0.5, 0.6, 'pot'); self.box(px, 0.5, zO + 0.6, 0.72, 0.7, 0.72, 'plant'); self.box(px, 1.0, zO + 0.6, 0.44, 0.44, 0.44, 'plant'); });
+    this.entry = { x: xc, w: dw, z: zO, zw: zS };
+  };
+  /* takes a stretch out of the front wall after it has been built */
+  FP.cutSouth = function (a, b) {
+    var zS = this.zS, out = [];
+    this.batch.items.forEach(function (it) {
+      var x0 = it[0] - it[3] / 2, x1 = it[0] + it[3] / 2, y1 = it[1] + it[4] / 2, y0 = it[1] - it[4] / 2;
+      if (Math.abs(it[2] - zS) > 0.2 || it[5] > 0.4 || y1 < 0.05 || y0 > 1.3 || y1 > 1.45 || x1 <= a || x0 >= b) { out.push(it); return; }
+      if (x0 < a - 0.02) out.push([(x0 + a) / 2, it[1], it[2], a - x0, it[4], it[5], it[6], it[7], it[8]]);
+      if (x1 > b + 0.02) out.push([(b + x1) / 2, it[1], it[2], x1 - b, it[4], it[5], it[6], it[7], it[8]]);
+    });
+    this.batch.items = out; this.mark(this.occ, a, zS - 0.05, b, zS + 0.05, 0);
+  };
+
   FP.plan = function () {
     return { type: 'floor', index: this.fl.index, label: this.fl.label, name: this.fl.name, W: this.W, D: this.D, batch: this.batch, texts: this.texts,
       stations: this.stations, seats: this.seats, rooms: this.rooms, zones: this.zones.map(function (z) { return { deptId: z.deptId, kind: z.kind, x0: z.x0, x1: z.x1, z0: z.z0, z1: z.z1 }; }),
       grid: this.grid, nav: this.nav, lift: this.lift, lobby: this.lobby, stairUp: this.stairUp || null, stairDown: this.stairDown || null,
+      well: this.well, openings: this.openings || [], entry: this.entry || null,
       roam: this.roam, movers: this.movers, warn: this.warn, propCount: this.props.length };
   };
 
@@ -631,7 +669,7 @@
     var tiles = [], home = {}, warn = [];
     world.floors.forEach(function (fl) {
       var F = new Floor(L, fl);
-      F.planZones(); F.shell(); F.core(); F.band(); F.furnish(); F.visitors(); F.finish();
+      F.planZones(); F.shell(); F.core(); F.band(); F.furnish(); F.entrance(); F.visitors(); F.finish();
       var plan = F.plan(); plan.tile = tiles.length; tiles.push(plan);
       Object.keys(plan.stations).forEach(function (id) { var s = plan.stations[id]; s.tile = plan.tile; home[id] = s; });
       plan.warn.forEach(function (w) { warn.push('floor ' + fl.label + ': ' + w); });

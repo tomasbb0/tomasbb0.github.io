@@ -31,7 +31,7 @@
   var sel = { id: null, hover: null, hintId: null, hintPos: null, hintT: 0 };
   var mode = 'stack', floorSel = 0;
   var shadowsOn = true;
-  var fontsReady = false;
+  var fontsReady = false, hemiBase = 0.7;
 
   /* ------------------------------------------------------------------ setup */
   R.init = function (cv) {
@@ -57,6 +57,7 @@
     mats.ground = new T.MeshLambertMaterial({ color: 0xffffff });
     mats.grid = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
 
+    openGround(mats.ground); openGround(mats.grid);
     ground = new T.Mesh(new T.PlaneGeometry(3000, 3000), mats.ground);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.34; ground.receiveShadow = true;
     scene.add(ground);
@@ -286,179 +287,136 @@
     add(o.glass, mats.glass, false, false, 5); add(f.glass, mats.glass, false, false, 5);
   }
 
-  /* ------------------------------------------------------------------ staircases that reach the next floor
-     A floor's own geometry has the first flight (west half, rising north to a landing 1.89 m up) and, sunk under its slab,
-     the last flight of the staircase that comes from below (east half, arriving at its front edge). With the floors spread
-     apart, the two flights in between are built here, so that a staircase is whole from slab to slab. R.stairPath is the
-     line a walker takes along it: flight, landing, flight, landing, as far as the next floor. */
-  var ST_RUN = 2.7, ST_RISE = 1.89, ST_XW = 1.45, ST_XE = 3.55;
-  function stairDims(plan) {
-    var up = plan && plan.stairUp; if (!up) return null;
-    var sz = up.z0, zl1 = sz - ST_RUN, zl0 = Math.min(zl1 - 0.9, -plan.D / 2 + 0.65);     // the landing reaches the north wall
-    return { sz: sz, zl0: zl0, zl1: zl1, zl: (zl0 + zl1) / 2 };
+  /* ------------------------------------------------------------------ staircases, outer walls, ceilings, roof, entrance
+     The shapes come from js/core/building.js; here is what stands where and when. They are extra meshes on each floor's
+     group, nothing of the floor itself changes.
+     Going up:   link   the whole staircase to the floor above, as tall as the floors stand apart
+                 cut    one flight and its landing, cut open like the walls: one floor shown alone, floors on the move
+     Going down: well   the stairwell with the staircase in it, under a floor that is shown alone. The ground opens above it
+                 lite   steps drawn inside the slab, where the ground must stay closed
+                 none of the two when the floor below is really there: then its own staircase comes up
+     With R.walls: wallA and wallG (posts and glass), ceil (seen from below only), roof (on the top floor).
+     leaves: the two sliding doors of the entrance. R.stairPath is the line a walker takes along a staircase. */
+  var stairGeo = {}, doorOpen = 0, hole = { value: new T.Vector4(1, 1, 0, 0) };      // hole: x0, z0, x1, z1 of the opening in the ground
+  /* the ground and its grid leave the opening above a stairwell free */
+  function openGround(mat) {
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uHole = hole;
+      sh.vertexShader = 'varying vec2 vHole;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHole = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = 'uniform vec4 uHole; varying vec2 vHole;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vHole.x > uHole.x && vHole.x < uHole.z && vHole.y > uHole.y && vHole.y < uHole.w) discard;');
+    };
   }
-  function buildStairLinks() {
-    tiles.forEach(function (t) {
-      if (t.link) { t.group.remove(t.link); t.link.geometry.dispose(); t.link = null; }
-      var plan = t.plan, d = plan.type === 'floor' && L.floors[plan.index + 1] ? stairDims(plan) : null; if (!d) return;
-      var H = L.floorH * EXPLODE, g = (H - 2 * ST_RISE) / 2; if (g < 0.4) return;
-      var n = Math.max(6, Math.round(g / 0.21)), tr = ST_RUN / n, rs = g / n, b = new OS.Batch(), i, y;
-      for (i = 0; i < n; i++) {
-        y = ST_RISE + (i + 1) * rs;                                  // second flight: east half, rising to the south
-        b.box(ST_XE, y - rs, d.zl1 + (i + 0.5) * tr, 1.9, rs * 2, tr, 'stair');
-        y = ST_RISE + g + (i + 1) * rs;                              // third flight: west half, rising to the north
-        b.box(ST_XW - 0.03, y - rs, d.sz - (i + 0.5) * tr, 1.9, rs * 2, tr, 'stair');
-      }
-      b.box(2.5, ST_RISE + g - 0.07, d.sz + 0.65, 4.1, 0.14, 1.3, 'stair');                       // landing half way, over the way in
-      b.box(2.5, H - ST_RISE - 0.07, (d.zl0 + d.zl1) / 2, 4.1, 0.14, d.zl1 - d.zl0, 'stair');   // landing under the floor above
-      // a rail on the open side of each flight and round the landings, and four posts that carry the lot
-      for (i = 0; i < 4; i++) b.box(i % 2 ? 4.62 : 0.38, H / 2, i < 2 ? d.zl0 + 0.06 : d.sz + 1.24, 0.12, H, 0.12, 'wallTop');
-      b.box(2.5, ST_RISE + g + 0.5, d.sz + 1.27, 4.1, 0.06, 0.06, 'wallTop'); b.box(2.5, H - ST_RISE + 0.5, d.zl0 + 0.05, 4.1, 0.06, 0.06, 'wallTop');
-      b.box(2.5, ST_RISE + 0.5, d.zl0 + 0.05, 4.1, 0.06, 0.06, 'wallTop');
-      var bk = b.bake(pal), m = new T.Mesh(geo(bk.opaque), mats.opaque);
-      m.castShadow = true; m.receiveShadow = true; m.visible = false;
-      t.group.add(m); t.link = m;
-    });
-    showStairLinks();
-  }
-  /* ------------------------------------------------------------------ outer walls
-     The building is normally shown cut open. With R.walls on, every floor gets its curtain wall: glass between slim posts,
-     a solid band at the foot and one under the slab above. The top floor gets a roof in the all floors view, so that from
-     outside the building reads as an ordinary tower. Extra meshes on each floor's group; nothing of the floor itself changes. */
-  function buildFacades() {
+  function buildShell() {
+    var BB = OS.Building, k;
+    for (k in stairGeo) stairGeo[k].dispose();
+    stairGeo = {};
     if (!mats.facade) mats.facade = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide });
-    var topIdx = L.floors.length - 1;
+    if (!mats.ceil) mats.ceil = new T.MeshBasicMaterial({ vertexColors: true });      // evenly lit, by its own lamps
+    var H = L.floorH - 0.3, n = L.floors.length;
+    function mesh(t, g, mat, cast, order) { var m = new T.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = cast; m.visible = false; if (order) m.renderOrder = order; t.group.add(m); return m; }
     tiles.forEach(function (t) {
-      ['wallA', 'wallG', 'roof'].forEach(function (k) { if (t[k]) { t.group.remove(t[k]); t[k].geometry.dispose(); t[k] = null; } });
+      ['link', 'cut', 'well', 'lite', 'wallA', 'wallG', 'ceil', 'roof'].forEach(function (key) { if (t[key]) { t.group.remove(t[key]); t[key].geometry.dispose(); t[key] = null; } });
+      if (t.leaves) t.leaves.forEach(function (g) { t.group.remove(g); g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); });
+      t.leaves = null;
       var p = t.plan; if (p.type !== 'floor') return;
-      var W = p.W, D = p.D, H = L.floorH - 0.3, foot = 0.42, head = 0.62, hx = W / 2, hz = D / 2, b = new OS.Batch(), g = new OS.Batch(), i, x, z;
-      [-hz, hz].forEach(function (zz) { b.box(0, (foot - 0.3) / 2, zz, W + 0.22, foot + 0.3, 0.2, 'wallTop'); b.box(0, H - head / 2, zz, W + 0.22, head, 0.2, 'core'); });
-      [-hx, hx].forEach(function (xx) { b.box(xx, (foot - 0.3) / 2, 0, 0.2, foot + 0.3, D + 0.22, 'wallTop'); b.box(xx, H - head / 2, 0, 0.2, head, D + 0.22, 'core'); });
-      var nx = Math.max(2, Math.round(W / 2.4)), nz = Math.max(2, Math.round(D / 2.4));
-      for (i = 0; i <= nx; i++) { x = -hx + i * W / nx; b.box(x, H / 2, -hz, 0.1, H, 0.16, 'wallTop'); b.box(x, H / 2, hz, 0.1, H, 0.16, 'wallTop'); }
-      for (i = 1; i < nz; i++) { z = -hz + i * D / nz; b.box(-hx, H / 2, z, 0.16, H, 0.1, 'wallTop'); b.box(hx, H / 2, z, 0.16, H, 0.1, 'wallTop'); }
-      var gh = H - foot - head, gy = foot + gh / 2;
-      g.box(0, gy, -hz, W, gh, 0.05, 'glassWall'); g.box(0, gy, hz, W, gh, 0.05, 'glassWall'); g.box(-hx, gy, 0, 0.05, gh, D, 'glassWall'); g.box(hx, gy, 0, 0.05, gh, D, 'glassWall');
-      var bb = b.bake(pal), gb = g.bake(pal);
-      t.wallA = new T.Mesh(geo(bb.opaque), mats.opaque); t.wallA.castShadow = true; t.wallA.receiveShadow = true;
-      t.wallG = new T.Mesh(geo(gb.opaque), mats.facade); t.wallG.renderOrder = 6;
-      t.group.add(t.wallA); t.group.add(t.wallG);
-      if (p.index === topIdx) {                                     // the roof: a slab, a parapet, a plant room and a mast
-        var r = new OS.Batch(), ry = H + 0.15;
-        r.box(0, ry, 0, W + 0.5, 0.3, D + 0.5, 'core');
-        [-hz, hz].forEach(function (zz) { r.box(0, ry + 0.45, zz, W + 0.5, 0.6, 0.22, 'wallTop'); });
-        [-hx, hx].forEach(function (xx) { r.box(xx, ry + 0.45, 0, 0.22, 0.6, D + 0.5, 'wallTop'); });
-        r.box(-W * 0.18, ry + 1.25, -D * 0.12, Math.min(9, W * 0.24), 2.2, Math.min(7, D * 0.3), 'core');
-        r.box(W * 0.2, ry + 0.75, D * 0.18, 3.2, 1.2, 2.4, 'metal'); r.box(W * 0.2 + 4, ry + 0.75, D * 0.18, 3.2, 1.2, 2.4, 'metal');
-        r.box(W * 0.3, ry + 3.6, -D * 0.28, 0.14, 7, 0.14, 'dark');
-        t.roof = new T.Mesh(geo(r.bake(pal).opaque), mats.opaque); t.roof.castShadow = true; t.roof.receiveShadow = true;
-        t.group.add(t.roof);
+      var f = BB.facade(p.W, p.D, H, p.index === 0 ? p.openings : [], pal), top = p.index === n - 1;
+      t.wallA = mesh(t, geo(f.opaque), mats.opaque, true);
+      t.wallG = mesh(t, geo(f.glass), mats.facade, false, 6);
+      t.ceil = mesh(t, geo(BB.ceiling(p.W, p.D, H, top ? [] : BB.holes(p.well, p.index + 1 === n - 1), pal)), mats.ceil, false);
+      if (top) t.roof = mesh(t, geo(BB.roof(p.W, p.D, H, pal)), mats.opaque, true);
+      if (p.entry) {
+        var lf = BB.doorLeaf(p.entry.w / 2, BB.DOOR_H - 0.02, pal);
+        t.leaves = [-1, 1].map(function (side) {
+          var g = new T.Group(), a = new T.Mesh(geo(lf.opaque), mats.opaque), b = new T.Mesh(geo(lf.glass), mats.facade);
+          a.castShadow = true; b.renderOrder = 6; g.add(a); g.add(b); g.userData.side = side; t.group.add(g); return g;
+        });
       }
     });
-    showFacades();
+    placeLeaves(); showShell();
   }
-  function showFacades() {
-    for (var i = 0; i < tiles.length; i++) {
-      var t = tiles[i]; if (!t.wallA) continue;
-      t.wallA.visible = t.wallG.visible = !!R.walls;
-      if (t.roof) t.roof.visible = !!R.walls && mode === 'stack';   // only from outside: with the roof on nobody could look into the top floor
+  /* the mesh for one kind of staircase on a floor, made when it is first needed. Floors with the same stairwell share the shape */
+  function stairMesh(t, key, H) {
+    var p = t.plan, d = p.well, top = p.index === L.floors.length - 1, name = [key, d.sz, d.zl1, d.zl0, key === 'link' ? H.toFixed(3) : key === 'lite' ? top : ''].join('|');
+    var g = stairGeo[name];
+    if (!g) {
+      var BB = OS.Building;
+      g = stairGeo[name] = geo(key === 'link' ? BB.stairs(d, H, pal) : key === 'cut' ? BB.stairsCut(d, L.floorH, pal) : key === 'well' ? BB.well(d, L.floorH, pal) : BB.wellLite(d, top, pal));
     }
+    if (!t[key]) { t[key] = new T.Mesh(g, mats.opaque); t[key].castShadow = key !== 'lite'; t[key].receiveShadow = true; t.group.add(t[key]); }
+    t[key].geometry = g; t[key].visible = true;
   }
-  R.setWalls = function (on) { R.walls = !!on; showFacades(); showStairLinks(); };
+  /* how far above this floor the next one stands right now, or 0 when it is not above it */
+  function gapAbove(i) {
+    var a = L.floors[i] && tiles[L.floors[i].tile], b = L.floors[i + 1] && tiles[L.floors[i + 1].tile];
+    return a && b && a.shown && b.shown && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.z - b.z) < 0.01 ? b.y - a.y : 0;
+  }
+  function showShell() {
+    if (!L) return;
+    var still = trans.t >= 1, n = L.floors.length, real = L.floorH * R.gap(), open = false;
+    function joined(i) { return still && stacked() && Math.abs(gapAbove(i) - real) < 0.02; }
+    tiles.forEach(function (t) {
+      var p = t.plan; if (p.type !== 'floor') return;
+      ['link', 'cut', 'well', 'lite'].forEach(function (k) { if (t[k]) t[k].visible = false; });
+      var i = p.index, gap = gapAbove(i), alone = still && t.shown && !stacked() && !flatLay(mode);
+      if (t.shown && i < n - 1) {
+        if (joined(i)) stairMesh(t, 'link', real);
+        else if (R.walls && (gap <= 0 || gap > L.floorH - 0.02)) stairMesh(t, 'link', L.floorH);
+        else stairMesh(t, 'cut');
+      }
+      if (t.shown && i > 0 && !joined(i - 1)) {
+        if (alone) { stairMesh(t, 'well'); open = true; hole.value.set(t.x + OS.Building.STAIR.x0, t.z + p.well.zl0, t.x + OS.Building.STAIR.x1, t.z + p.well.sz); }
+        else stairMesh(t, 'lite');
+      }
+      if (!t.wallA) return;
+      t.wallA.visible = t.wallG.visible = t.ceil.visible = !!R.walls;
+      t.ceil.castShadow = mode === 'walk';                          // indoors is in the shade of its ceiling; on the floor plan the light comes in
+      if (t.roof) t.roof.visible = R.roofOn();
+    });
+    if (!open) hole.value.set(1, 1, 0, 0);
+  }
+  /* The roof lies on the building seen from outside and on foot. On the floor plan nobody could look into the top floor. */
+  R.roofOn = function () { return !!R.walls && (mode === 'stack' || (mode === 'walk' && !flatLay(mode))); };
+  R.setWalls = function (on) { R.walls = !!on; showShell(); };
 
-  /* they belong to the views that spread the floors: gone while the floors move, and where a floor is lifted off to look in */
-  function showStairLinks() {
-    var on = stacked() && trans.t >= 1 && !R.walls;                 // closed up behind walls, the two flights of each floor meet as they are
-    for (var i = 0; i < tiles.length; i++) { var t = tiles[i]; if (t.link) t.link.visible = on && !(mode === 'stack' && R.peel && t.plan.index === floorSel); }
+  /* the sliding doors: they open for the player, from either side */
+  function placeLeaves() {
+    tiles.forEach(function (t) {
+      if (!t.leaves) return;
+      var e = t.plan.entry, w = e.w / 2;
+      t.leaves.forEach(function (g) { g.position.set(e.x + g.userData.side * (w / 2 + doorOpen * (w - 0.12)), 0, e.zw - 0.24); });
+    });
   }
-  /* The way up from floor i to the floor above it, as points { x, z, y, st } in the lower floor's own coordinates, y counted
-     from its slab. st on a point: the number of treads of the flight that ends there. From point sw on, the walker is on
-     the upper floor's own flight. H: how far apart the two slabs are on screen right now (with one floor shown, two flights). */
-  R.stairPath = function (i) {
-    var lo = L && L.floors[i], hi = L && L.floors[i + 1], d = stairDims(lo); if (!d || !hi) return null;
-    var tl = tiles[lo.tile], th = tiles[hi.tile], both = stacked() && !!tl && !!th && tl.shown && th.shown;
-    var Ht = both ? th.y - tl.y : 0, mid = Ht > 2 * ST_RISE + 0.8;            // spread far enough apart for the two flights in between
-    var H = mid || (both && Ht > 2 * ST_RISE - 0.2) ? Ht : 2 * ST_RISE, g = mid ? (H - 2 * ST_RISE) / 2 : 0, n = Math.max(6, Math.round(g / 0.21)), P = [];
-    var up = mid ? 0 : H - 2 * ST_RISE;                                        // floors closed up: the landing makes up the little that the two flights fall short
-    function add(x, z, y, st) { P.push({ x: x, z: z, y: y, st: st || 0 }); }
-    add(ST_XW, d.sz + 0.5, 0); add(ST_XW, d.sz, 0);
-    add(ST_XW, d.zl1, ST_RISE, 9); add(ST_XW, d.zl, ST_RISE); add(ST_XE, d.zl, ST_RISE + up); add(ST_XE, d.zl1, ST_RISE + up);
-    if (mid) {
-      add(ST_XE, d.sz, ST_RISE + g, n); add(ST_XE, d.sz + 0.65, ST_RISE + g); add(ST_XW, d.sz + 0.65, ST_RISE + g); add(ST_XW, d.sz, ST_RISE + g);
-      add(ST_XW, d.zl1, H - ST_RISE, n); add(ST_XW, d.zl, H - ST_RISE); add(ST_XE, d.zl, H - ST_RISE); add(ST_XE, d.zl1, H - ST_RISE);
+  function stepDoors(dt) {
+    var pl = OS.Sim && OS.Sim.player, t = L && L.floors[0] && tiles[L.floors[0].tile], want = 0; if (!t || !t.leaves) return;
+    if (mode === 'walk' && t.shown && pl && pl.active && tiles[pl.tile]) {
+      var at = tiles[pl.tile], e = t.plan.entry, dx = at.x + pl.x - t.x - e.x, dz = at.z + pl.z - t.z - e.zw, dy = at.y + (pl.y || 0) - t.y;
+      if (Math.abs(dy) < 2 && Math.abs(dx) < e.w / 2 + 1.6 && Math.abs(dz) < 3.4) want = 1;
     }
-    var sw = P.length - 1;
-    add(ST_XE, d.sz, H, 9); add(ST_XE, d.sz + 0.7, H);
+    if (doorOpen === want) return;
+    doorOpen += OS.clamp(want - doorOpen, -dt * 1.9, dt * 2.6);
+    placeLeaves();
+  }
+  R.doorOpen = function () { return doorOpen; };
+
+  /* The way up from floor i to the floor above it, as points { x, z, y, st } in the lower floor's own coordinates, y counted
+     from its slab. st on a point: the number of steps of the flight that ends there. The last step of a flight is the edge of
+     the landing (or of the floor) it leads to. From point sw on, the walker is on the upper floor's own flight.
+     H: how far apart the two slabs stand; with one floor shown, as far as they do in the closed building.
+     spread: both floors are on screen, one above the other. */
+  R.stairPath = function (i) {
+    var lo = L && L.floors[i], hi = L && L.floors[i + 1]; if (!lo || !hi || !lo.stairUp || !lo.well) return null;
+    var S = OS.Building.STAIR, d = lo.well, gap = stacked() ? gapAbove(i) : 0, both = gap > L.floorH - 0.02 && gap < L.floorH * EXPLODE + 0.02;
+    var H = both ? gap : L.floorH, f = OS.Building.flights(H), st = S.risers, more = st * S.tread - S.run, P = [], y = 0, sw = 0, k, zm = d.sz + S.deep / 2, zn = (d.zl0 + d.zl1) / 2;
+    function add(x, z, yy, n) { P.push({ x: x, z: z, y: yy, st: n || 0 }); }
+    add(S.xw, d.sz + 0.5, 0); add(S.xw, d.sz, 0);
+    for (k = 0; k < f.n; k++) {
+      if (k === f.n - 1) sw = P.length - 1;
+      y += f.rise;
+      if (k % 2 === 0) { add(S.xw, d.zl1 - more, y, st); add(S.xw, Math.min(zn, d.zl1 - more), y); add(S.xe, Math.min(zn, d.zl1 - more), y); add(S.xe, d.zl1, y); }
+      else { add(S.xe, d.sz + more, y, st); if (k < f.n - 1) { add(S.xe, zm, y); add(S.xw, zm, y); add(S.xw, d.sz, y); } }
+    }
+    add(S.xe, d.sz + 0.7, H);
     return { pts: P, sw: sw, H: H, spread: both, from: i, to: i + 1, lower: lo.tile, upper: hi.tile };
-  };
-
-  /* ------------------------------------------------------------------ outer walls
-     The building is normally shown cut open. With R.walls on, every floor gets its curtain wall: glass between slim posts,
-     a solid band at the foot and one under the slab above. The top floor gets a roof in the all floors view, so that from
-     outside the building reads as an ordinary tower. Extra meshes on each floor's group; nothing of the floor itself changes. */
-  function buildFacades() {
-    if (!mats.facade) mats.facade = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide });
-    var topIdx = L.floors.length - 1;
-    tiles.forEach(function (t) {
-      ['wallA', 'wallG', 'roof'].forEach(function (k) { if (t[k]) { t.group.remove(t[k]); t[k].geometry.dispose(); t[k] = null; } });
-      var p = t.plan; if (p.type !== 'floor') return;
-      var W = p.W, D = p.D, H = L.floorH - 0.3, foot = 0.42, head = 0.62, hx = W / 2, hz = D / 2, b = new OS.Batch(), g = new OS.Batch(), i, x, z;
-      [-hz, hz].forEach(function (zz) { b.box(0, (foot - 0.3) / 2, zz, W + 0.22, foot + 0.3, 0.2, 'wallTop'); b.box(0, H - head / 2, zz, W + 0.22, head, 0.2, 'core'); });
-      [-hx, hx].forEach(function (xx) { b.box(xx, (foot - 0.3) / 2, 0, 0.2, foot + 0.3, D + 0.22, 'wallTop'); b.box(xx, H - head / 2, 0, 0.2, head, D + 0.22, 'core'); });
-      var nx = Math.max(2, Math.round(W / 2.4)), nz = Math.max(2, Math.round(D / 2.4));
-      for (i = 0; i <= nx; i++) { x = -hx + i * W / nx; b.box(x, H / 2, -hz, 0.1, H, 0.16, 'wallTop'); b.box(x, H / 2, hz, 0.1, H, 0.16, 'wallTop'); }
-      for (i = 1; i < nz; i++) { z = -hz + i * D / nz; b.box(-hx, H / 2, z, 0.16, H, 0.1, 'wallTop'); b.box(hx, H / 2, z, 0.16, H, 0.1, 'wallTop'); }
-      var gh = H - foot - head, gy = foot + gh / 2;
-      g.box(0, gy, -hz, W, gh, 0.05, 'glassWall'); g.box(0, gy, hz, W, gh, 0.05, 'glassWall'); g.box(-hx, gy, 0, 0.05, gh, D, 'glassWall'); g.box(hx, gy, 0, 0.05, gh, D, 'glassWall');
-      var bb = b.bake(pal), gb = g.bake(pal);
-      t.wallA = new T.Mesh(geo(bb.opaque), mats.opaque); t.wallA.castShadow = true; t.wallA.receiveShadow = true;
-      t.wallG = new T.Mesh(geo(gb.opaque), mats.facade); t.wallG.renderOrder = 6;
-      t.group.add(t.wallA); t.group.add(t.wallG);
-      if (p.index === topIdx) {                                     // the roof: a slab, a parapet, a plant room and a mast
-        var r = new OS.Batch(), ry = H + 0.15;
-        r.box(0, ry, 0, W + 0.5, 0.3, D + 0.5, 'core');
-        [-hz, hz].forEach(function (zz) { r.box(0, ry + 0.45, zz, W + 0.5, 0.6, 0.22, 'wallTop'); });
-        [-hx, hx].forEach(function (xx) { r.box(xx, ry + 0.45, 0, 0.22, 0.6, D + 0.5, 'wallTop'); });
-        r.box(-W * 0.18, ry + 1.25, -D * 0.12, Math.min(9, W * 0.24), 2.2, Math.min(7, D * 0.3), 'core');
-        r.box(W * 0.2, ry + 0.75, D * 0.18, 3.2, 1.2, 2.4, 'metal'); r.box(W * 0.2 + 4, ry + 0.75, D * 0.18, 3.2, 1.2, 2.4, 'metal');
-        r.box(W * 0.3, ry + 3.6, -D * 0.28, 0.14, 7, 0.14, 'dark');
-        t.roof = new T.Mesh(geo(r.bake(pal).opaque), mats.opaque); t.roof.castShadow = true; t.roof.receiveShadow = true;
-        t.group.add(t.roof);
-      }
-    });
-    showFacades();
-  }
-  function showFacades() {
-    for (var i = 0; i < tiles.length; i++) {
-      var t = tiles[i]; if (!t.wallA) continue;
-      t.wallA.visible = t.wallG.visible = !!R.walls;
-      if (t.roof) t.roof.visible = !!R.walls && mode === 'stack';   // only from outside: with the roof on nobody could look into the top floor
-    }
-  }
-  R.setWalls = function (on) { R.walls = !!on; showFacades(); showStairLinks(); };
-
-  /* they belong to the views that spread the floors: gone while the floors move, and where a floor is lifted off to look in */
-  function showStairLinks() {
-    var on = stacked() && trans.t >= 1 && !R.walls;                 // closed up behind walls, the two flights of each floor meet as they are
-    for (var i = 0; i < tiles.length; i++) { var t = tiles[i]; if (t.link) t.link.visible = on && !(mode === 'stack' && R.peel && t.plan.index === floorSel); }
-  }
-  /* The way up from floor i to the floor above it, as points { x, z, y, st } in the lower floor's own coordinates, y counted
-     from its slab. st on a point: the number of treads of the flight that ends there. From point sw on, the walker is on
-     the upper floor's own flight. H: how far apart the two slabs are on screen right now (with one floor shown, two flights). */
-  R.stairPath = function (i) {
-    var lo = L && L.floors[i], hi = L && L.floors[i + 1], d = stairDims(lo); if (!d || !hi) return null;
-    var tl = tiles[lo.tile], th = tiles[hi.tile], spread = stacked() && !!tl && !!th && tl.shown && th.shown && th.y - tl.y > 2 * ST_RISE + 0.8;
-    var H = spread ? th.y - tl.y : 2 * ST_RISE, g = (H - 2 * ST_RISE) / 2, n = Math.max(6, Math.round(g / 0.21)), P = [];
-    function add(x, z, y, st) { P.push({ x: x, z: z, y: y, st: st || 0 }); }
-    add(ST_XW, d.sz + 0.5, 0); add(ST_XW, d.sz, 0);
-    add(ST_XW, d.zl1, ST_RISE, 9); add(ST_XW, d.zl, ST_RISE); add(ST_XE, d.zl, ST_RISE); add(ST_XE, d.zl1, ST_RISE);
-    if (spread) {
-      add(ST_XE, d.sz, ST_RISE + g, n); add(ST_XE, d.sz + 0.65, ST_RISE + g); add(ST_XW, d.sz + 0.65, ST_RISE + g); add(ST_XW, d.sz, ST_RISE + g);
-      add(ST_XW, d.zl1, H - ST_RISE, n); add(ST_XW, d.zl, H - ST_RISE); add(ST_XE, d.zl, H - ST_RISE); add(ST_XE, d.zl1, H - ST_RISE);
-    }
-    var sw = P.length - 1;
-    add(ST_XE, d.sz, H, 9); add(ST_XE, d.sz + 0.7, H);
-    return { pts: P, sw: sw, H: H, spread: spread, from: i, to: i + 1, lower: lo.tile, upper: hi.tile };
   };
 
   /* floor lettering: room names, department names, the big floor number */
@@ -492,7 +450,7 @@
         if (tx.maxW && wm > tx.maxW) { hm *= tx.maxW / wm; wm = tx.maxW; }
         var x0 = tx.a === 'center' ? tx.x - wm / 2 : tx.a === 'right' ? tx.x - wm : tx.x, z1 = tx.z + hm * 0.2, z0 = z1 - hm;
         var list = per.get(jobs[i].t); if (!list) { list = []; per.set(jobs[i].t, list); }
-        list.push({ x0: x0, x1: x0 + wm, z0: z0, z1: z1, uv: decalAtlas.uv(r) });
+        list.push({ x0: x0, x1: x0 + wm, z0: z0, z1: z1, uv: decalAtlas.uv(r), v: tx.v, z: tx.z, h: hm });
       }
       R._decalScale = ok ? scale : 0;      // read by R.debug: below 1 the floor lettering had to shrink to fit its texture
       if (ok) break;
@@ -504,9 +462,12 @@
       var P = new Float32Array(list.length * 12), U = new Float32Array(list.length * 8), U2 = new Float32Array(list.length * 8), I = new Uint16Array(list.length * 6);
       list.forEach(function (q, k) {
         var y = 0.03, u0 = q.uv[0], v0 = q.uv[1], u1 = q.uv[0] + q.uv[2], v1 = q.uv[1] + q.uv[3];
-        P.set([q.x0, y, q.z1, q.x1, y, q.z1, q.x1, y, q.z0, q.x0, y, q.z0], k * 12);
+        if (q.v != null) {                                           // upright on a wall, facing the street, whichever way the camera looks
+          var b0 = q.v - q.h / 2, b1 = q.v + q.h / 2;
+          P.set([q.x0, b0, q.z, q.x1, b0, q.z, q.x1, b1, q.z, q.x0, b1, q.z], k * 12);
+        } else P.set([q.x0, y, q.z1, q.x1, y, q.z1, q.x1, y, q.z0, q.x0, y, q.z0], k * 12);
         U.set([u0, v0, u1, v0, u1, v1, u0, v1], k * 8);
-        U2.set([u1, v1, u0, v1, u0, v0, u1, v0], k * 8);
+        U2.set(q.v != null ? [u0, v0, u1, v0, u1, v1, u0, v1] : [u1, v1, u0, v1, u0, v0, u1, v0], k * 8);
         I.set([k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3], k * 6);
       });
       [U, U2].forEach(function (uv, n) {
@@ -524,7 +485,7 @@
     scene.fog = new T.Fog(pal.sky, 260, 1500);
     mats.ground.color.set(pal.ground); mats.grid.color.set(pal.groundLine);
     hemi.color.set(theme === 'dark' ? '#DDEBFA' : '#FFFFFF'); hemi.groundColor.set(theme === 'dark' ? '#4F6C86' : '#BFCAD4');
-    hemi.intensity = theme === 'dark' ? 0.74 : 0.7; sun.intensity = theme === 'dark' ? 0.46 : 0.46;
+    hemiBase = theme === 'dark' ? 0.74 : 0.7; hemi.intensity = hemiBase * (1 + 0.34 * indoor); sun.intensity = theme === 'dark' ? 0.46 : 0.46;
     sun.color.set(theme === 'dark' ? '#CFE2FF' : '#FFF4E0');
     skyTexture();
     var line = new T.Color(pal.line);
@@ -536,7 +497,7 @@
     theme = th === 'dark' ? 'dark' : 'light';
     applyTheme();
     if (!world) return;
-    tiles.forEach(bakeTile); buildStairLinks(); buildFacades();
+    tiles.forEach(bakeTile); buildShell();
     buildDecals(); R._flip = null;
     labelAtlas.reset(); labelCells = {};
     prepLabels();
@@ -559,7 +520,7 @@
       tiles.push(t);
       bakeTile(t);
     });
-    buildStairLinks(); buildFacades();
+    buildShell();
     buildDecals(); R._flip = null;
     labelAtlas.reset(); labelCells = {};
     prepLabels();
@@ -704,6 +665,7 @@
     mats.people.transparent = on; mats.people.opacity = on ? 0.16 : 1; mats.people.depthWrite = !on; mats.people.needsUpdate = true;
     mats.glass.opacity = on ? 0.08 : 0.34;
     if (mats.facade) mats.facade.opacity = on ? 0.06 : 0.3;
+    if (mats.ceil) { mats.ceil.transparent = on; mats.ceil.opacity = on ? 0.1 : 1; mats.ceil.depthWrite = !on; mats.ceil.needsUpdate = true; }
     mats.glow.transparent = on; mats.glow.opacity = on ? 0.16 : 1; mats.glow.depthWrite = !on; mats.glow.needsUpdate = true;      // screens and lamps too
     if (mats.decal) mats.decal.opacity = on ? 0.14 : 1;
     if (sun) { sun.castShadow = on ? false : shadowsOn; renderer.shadowMap.needsUpdate = true; }
@@ -897,7 +859,7 @@
   function applyTiles() {
     tiles.forEach(function (t) { t.group.position.set(t.x, t.y, t.z); t.group.visible = t.shown; });
     if (env) env.visible = !flatLay(mode);
-    showStairLinks(); showFacades();
+    showShell();
   }
   function stepTiles(dt) {
     if (trans.t >= 1) return false;
@@ -1116,10 +1078,24 @@
     } else hint.visible = false;
   }
 
+  /* under a ceiling the sun is gone and the lamps are on: a little more light from all round */
+  var indoor = 0;
+  function indoorLight(dt) {
+    var want = 0, c = camera.position;
+    if (R.walls && mode === 'walk') for (var i = 0; i < tiles.length && !want; i++) {
+      var t = tiles[i], p = t.plan;
+      if (p.type === 'floor' && t.shown && c.y > t.y && c.y < t.y + L.floorH - 0.3 && Math.abs(c.x - t.x) < p.W / 2 && Math.abs(c.z - t.z) < p.D / 2) want = 1;
+    }
+    if (indoor === want) return;
+    indoor += OS.clamp(want - indoor, -dt * 2.5, dt * 2.5);
+    hemi.intensity = hemiBase * (1 + 0.34 * indoor);
+  }
+
   R.frame = function (dt, time) {
     R.resize();
     var moved = stepTiles(dt);
     if (OS.Cam) OS.Cam.apply(camera, dt);
+    stepDoors(dt); indoorLight(dt);
     var flip = OS.Cam ? Math.cos(OS.Cam.state.yaw) < -0.15 : false;
     if (flip !== R._flip) { R._flip = flip; tiles.forEach(function (t) { if (t.decal) t.decal.visible = !flip; if (t.decalFlip) t.decalFlip.visible = flip; }); }
     camera.updateMatrixWorld();

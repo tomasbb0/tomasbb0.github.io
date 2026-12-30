@@ -8,7 +8,7 @@
     light: {
       // structure
       sky: '#E6ECF1', skyTop: '#C9D8E6', skyline: '#D8E0E7', tree: '#8DB596', tree2: '#A5C3A0', cloud: '#FFFFFF', eye: '#1E2630', ground: '#DCE3E9', groundLine: '#C9D3DB', slab: '#F7F9FB', slabEdge: '#C5CFD8', gridLine: '#DDE5EC',
-      wall: '#E9EEF2', wallTop: '#22384C', glassWall: '#A9CBE0', core: '#CBD5DE', stair: '#D9E0E6',
+      wall: '#E9EEF2', wallTop: '#22384C', glassWall: '#A9CBE0', core: '#CBD5DE', stair: '#D9E0E6', stairNose: '#7F92A4', stairUnder: '#EEF1F4', rail: '#22384C', rail2: '#5F7589', well: '#465869', ceil: '#EDF1F4', ceilLine: '#D3DBE2', ceilLight: '#FFFFFF',
       zoneA: '#F7F9FB', zoneB: '#EFF3F7', zoneC: '#F4F1EA', line: '#22384C', supergraphic: '#E3E9EF',
       // props
       white: '#FBFCFD', light: '#E2E8ED', mid: '#B5C0CA', dark: '#5A6978', black: '#1E2C39',
@@ -25,7 +25,7 @@
     },
     dark: {
       sky: '#08141F', skyTop: '#030A12', skyline: '#0D2233', tree: '#2F5E4A', tree2: '#26503F', cloud: '#1B3550', eye: '#0B1118', ground: '#0B1B29', groundLine: '#15304A', slab: '#11283C', slabEdge: '#3E617F', gridLine: '#1B3A56',
-      wall: '#1B3850', wallTop: '#CFE6F7', glassWall: '#5E9CC4', core: '#1F3F5A', stair: '#25475F',
+      wall: '#1B3850', wallTop: '#CFE6F7', glassWall: '#5E9CC4', core: '#1F3F5A', stair: '#25475F', stairNose: '#8FB4CF', stairUnder: '#2A4C66', rail: '#CFE6F7', rail2: '#6F93AE', well: '#081522', ceil: '#16293A', ceilLine: '#20394F', ceilLight: '#DCEFFD',
       zoneA: '#11283C', zoneB: '#142E45', zoneC: '#182F3F', line: '#CFE6F7', supergraphic: '#19364F',
       white: '#DCE8F2', light: '#9DB3C5', mid: '#5E7A92', dark: '#2F485E', black: '#0E1C29',
       wood: '#8B7963', woodDark: '#5D4E3D', metal: '#7E93A6', steel: '#56718B', rubber: '#0D151C',
