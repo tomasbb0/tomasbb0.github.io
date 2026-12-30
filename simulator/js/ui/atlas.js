@@ -416,13 +416,13 @@
     var h = '<div class="at-head__bar">'
       + '<span class="at-brand">' + mark(18) + '<b>Cutaway</b></span><span class="kicker at-head__kick">' + (M.start ? mark(14) : '') + '<span>' + (M.start ? 'Organization simulator' : 'Industry map') + '</span></span>'
       + '<span class="at-head__sp"></span>'
-      + '<button type="button" class="btn at-head__rank" data-at="rank" title="Every position of every industry, ranked by AI potential">' + ico('rank') + '<span>Ranking</span></button>'
+      + '<button type="button" class="btn at-head__rank" data-at="rank" title="Every position of every industry, ranked by AI potential">' + ico('rank') + '<span>Ranking</span></button>' + (OS.Ask && OS.Ask.button ? OS.Ask.button('btn at-head__rank ask-map') : '')
       + (M.start ? '' : '<button type="button" class="btn btn--ghost at-head__close" data-at="close" title="Back to the building (Esc)" aria-label="Close the map and go back to the building">' + ico('close', 18) + '</button>')
       + '</div>';
     if (M.start) {
       h += '<div class="at-intro">' + logo()
         + '<p class="at-intro__lead">Walk inside ' + (n === 10 ? 'ten' : n) + ' kinds of companies, shadow the people who work there and see how much of each job AI could take over.</p>'
-        + '<p class="at-intro__how">Pick an industry on the map, then a company size, and you are inside. Tick each position once you understand it and the map fills.</p></div>';
+        + '<p class="at-intro__how">Pick an industry on the map, then a company size, and you are inside. Tick each position once you understand it and the map fills.</p>' + (OS.Ask && OS.Ask.button ? OS.Ask.button('btn btn--primary ask-intro') : '') + '</div>';
     } else {
       h += '<p class="at-head__sub">The district outside the building. Pick an industry to go in, or open the ranking to find the biggest bottleneck.</p>';
     }

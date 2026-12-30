@@ -162,6 +162,7 @@
 
     R.walk = $('hud-walk');
     if (has('Atlas', 'mount')) safe(function () { OS.Atlas.mount($('hud-atlas')); });
+    if (has('Ask', 'mount')) safe(function () { OS.Ask.mount(R.top.querySelector('.hud-top__tools')); });
     if (has('Music', 'mount')) safe(function () { OS.Music.mount($('hud-music')); });
     if (has('Game', 'mountBadge')) safe(function () { OS.Game.mountBadge(R.badge); });
     if (has('Game', 'mountTracker')) safe(function () { OS.Game.mountTracker(R.tracker); });
@@ -308,6 +309,7 @@
     R.root.setAttribute('data-card', p || S.flow || req ? 'detail' : 'org');      // 'org': only the company overview, which the folded walk view leaves out
     R.body.scrollTop = keepScroll ? top : 0;       // before the modules mount: a requested workflow scrolls itself into view
     mount(p, req, apart);
+    if (has('Ask', 'decorate')) safe(function () { OS.Ask.decorate(R.body, p, req); });
     renderPeek(p);
     markLegend();
   }
@@ -532,7 +534,7 @@
   var LOOK_LOCK = 'The mouse turns the view: <kbd>Esc</kbd> lends you the cursor, a step or a click on the scene locks the mouse again, <kbd>L</kbd> switches the lock off and on.', LOOK_DRAG = 'Drag to look around, <kbd>L</kbd> locks the mouse.';
   var FOLD_LOCK = 'the mouse looks around, <kbd>Esc</kbd> switches between looking and the cursor', FOLD_DRAG = 'drag to look around, <kbd>L</kbd> locks the mouse';
   function mouseLocks() { return !(OS.Cam && OS.Cam.walkState) || OS.Cam.walkState().mouseLook; }      // off by choice, or because the browser keeps the cursor
-  var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, {look}. Click a person to meet them. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
+  var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, {look}. Click a person to meet them, <kbd>/</kbd> finds somebody to shadow. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
   function renderHint() {
     var m = modeInfo(state().mode);
     R.hint.hidden = !!S.hintOff[m.id]; S.hintLock = mouseLocks();

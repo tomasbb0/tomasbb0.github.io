@@ -628,7 +628,7 @@
   function armMoment(ms) {
     mWait = setTimeout(function () {
       mWait = null;
-      if (OS.Shadow && OS.Shadow.active && OS.Shadow.active()) { armMoment(1500); return; }   /* a memo waits until shadowing is over: it would cover the talk */
+      if ((OS.Shadow && OS.Shadow.active && OS.Shadow.active()) || (OS.Ask && OS.Ask.isOpen && OS.Ask.isOpen())) { armMoment(1500); return; }   /* a memo waits until shadowing is over, or somebody to shadow is chosen: it would cover the talk or the list */
       nextMoment();
     }, ms);
   }
