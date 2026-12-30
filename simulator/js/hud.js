@@ -19,7 +19,7 @@
       hint: 'Click a floor to open it. Drag to move. Double-click and keep holding, then drag, to turn and tilt the building.',
       touch: 'Tap a floor to open it. Drag to move, twist two fingers to rotate, double-tap and drag to tilt.' },
     { id: 'walk', name: 'Walk', icon: 'walk', what: 'Go inside on foot',
-      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. The mouse turns the view: <kbd>Esc</kbd> lends you the cursor, a step or a click on the scene locks the mouse again, <kbd>L</kbd> switches the lock off and on. <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>F</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
+      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. {look} <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>F</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
       touch: 'Stick to walk, push it past the rim to run. Up jumps, twice flies: hold Up to rise and Down to sink. View switches to first person. Drag to look, tap a person to talk.' },
     { id: 'map', name: 'Satellite', icon: 'satellite', what: 'Every document on the move',
       hint: 'Every arrow is a document on its way. Click a moving document to see what it is. Drag to move. Double-click and keep holding, then drag, to turn and tilt the map.',
@@ -529,11 +529,14 @@
 
   /* ---------- hint bar and walk prompt ---------- */
   /* the walk view with its panels folded says only what a newcomer cannot guess; ? gives the long version back */
-  var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, the mouse looks around, <kbd>Esc</kbd> switches between looking and the cursor. Click a person to meet them. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
+  var LOOK_LOCK = 'The mouse turns the view: <kbd>Esc</kbd> lends you the cursor, a step or a click on the scene locks the mouse again, <kbd>L</kbd> switches the lock off and on.', LOOK_DRAG = 'Drag to look around, <kbd>L</kbd> locks the mouse.';
+  var FOLD_LOCK = 'the mouse looks around, <kbd>Esc</kbd> switches between looking and the cursor', FOLD_DRAG = 'drag to look around, <kbd>L</kbd> locks the mouse';
+  function mouseLocks() { return !(OS.Cam && OS.Cam.walkState) || OS.Cam.walkState().mouseLook; }      // off by choice, or because the browser keeps the cursor
+  var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, {look}. Click a person to meet them. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
   function renderHint() {
     var m = modeInfo(state().mode);
-    R.hint.hidden = !!S.hintOff[m.id];
-    R.hint.innerHTML = '<span class="kicker hud-hint__mode">' + m.name + '</span><span class="hud-hint__text">' + (folded() ? FOLD_HINT : touch() ? m.touch : m.hint) + '</span>'
+    R.hint.hidden = !!S.hintOff[m.id]; S.hintLock = mouseLocks();
+    R.hint.innerHTML = '<span class="kicker hud-hint__mode">' + m.name + '</span><span class="hud-hint__text">' + (folded() ? FOLD_HINT.replace('{look}', S.hintLock ? FOLD_LOCK : FOLD_DRAG) : touch() ? m.touch : m.hint.replace('{look}', S.hintLock ? LOOK_LOCK : LOOK_DRAG)) + '</span>'
       + '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="hint-close" title="Hide this hint" aria-label="Hide this hint">' + ico('close', 14) + '</button>';
   }
   function renderPrompt() {
@@ -1270,6 +1273,7 @@
       if (bv) bv.setAttribute('aria-pressed', m.firstPerson ? 'true' : 'false');
       var bk = R.walk.querySelector('[data-hud="walk-lock"]');
       if (bk) bk.setAttribute('aria-pressed', m.mouseLook ? 'true' : 'false');
+      if (R.hint && S.hintLock !== mouseLocks()) { renderHint(); layoutSoon(); }                    // the line below says how to look around now
     });
     bus.on('walk:layout', function () { syncMode(); });
     bus.on('walls:changed', function () { syncMode(); });

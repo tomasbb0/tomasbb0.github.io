@@ -142,6 +142,7 @@
       t.xp ? ui.el('span', { class: 'toast__xp num', text: '+' + t.xp + ' XP' }) : null,
       ui.el('span', { class: 'toast__text', html: (t.kicker ? '<span class="toast__kicker">' + OS.esc(t.kicker) + '</span>' : '') + '<b>' + OS.esc(t.title || '') + '</b>' })
     ]);
+    [].forEach.call(stack.children, function (x) { if (x.textContent === node.textContent) x.remove(); });      // said again: once on the screen, not twice
     stack.appendChild(node);
     while (stack.children.length > 3) stack.firstChild.remove();
     setTimeout(function () { node.classList.add('is-out'); setTimeout(function () { node.remove(); }, 260); }, t.ms || 2600);

@@ -535,7 +535,7 @@
       if (walkFlows && st.mode !== 'map' && st.flowFilter && st.flowFilter.floor != null && m && m.floor !== st.flowFilter.floor) OS.setWalkFlows({ floor: m.floor });
     });
     OS.bus.on('flow:closed', function () { endFocus(); Sat.pin(null); });      // its card was closed
-    OS.bus.on('walk:lockrefused', function () { toast('Drag with the mouse to look around', 'The browser keeps the cursor here'); });
+    OS.bus.on('walk:lockrefused', function (m) { if (m && m.never) toast('Drag to look around', 'The browser keeps the cursor here'); else toast('Click the scene or press L', 'To lock the mouse'); });
     OS.bus.on('walk:lock', function (m) { if (!m || !m.locked) { aimId = null; R.setHover(null); if (C.aimHot) C.aimHot(false); } });
     OS.bus.on('walk:lock', function (m) {                           // said once: where the cursor went and how to get it back
       if (!m || !m.locked || OS.store.get('hud.locktold', false)) return;

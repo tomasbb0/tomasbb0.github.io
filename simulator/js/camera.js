@@ -99,7 +99,7 @@
     else if (cmd === 'view') C.setFirstPerson(!fp);
     else if (cmd === 'fly') toggleFly();
     else if (cmd === 'look') C.setMouseLook(!C.walkState().mouseLook);
-    else if (cmd === 'lock') { if (locked) unlock(); else C.lockPointer(true); }
+    else if (cmd === 'lock') { if (locked) unlock(); else C.lockPointer('esc'); }
   };
   C.setInsets = function (i) { if (i) inset = i; };
   C.insets = function () { return inset; };   // read by tests
@@ -110,16 +110,16 @@
     if (kind === 'walk') { walkLimits(); if (fp) { g.pitch = OS.clamp(g.pitch * 0.3, lim.pmin, lim.pmax); g.dist = 0.05; } else { g.dist = 9.5; g.pitch = Math.max(0.42, g.pitch); } }
     OS.bus.emit('walk:state', C.walkState());
   };
-  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: document.body.classList.contains('is-shadowing') ? locked : look.on && !lockFails, locked: locked }; };      // mouseLook is what the menu shows: not on where the browser keeps the cursor
+  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: document.body.classList.contains('is-shadowing') ? locked : look.on && lockFails < 3, locked: locked }; };      // mouseLook is what the menu shows: not on where the browser keeps the cursor
   /* Lock mouse, one switch, on from the start and remembered. On: the mouse is captured when walking starts, on a walk key and on
      a click on the scene, and then turns the view; Esc lends the cursor until the next step. Off: the cursor stays free, dragging
      turns the view. */
   C.setMouseLook = function (on) {
     if (on) lockFails = 0;
-    if (document.body.classList.contains('is-shadowing')) { if (on) C.lockPointer(true); else unlock(); return; }      // in a talk the cursor is free; here it is locked for the moment only, and how walking starts stays as it was
+    if (document.body.classList.contains('is-shadowing')) { if (on) C.lockPointer('hand'); else unlock(); return; }      // in a talk the cursor is free; here it is locked for the moment only, and how walking starts stays as it was
     look.on = !!on; lookOff();
-    OS.store.set('mouselook', look.on);
-    if (kind === 'walk' && !OS.isTouch()) { if (look.on) C.lockPointer(true); else unlock(); }
+    OS.store.set('lockmouse', look.on);
+    if (kind === 'walk' && !OS.isTouch()) { if (look.on) C.lockPointer('hand'); else unlock(); }
     OS.bus.emit('walk:state', C.walkState());
   };
   C.mouseLook = function () { return look.on; };
@@ -670,44 +670,50 @@
   /* ------------------------------------------------------------------ input */
   function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
   function blocked() { return OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen(); }
-  var locked = false, lockFails = 0, lockByHand = false, lockHover = 0, lockLeft = -1e9;
-  C.lockPointer = function (byHand) {
+  var locked = false, lockFails = 0, lockHow = '', lockTells = false, lockHover = 0, lockLeft = -1e9;
+  /* how: 'hand' = L or the button, 'esc' = the Esc key, '' = by itself on a step or a click on the scene */
+  C.lockPointer = function (how) {
     if (!canvas || !canvas.requestPointerLock) return false;
-    lockByHand = byHand !== false;
-    try { var r = canvas.requestPointerLock(); if (r && r.catch) r.catch(function () { /* refused */ }); } catch (e) { return false; }
+    lockHow = how || ''; lockTells = false;
+    try { var r = canvas.requestPointerLock(); if (r && r.catch) { lockTells = true; r.catch(function (e) { refused(e && e.name); }); } } catch (e) { return false; }
     return true;
   };
+  /* The browser said no. Where it always will (a frame without the permission, or three times without a good reason) the page says
+     so and dragging turns the view. Right after Esc, to the Esc key itself and while another window is in front every browser says
+     no for the moment: that does not count, the next step or click on the scene asks again. */
+  function refused(why) {
+    var how = lockHow, was = lockFails, since = performance.now() - lockLeft, never = why === 'SecurityError' || why === 'NotSupportedError';
+    lockHow = '';
+    if (never) lockFails = 3; else if (how !== 'esc' && since > 2500 && why !== 'WrongDocumentError') lockFails++;
+    if (!never && how && since < 1400 && mayLock()) { setTimeout(function () { if (mayLock() && OS.state.selectedId == null) C.lockPointer(how); }, 1420 - since); return; }      // too soon after Esc: once more when the browser allows it again
+    if (how || (lockFails >= 3 && was < 3)) OS.bus.emit('walk:lockrefused', { never: lockFails >= 3 });
+    OS.bus.emit('walk:state', C.walkState());
+  }
   function unlock() { if (locked) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }
   /* The mouse is captured without being asked as soon as the player walks or clicks the scene, as in a first-person
      game: only then can the view keep turning past the edge of the screen. Not while shadowing (that conversation
      needs the cursor), not under a panel or the laptop, not on touch screens, and not after the browser said no
      three times in a row. Esc frees the mouse; so does picking a person, whose card needs the cursor. */
   C.capture = function () {
-    if (kind !== 'walk' || !look.on || locked || lockFails >= 3 || OS.isTouch() || blocked()) return false;
-    var c = document.body.classList; if (c.contains('is-shadowing') || c.contains('is-laptop')) return false;
-    return C.lockPointer(false);
+    return look.on && lockFails < 3 && mayLock() ? C.lockPointer('') : false;
   };
+  function mayLock() { var c = document.body.classList; return kind === 'walk' && !locked && !OS.isTouch() && !blocked() && !c.contains('is-shadowing') && !c.contains('is-laptop'); }
 
   C.attach = function (cv, uiRoot) {
     canvas = cv;
     cv.style.touchAction = 'none';
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    // a frame or a browser that will not hand over the mouse: said once when it was asked for by hand, or when it keeps refusing
-    document.addEventListener('pointerlockerror', function () {
-      var soon = performance.now() - lockLeft < 2500;                  // browsers turn a request down for a moment after Esc: that is not a refusal
-      if (!soon) lockFails++;
-      if (lockByHand || lockFails === 1) OS.bus.emit('walk:lockrefused', { byHand: lockByHand });
-      lockByHand = false; OS.bus.emit('walk:state', C.walkState());
-    });
+    document.addEventListener('pointerlockerror', function () { if (!lockTells) refused(''); });      // browsers that give no reason
     OS.bus.on('shadow:ended', function () { setTimeout(function () { OS.bus.emit('walk:state', C.walkState()); }, 0); });      // the menu shows the walking switches again
     document.addEventListener('pointerlockchange', function () {
       var was = locked; locked = document.pointerLockElement === cv; lookOff();
-      if (locked && !was && !lockByHand && document.body.classList.contains('is-shadowing')) { unlock(); return; }      // granted a moment too late: a talk has begun, which needs the cursor if (locked) lockFails = 0; else if (was) lockLeft = performance.now();
+      if (locked && !was && !lockHow && document.body.classList.contains('is-shadowing')) { unlock(); return; }      // granted a moment too late: a talk has begun, which needs the cursor
+      if (locked) lockFails = 0; else if (was) lockLeft = performance.now();
       OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState());
     });
     OS.bus.on('person:selected', function (m) { if (m && m.id != null) unlock(); });      // their card and its buttons need the cursor
     OS.bus.on('shadow:started', unlock);
-    try { look.on = OS.store.get('mouselook', true) !== false; fp = OS.store.get('firstperson', true) !== false; } catch (e) { look.on = true; }
+    try { look.on = OS.store.get('lockmouse', true) !== false; fp = OS.store.get('firstperson', true) !== false; } catch (e) { look.on = true; }
     document.addEventListener('mousemove', function (e) {
       if (!locked || kind !== 'walk') return;
       lookBy(e.movementX || 0, e.movementY || 0);
