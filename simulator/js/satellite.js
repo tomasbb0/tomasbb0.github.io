@@ -14,6 +14,7 @@
   var filter = null, hoverItem = null, pinned = null, faintKey = '';
   var mats = {};
   var act = [];                         // packets on screen this frame: { it, x, y, z }
+  var shots = [];                       // their light this frame: { it, t, dur, sz, px, str }
   var amb = { run: null, next: 3, rng: null };   // one document at a time drifts by when nothing is selected
   var pr = { x: 0, y: 0, d: 0 };
 
@@ -29,9 +30,58 @@
     mats.pack = new T.MeshBasicMaterial({ color: 0xffffff, depthTest: true, depthWrite: false, transparent: true });
     faint = new T.Mesh(new T.BufferGeometry(), mats.faint); faint.frustumCulled = false; faint.renderOrder = 10; faint.visible = false; scene.add(faint);
     hot = new T.Mesh(new T.BufferGeometry(), mats.hot); hot.frustumCulled = false; hot.renderOrder = 11; scene.add(hot);
+    initLight();
   };
 
+  /* ---------- light trails ----------
+     A document is a photon: a white-hot head with a soft round glow around its sheet, and a tail, which is the stretch of its line that it
+     flew just now, thinner and fainter the longer ago. So a tail is long where the document is fast and short where it is slow, and when the
+     document has arrived the light runs after it into the receiver. The lines of what is highlighted glow quietly themselves.
+     Two meshes hold all of it, the glowing lines and the documents in the air, one draw call each. No second pass over the picture: the
+     softness is in the shader. Dark theme: the light is added to what is behind it. Light theme: a white core in a strongly coloured band, like a neon tube. */
+  var trails = true, cheap = false, light = null, beams = null, after = [], TAIL = 0.3, air = 0, calm = 1;
+  var KIND = { tail: 0, glow: 1, line: 2, tip: 3 };
+  function initLight() {
+    mats.light = new T.ShaderMaterial({
+      uniforms: { uAdd: { value: 0 }, uWhite: { value: 1 }, uFog: { value: new T.Vector2(260, 1500) } },
+      vertexShader: 'attribute vec3 color; attribute vec4 aUv; varying vec4 vUv4; varying vec3 vCol; varying float vD;'
+        + 'void main() { vUv4 = aUv; vCol = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uAdd, uWhite; uniform vec2 uFog; varying vec4 vUv4; varying vec3 vCol; varying float vD;'
+        + 'void main() {'
+        + '  float x = vUv4.x, y = abs(vUv4.y), k = vUv4.z, paper = 1.0 - uAdd, w = fwidth(vUv4.y) + 0.02, soft, body = 0.0, hot;'      // soft: the glow; body: a crisp band of the colour, on paper only; hot: how white the middle is
+        + '  if (k < 0.5) { float f = mix(pow(x, 1.25), x * x, uAdd); soft = (exp(-5.0 * y * y) - 0.0067) * f * mix(0.6, 0.85, uAdd); hot = exp(-34.0 * y * y) * f * x;'
+        + '    body = (1.0 - smoothstep(0.46 - w, 0.46 + w, y)) * f * paper; soft += hot * uAdd; hot = mix((1.0 - smoothstep(0.16 - w, 0.16 + w, y)) * x * x * 0.9, hot, uAdd); }'
+        + '  else if (k < 1.5) { float e = 1.0 - min(1.0, length(vUv4.xy)); soft = mix(pow(e, 1.6) * 0.75, e * e * (0.35 + 0.65 * e), uAdd); hot = 0.0; }'
+        + '  else if (k < 2.5) { float h = y * x, v = w * x; hot = exp(-2.0 * h * h) * 0.75 * uAdd; soft = (exp(-6.0 * y * y) - 0.0025) * mix(0.3, 0.42, uAdd) + hot; hot *= uWhite; body = (1.0 - smoothstep(1.0 - v, 1.0 + v, h)) * 0.96 * paper; }'
+        + '  else { soft = 0.9; hot = 0.0; }'
+        + '  float al = clamp(soft + body, 0.0, 1.0) * vUv4.w * (1.0 - smoothstep(uFog.x, uFog.y, vD));'
+        + '  gl_FragColor = vec4(mix(vCol, vec3(1.0), clamp(hot * 0.95, 0.0, 1.0)) * al, al * paper);'
+        + '}',
+      extensions: { derivatives: true },                             // fwidth, for browsers without WebGL 2
+      transparent: true, depthTest: true, depthWrite: false, side: T.DoubleSide,
+      blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor
+    });
+    var two = [11.4, 11.5].map(function (ro) { var m = new T.Mesh(new T.BufferGeometry(), mats.light); m.frustumCulled = false; m.renderOrder = ro; m.visible = false; scene.add(m); return m; }); beams = two[0]; light = two[1];      // the glowing lines, and above them the documents in the air
+    trails = OS.store.get('flowtrails', true) !== false; cheap = OS.state.quality === 'fastest';
+    OS.bus.on('quality:changed', function (e) { cheap = e.id === 'fastest'; });
+  }
+  /* a page of writing on the sheets, to be seen when a document passes close by; from further away it is just bright paper */
+  function page() {
+    var c = document.createElement('canvas'), g = c.getContext('2d'), wide = [0.42, 0, 1, 0.92, 1, 0.64, 0, 1, 0.88, 0.5]; c.width = 64; c.height = 128;
+    g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, 64, 128); g.fillStyle = '#A9B2BF';
+    wide.forEach(function (w, i) { if (w) g.fillRect(13, 22 + i * 9, 38 * w, i ? 4 : 6); });
+    var t = new T.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = T.LinearMipmapLinearFilter; return t;
+  }
+  /* where a document is after the share t of its flight: with light trails it glides more evenly, so that its tail can be seen all the way */
+  function fly(t) { t = OS.clamp(t, 0, 1); return trails ? 0.5 - 0.5 * Math.cos(Math.PI * t) : OS.easeInOut(t); }
+  /* "Light trails" or "Plain lines" in the Workflows menu. Kept, unless keep is false. */
+  Sat.setTrails = function (on, keep) { trails = !!on; after.length = 0; Sat.relabel(); if (keep !== false) OS.store.set('flowtrails', trails); OS.bus.emit('flowtrails:changed', { on: trails }); };
+  Sat.trails = function () { return trails; };
+  /* for tests: what shines right now */
+  Sat.light = function () { return { on: trails, visible: !!light && light.visible, documents: shots.length, arrived: after.length, glowing: !!beams && beams.visible, corners: (light && light.visible ? light.corners : 0) + (beams && beams.visible ? beams.corners : 0), calm: calm, cheap: cheap, mesh: light, beams: beams }; };
+
   Sat.setWorld = function (w, layout) {
+    after.length = 0; shots.length = 0; air = 0;
     world = w; L = layout; filter = null; hoverItem = null; pinned = null; faintKey = '';
     items = w.flows.map(function (f) { return { f: f, hot: false, pts: new Float32Array((SEG + 1) * 3), ok: false, len: 1, cell: null, side: (f.id % 2 ? 1 : -1) }; });
     // where each document sits in its workflow: the first step, the final output, or a hand-off in between
@@ -61,7 +111,8 @@
     items.forEach(function (it) { it.cell = Rr().labelCell(it.f.doc.length > 34 ? it.f.doc.slice(0, 33) + '…' : it.f.doc, 'doc'); });
     var c = new T.Color(accent()); mats.faint.color.set(0xffffff); mats.faint.vertexColors = true; mats.faint.needsUpdate = true; mats.hot.color.set(0xffffff); mats.hot.vertexColors = true; mats.hot.needsUpdate = true;   // every line carries its own colour, the faint ones too
     paint();
-    if (packets) { var w2 = new T.Color(Rr().theme() === 'dark' ? '#22061A' : '#FFFFFF'); for (var i = 0; i < packCap; i++) packets.setColorAt(i, i % 2 ? w2 : c); packets.instanceColor.needsUpdate = true; }
+    if (packets) { var w2 = new T.Color(Rr().theme() !== 'dark' ? '#FFFFFF' : trails ? '#FFEFF8' : '#22061A'); for (var i = 0; i < packCap; i++) packets.setColorAt(i, i % 2 ? w2 : c); packets.instanceColor.needsUpdate = true; }
+    var sheetPage = trails ? mats.page || (mats.page = page()) : null; if (mats.pack.map !== sheetPage) { mats.pack.map = sheetPage; mats.pack.needsUpdate = true; }
     faintKey = '';
   };
 
@@ -137,7 +188,7 @@
     items.forEach(function (it) { it.hot = matches(it.f, flt) || it === hoverItem || it === pinned; });
     Sat.active = flt;
   }
-  Sat.setFilter = function (f) { filter = f || null; mark(); runs.forEach(function (r) { if (r.wait > 0.6) r.wait = 0.2; }); };
+  Sat.setFilter = function (f) { filter = f || null; after.length = 0; mark(); runs.forEach(function (r) { if (r.wait > 0.6) r.wait = 0.2; }); };
   Sat.refresh = mark;
   Sat.pin = function (flow) { pinned = flow ? items[flow.id] : null; mark(); };
 
@@ -241,6 +292,69 @@
     void flat;
   }
 
+  /* The light of one picture is written straight into the buffers of the graphics card. A buffer that the card is still reading must not be
+     written to, or the page waits for the card (2 ms a picture): so each kind of thing has three buffers that take turns, everything about a
+     corner lies together in them, and the list of triangles never changes. */
+  var A = null, An = 0, FINE = SEG * 3, tb = new Float32Array((FINE + 1) * 3), q3 = { x: 0, y: 0, z: 0 }, stocks = {};
+  function stripOf(n, more) { var t = []; for (var i = 0; i < n - 1; i++) t.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); return t.concat(more.map(function (k) { return n * 2 + k; })); }
+  function begin(mesh, points, tip, items) {      // points along the band; tip: with an arrow head (lines) instead of a round glow (documents)
+    var key = points + (tip ? 't' : 'g'), st = stocks[key] || (stocks[key] = { corners: points * 2 + (tip ? 3 : 4), tris: stripOf(points, tip ? [0, 1, 2] : [0, 1, 2, 1, 3, 2]), cap: 0, sets: [], turn: 0 });
+    if (items > st.cap) {
+      st.cap = Math.ceil(items * 1.5) + 8; st.sets.forEach(function (g) { g.dispose(); });
+      var ix = new Uint32Array(st.cap * st.tris.length), n = 0; for (var i = 0; i < st.cap; i++) for (var j = 0; j < st.tris.length; j++) ix[n++] = i * st.corners + st.tris[j];
+      var index = new T.BufferAttribute(ix, 1);
+      st.sets = [0, 1, 2].map(function () {
+        var ib = new T.InterleavedBuffer(new Float32Array(st.cap * st.corners * 10), 10), g = new T.BufferGeometry(); ib.setUsage(T.DynamicDrawUsage); g.buf = ib;
+        g.setAttribute('position', new T.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('color', new T.InterleavedBufferAttribute(ib, 3, 3)); g.setAttribute('aUv', new T.InterleavedBufferAttribute(ib, 4, 6)); g.setIndex(index); return g;
+      });
+    }
+    st.turn = (st.turn + 1) % 3; mesh.geometry = st.sets[st.turn]; A = mesh.geometry.buf.array; An = 0;
+    mesh.geometry.setDrawRange(0, items * st.tris.length);
+  }
+  function done(mesh) { var b = mesh.geometry.buf; b.updateRange.offset = 0; b.updateRange.count = An; b.needsUpdate = true; mesh.corners = An / 10; mesh.visible = An > 0; }
+  /* the same as at(), but round where the points of the line make a corner */
+  function smooth(it, u, out) {
+    var x = OS.clamp(u, 0, 1) * SEG, i = Math.min(SEG - 1, Math.floor(x)), f = x - i, p = it.pts, b = i * 3, a = i ? b - 3 : b, c = b + 3, d = i < SEG - 1 ? c + 3 : c, f2 = f * f, f3 = f2 * f;
+    var wa = (2 * f2 - f3 - f) / 2, wb = (3 * f3 - 5 * f2 + 2) / 2, wc = (4 * f2 - 3 * f3 + f) / 2, wd = (f3 - f2) / 2;
+    out.x = wa * p[a] + wb * p[b] + wc * p[c] + wd * p[d]; out.y = wa * p[a + 1] + wb * p[b + 1] + wc * p[c + 1] + wd * p[d + 1]; out.z = wa * p[a + 2] + wb * p[b + 2] + wc * p[c + 2] + wd * p[d + 2];
+  }
+  function corner(x, y, z, u, v, k, a, c) { var B = A, o = An; B[o] = x; B[o + 1] = y; B[o + 2] = z; B[o + 3] = c.r; B[o + 4] = c.g; B[o + 5] = c.b; B[o + 6] = u; B[o + 7] = v; B[o + 8] = k; B[o + 9] = a; An = o + 10; }
+  /* a band along n points (xyz in p) that always turns its flat side to the viewer. px: half width on screen, least: half width in meters it
+     never falls below, thin: how much of the width is left at its start, halo (lines only): how many times wider than its core the band is */
+  function band(p, n, px, least, thin, kind, str, col, cam, ppm1, halo) {
+    var ux = 0, uy = 0, uz = 0, w = 0;
+    for (var i = 0; i < n; i++) {
+      var a = (i ? i - 1 : 0) * 3, b = (i < n - 1 ? i + 1 : i) * 3, o = i * 3, x = i / (n - 1);
+      var tx = p[b] - p[a], ty = p[b + 1] - p[a + 1], tz = p[b + 2] - p[a + 2], vx = cam.x - p[o], vy = cam.y - p[o + 1], vz = cam.z - p[o + 2];
+      w = Math.max(least, Math.max(0.5, Math.sqrt(vx * vx + vy * vy + vz * vz)) * px / ppm1) * (thin + (1 - thin) * x);
+      var sx = ty * vz - tz * vy, sy = tz * vx - tx * vz, sz = tx * vy - ty * vx, sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
+      if (sl > 1e-7) { ux = sx / sl; uy = sy / sl; uz = sz / sl; }                                        // a document that stands still has no direction: it keeps the last one
+      sx = ux * w; sy = uy * w; sz = uz * w;
+      corner(p[o] + sx, p[o + 1] + sy, p[o + 2] + sz, halo || x, 1, kind, str, col); corner(p[o] - sx, p[o + 1] - sy, p[o + 2] - sz, halo || x, -1, kind, str, col);
+    }
+    return w;
+  }
+  /* a highlighted line: a thin bright core in a soft halo, with its arrow head */
+  function glowLine(it, corePx, halo, str, cam, ppm1, pieces) {
+    var p = it.pts, line = p;
+    if (pieces !== SEG) { line = tb; for (var j = 0; j <= pieces; j++) { smooth(it, j / pieces, q3); tb[j * 3] = q3.x; tb[j * 3 + 1] = q3.y; tb[j * 3 + 2] = q3.z; } }
+    var w = band(line, pieces + 1, corePx * 0.5 * halo, 0, 1, KIND.line, str, it.col, cam, ppm1, halo) / halo, k = An - 20, P = A;
+    var sx = (P[k] - P[k + 10]) / 2, sy = (P[k + 1] - P[k + 11]) / 2, sz = (P[k + 2] - P[k + 12]) / 2, sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1, he = SEG * 3, hp = he - 3;
+    var dx = p[he] - p[hp], dy = p[he + 1] - p[hp + 1], dz = p[he + 2] - p[hp + 2], dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, hl = Math.min(w * 12, it.len * 0.3) / dl, hw = w * 4.4 / sl;
+    var bx = p[he] - dx * hl, by = p[he + 1] - dy * hl, bz = p[he + 2] - dz * hl;
+    corner(bx + sx * hw, by + sy * hw, bz + sz * hw, 1, 0, KIND.tip, str, it.col); corner(bx - sx * hw, by - sy * hw, bz - sz * hw, 1, 0, KIND.tip, str, it.col); corner(p[he], p[he + 1], p[he + 2], 1, 0, KIND.tip, str, it.col);
+  }
+  /* the photon: where its document was during the last TAIL of the flight, and the glow around the sheet. t runs on after the arrival:
+     the tail catches up and the glow opens and fades at the receiver */
+  function photon(e, cam, ppm1, cm) {
+    var it = e.it, t = e.t, n = cheap ? 6 : 14, gone = OS.clamp((t - 1) / TAIL, 0, 1), i, x;
+    for (i = 0; i < n; i++) { x = i / (n - 1); smooth(it, fly(t - TAIL * (1 - x)), q3); tb[i * 3] = q3.x; tb[i * 3 + 1] = q3.y; tb[i * 3 + 2] = q3.z; }
+    band(tb, n, e.px, e.sz * 0.24, 0.16, KIND.tail, e.str * (1 - gone * gone), it.col, cam, ppm1);
+    var o = (n - 1) * 3, vx = cam.x - tb[o], vy = cam.y - tb[o + 1], vz = cam.z - tb[o + 2], d = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1, near = Math.min(0.7, d * 0.08) / d;
+    var hx = tb[o] + vx * near, hy = tb[o + 1] + vy * near, hz = tb[o + 2] + vz * near;                    // a step towards the viewer, so that the floor under it does not cut the glow
+    var r = Math.max(d * e.px * 3 / ppm1, e.sz * 1.15) * (1 + 0.7 * gone), a = e.str * 0.8 * Math.min(1, t * 6) * (1 - gone);
+    for (i = 0; i < 4; i++) { var gx = i & 1 ? 1 : -1, gy = i & 2 ? 1 : -1, rx = gx * r, ry = gy * r; corner(hx + cm[0] * rx + cm[4] * ry, hy + cm[1] * rx + cm[5] * ry, hz + cm[2] * rx + cm[6] * ry, gx, gy, KIND.glow, a, it.col); }
+  }
   var q = { x: 0, y: 0, z: 0 }, q2 = { x: 0, y: 0, z: 0 }, faintT = 0;
   /* The names on the lines. While something is singled out every line carries its document's name all the time, not only
      while the sheet of paper flies by. The tags slide along their lines, and step above or below them where many lines meet,
@@ -284,12 +398,12 @@
   Sat.tags = function () { return items.filter(function (x) { return x.hot && x.ok && x.tOn; }).map(function (x) { return x.f.id; }); };   // for tests
   Sat.frame = function (dt, time) {
     if (!world || !packets) return;
-    if ((OS.Cam && OS.Cam.kind() === 'cine') || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
+    if ((OS.Cam && OS.Cam.kind() === 'cine') || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; light.visible = beams.visible = false; after.length = 0; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
     var R = Rr(), mode = OS.state.mode, map = mode === 'map', settled = !R.moving();
     var flat = map && OS.Cam.state.pitch > 1.3, cam = R.camera.position, i, it;
     // above everything: on the satellite map, on the floor plan, and for a singled-out workflow. Elsewhere floors and furniture hide what is behind them
     var over = onTop || mode === 'map' || mode === 'floor';
-    if (mats.hot.depthTest === over) { mats.hot.depthTest = !over; mats.faint.depthTest = !over; mats.pack.depthTest = !over; }
+    if (mats.hot.depthTest === over) { mats.hot.depthTest = !over; mats.faint.depthTest = !over; mats.pack.depthTest = !over; mats.light.depthTest = !over; }
     mark();
     var hidden = !!(filter && filter.none);
     // curves for everything that is drawn this frame
@@ -329,21 +443,23 @@
     }
     // all arrows, faintly (satellite only): rebuilt when the zoom changes enough
     faint.visible = (map && settled && !hidden) || ambList.length > 0;
-    if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.3, false); mats.faint.opacity = 0.6; }
+    if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.3, false); mats.faint.opacity = trails ? 0.4 : 0.6; }
     else if (faint.visible) {
       var key = world.org.id + world.sizeIdx + ':' + Math.round(Math.log(OS.Cam.state.dist) * 5) + ':' + Math.round(OS.Cam.state.yaw * 8) + ':' + (flat ? 'flat' : Math.round(OS.Cam.state.pitch * 10)) + ':' + Math.round(OS.Cam.state.tx / 12) + ',' + Math.round(OS.Cam.state.tz / 12);
       faintT -= dt;                                                // people walk about: the lines go along, as often as the size of the company allows
       if (key !== faintKey || faintT <= 0) { faintKey = key; faintT = OS.clamp(n / 1500, 0.08, 0.7); ribbons(items.filter(function (x) { return x.ok; }), faint, 1.1, true); }
       mats.faint.opacity = (colorBy !== 'none' ? 0.62 : R.theme() === 'dark' ? 0.3 : 0.22) * (Sat.active ? 0.45 : 1);      // coloured lines have to be strong enough for the colour to read
     }
-    hot.visible = hotList.length > 0;
-    if (hot.visible) ribbons(hotList, hot, onTop ? 2.6 : map ? 1.9 : 2.1, flat);
-    var tagged = hot.visible && settled && (onTop || (!!Sat.active && !Sat.active.all && hotList.length <= 40));
+    var glowing = trails && !cheap, corePx = onTop ? 2.6 : map ? 1.9 : 2.1;      // in the fastest option the lines stay plain and only the documents shine
+    hot.visible = hotList.length > 0 && !glowing;
+    if (hot.visible) ribbons(hotList, hot, corePx, flat);
+    var tagged = hotList.length > 0 && settled && (onTop || (!!Sat.active && !Sat.active.all && hotList.length <= 40));
     if (tagged) placeTags(hotList, dt); else for (i = 0; i < hotList.length; i++) { hotList[i].tOn = false; hotList[i].ts = null; }
 
     // packets: each workflow plays its steps in order, again and again
     var arr = packets.instanceMatrix.array, pc = 0, focus = !!Sat.active;
-    act.length = 0;
+    act.length = 0; shots.length = 0; if (!settled || !trails) after.length = 0;
+    calm += (OS.clamp(Math.sqrt(10 / Math.max(1, air)), 0.34, 1) - calm) * (1 - Math.exp(-3 * dt));      // the more documents are in the air, the quieter each one
     for (i = 0; i < runs.length; i++) {
       var r = runs[i], grp = r.orders[r.k], live = false, maxLen = 1, j;
       for (j = 0; j < grp.length; j++) { it = grp[j]; if (it.ok && (it.hot || it.amb || (map && !focus))) { live = true; if (it.len > maxLen) maxLen = it.len; } }
@@ -351,25 +467,43 @@
       if (!live) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? 0.4 : 0.02; continue; }
       r.dur = OS.clamp(maxLen / (map ? 26 : 11), 1.5, 3.4);
       r.t += dt / r.dur;
-      var u = OS.easeInOut(Math.min(1, r.t));
+      var u = fly(r.t);
       for (j = 0; j < grp.length; j++) {
         it = grp[j]; if (!it.ok || !(it.hot || it.amb || (map && !focus)) || pc + 2 > packCap) continue;
         at(it, u, q);
         var d = Math.sqrt((q.x - cam.x) * (q.x - cam.x) + (q.y - cam.y) * (q.y - cam.y) + (q.z - cam.z) * (q.z - cam.z));
         var m = 1 / R.ppm(d), sz = Math.max(0.42, (it.hot ? 13 : 9) * m), pop = Math.min(1, r.t * 6, (1 - Math.min(1, r.t)) * 6 + 0.4);
         if (it.col) packets.setColorAt(pc, it.col);
-        sheet(arr, pc++, q.x, q.y + 0.05, q.z, sz * pop, sz * 1.28 * pop, time + i);
-        sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
-        act.push({ it: it, x: q.x, y: OS.Cam.state.pitch > 1.3 ? q.y : q.y + 0.05 + sz * 0.64 * pop, z: q.z, w: sz * pop, h: sz * 1.28 * pop });
+        if (trails) smooth(it, u, q);
+        var top = OS.Cam.state.pitch > 1.3, foot = trails && !top ? q.y - sz * 0.64 * pop : q.y + 0.05;      // a photon sits on its line; on a plain line the sheet stands
+        sheet(arr, pc++, q.x, foot, q.z, sz * pop, sz * 1.28 * pop, time + i);
+        sheet(arr, pc++, q.x, trails && !top ? q.y - sz * 0.5 * pop : q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
+        if (trails) shots.push({ it: it, t: r.t, dur: r.dur, sz: sz * pop, px: (it.hot ? 7.5 : 6.5) * (0.6 + 0.4 * calm), str: (it.hot ? 1 : 0.85) * (0.3 + 0.7 * calm) });
+        act.push({ it: it, x: q.x, y: top ? q.y : foot + sz * 0.64 * pop, z: q.z, w: sz * pop, h: sz * 1.28 * pop });
         var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
         if (la > 0.02 && !it.tOn) (over ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
       }
-      if (r.t >= 1.12) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
+      if (r.t >= 1.12) { for (j = 0; j < shots.length; j++) if (grp.indexOf(shots[j].it) >= 0) { after.push(shots[j]); shots.splice(j--, 1); } r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
     }
     for (i = pc; i < packets.count; i++) for (var z0 = 0; z0 < 16; z0++) arr[i * 16 + z0] = 0;
     packets.count = Math.max(pc, 1); if (!pc) for (var z1 = 0; z1 < 16; z1++) arr[z1] = 0;
     packets.instanceMatrix.needsUpdate = true; if (packets.instanceColor) packets.instanceColor.needsUpdate = true;
     packets.visible = pc > 0;
+    air = act.length;
+    if (trails && (shots.length || after.length || (glowing && hotList.length))) {
+      var cm = R.camera.matrixWorld.elements, ppm1 = R.ppm(1), nl = glowing ? hotList.length : 0, fog = scene.fog, dim = OS.clamp(Math.sqrt(16 / Math.max(1, nl)), 0.3, 1), dark = R.theme() === 'dark', own = dark ? 0.3 + 0.7 * dim : 0.72 + 0.28 * dim;      // with many lines the lines step back, so that the documents stand out
+      mats.light.uniforms.uAdd.value = dark ? 1 : 0; mats.light.uniforms.uWhite.value = colorBy !== 'none' ? 0.2 : 0.25 + 0.75 * dim * dim;      // the lines keep their colour where it says something, and where there are many
+      if (fog) mats.light.uniforms.uFog.value.set(fog.near, fog.far);
+      var pieces = nl <= 60 ? FINE : nl <= 400 ? SEG : 12;             // few lines as smooth curves; with a thousand of them each one is short on the screen
+      for (i = 0; i < after.length; i++) { after[i].t += dt / after[i].dur; if (after[i].t >= 1 + TAIL) after.splice(i--, 1); }
+      if (nl) { begin(beams, pieces + 1, true, nl); for (i = 0; i < nl; i++) glowLine(hotList[i], corePx, 1.3 + 4.7 * dim * dim, own, cam, ppm1, pieces); done(beams); } else beams.visible = false;
+      if (shots.length + after.length) {
+        begin(light, cheap ? 6 : 14, false, shots.length + after.length);
+        for (i = 0; i < after.length; i++) photon(after[i], cam, ppm1, cm);
+        for (i = 0; i < shots.length; i++) photon(shots[i], cam, ppm1, cm);
+        done(light);
+      } else light.visible = false;
+    } else light.visible = beams.visible = false;
 
     // step numbers on the arrows of one workflow
     if (Sat.active && Sat.active.wfId) {

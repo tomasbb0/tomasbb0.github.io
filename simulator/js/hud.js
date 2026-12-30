@@ -622,6 +622,7 @@
           + '<button type="button" data-hud="flowlift" data-v="0" aria-pressed="' + (vl ? 'false' : 'true') + '" title="A straight line from desk to desk, through the floors">Straight</button>'
           + '<button type="button" data-hud="flowlift" data-v="1" aria-pressed="' + (vl ? 'true' : 'false') + '" title="To the lift, up or down the shaft, and out of the lift">By the lift</button></div></div>';
       }
+      if (OS.Sat.trails) h += '<div class="hud-menu__color"><span class="kicker">Lines</span><div class="seg" role="group" aria-label="How the workflow lines look">' + [['1', 'Light trails', 'Every document is a light that pulls a tail behind it'], ['0', 'Plain lines', 'Thin lines without light']].map(function (m) { return '<button type="button" data-hud="flowtrails" data-v="' + m[0] + '" aria-pressed="' + ((m[0] === '1') === OS.Sat.trails()) + '" title="' + m[2] + '">' + m[1] + '</button>'; }).join('') + '</div></div>';
       h += opt('nothing', 'No workflows', 'No lines and no flying documents', !!(ff && ff.none));
       h += mapV ? opt('off', 'All documents', 'Every document of every workflow', !ff) : opt('off', 'One at a time', 'Only one document at a time drifts by', !ff);
       if (!mapV) h += opt('all', 'All workflows', OS.plural(w.flows.length, 'document') + ' in ' + OS.plural(Object.keys(w.workflows).length, 'workflow'), !!(ff && ff.all));
@@ -1117,8 +1118,8 @@
         if (OS.setFlowColor) OS.setFlowColor(v);
         if (S.menu === 'flows') { var fl2 = R.menu.querySelector('.hud-menu__list'), keep2 = fl2 ? fl2.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl2 = R.menu.querySelector('.hud-menu__list'); if (fl2) fl2.scrollTop = keep2; }
         break;
-      case 'flowlift':
-        if (OS.setFlowLift) OS.setFlowLift(v === '1');
+      case 'flowtrails': case 'flowlift':
+        if (t.getAttribute('data-hud') === 'flowtrails') OS.Sat.setTrails(v === '1'); else if (OS.setFlowLift) OS.setFlowLift(v === '1');
         if (S.menu === 'flows') { var fl3 = R.menu.querySelector('.hud-menu__list'), keep3 = fl3 ? fl3.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl3 = R.menu.querySelector('.hud-menu__list'); if (fl3) fl3.scrollTop = keep3; }
         break;
       case 'flows-sec':                                                 // fold or unfold one group of the Workflows menu: it unrolls in place
