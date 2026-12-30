@@ -322,9 +322,10 @@
     for (i = -1; i <= 1; i++) {
       x = i * 0.6;
       k.s(x, 0.37, 0.03, 0.54, 0.07, 0.46, col);
-      k.s(x, 0.44, -0.23, 0.54, 0.4, 0.06, col);
+      if (!o.plain) k.s(x, 0.44, -0.23, 0.54, 0.4, 0.06, col);
     }
-    k.s(-0.885, 0.37, 0.03, 0.03, 0.26, 0.4, 'metal'); k.s(0.885, 0.37, 0.03, 0.03, 0.26, 0.4, 'metal');
+    if (o.plain) k.s(0, 0.44, -0.23, 1.74, 0.4, 0.06, col); else {
+    k.s(-0.885, 0.37, 0.03, 0.03, 0.26, 0.4, 'metal'); k.s(0.885, 0.37, 0.03, 0.03, 0.26, 0.4, 'metal'); }
     /* Three seats. The fourth anchor repeats the middle seat as type 'staff': layout.js seats a visitor who found no
        other place with anywhere(person, 'waitingBench'), which only takes a staff anchor. Benches placed for waiting
        areas pool their 'seat' anchors only, so the two never collide. */
@@ -398,6 +399,19 @@
     if (rng.chance(0.5)) k.s(rng.range(-0.2, 0.2), 1.8, 0, 0.34, 0.16, 0.26, rng.pick(['cardboard', 'fabric2', 'dark']), rng.range(-0.2, 0.2));
     return out(k, [[0, 0, 0.9, 0.5]], []);
   }, { group: 'office' });
+
+  /* a cupboard with closed doors: few boxes, for the shelves that stand on every floor of a very big building */
+  var CUPBOARD = { office: ['mid', 'light', 'dark'], wood: ['woodDark', 'wood', 'dark'], medical: ['light', 'white', 'metal'], cold: ['light', 'white', 'metal'] };
+  P.define('cupboard', function (o) {
+    var k = kit(), w = o.w || 1.2, d = o.d || 0.4, h = o.h || 1.95, t = CUPBOARD[o.tone] || CUPBOARD.office, one = w < 0.9, n = o.doors || 0, i;
+    k.s(0, 0, -0.01, w, h, d - 0.02, t[0]);
+    if (n) { for (i = 0; i < n; i++) k.s((i + 0.5) * w / n - w / 2, 0.08, d / 2 - 0.01, w / n - 0.05, h - 0.14, 0.02, o.accent && i % 3 === o.accent - 1 ? 'brand' : t[1]); return out(k, [[0, 0, w, d]], []); }      // a row of them as one
+    if (one) k.s(0, 0.08, d / 2 - 0.01, w - 0.05, h - 0.14, 0.02, t[1]);
+    else { k.s(-w / 4, 0.08, d / 2 - 0.01, w / 2 - 0.04, h - 0.14, 0.02, t[1]); k.s(w / 4, 0.08, d / 2 - 0.01, w / 2 - 0.04, h - 0.14, 0.02, t[1]); }
+    k.s(one ? w / 2 - 0.1 : 0, h * 0.45, d / 2 + 0.005, one ? 0.04 : 0.12, 0.3, 0.02, t[2]);
+    if (o.tone === 'cold') k.s(-0.12, h - 0.28, d / 2 + 0.005, 0.26, 0.09, 0.02, 'screen', 0, 'e');      // temperature read-out
+    return out(k, [[0, 0, w, d]], []);
+  }, { group: 'office', variants: [{ tone: 'office' }, { tone: 'wood', w: 1 }, { tone: 'medical' }, { tone: 'cold', w: 0.8, d: 0.7 }] });
 
   P.define('credenza', function (o, rng) {
     var k = kit(), i;
@@ -485,6 +499,14 @@
   /* a blocky map: land rectangles [x, y, w, h] in a field about 4.2 wide and 1.3 high, centered */
   var LAND = [[-1.55, 0.36, 0.9, 0.3], [-1.3, 0.1, 0.5, 0.26], [-1.05, -0.33, 0.3, 0.6], [-0.2, 0.34, 0.34, 0.2], [0.1, 0.4, 0.5, 0.3], [0.2, -0.18, 0.42, 0.56], [1.1, 0.3, 1.1, 0.46], [1.62, -0.36, 0.4, 0.22]];
   var SPOTS = [[-1.5, 0.4], [-1.02, -0.2], [0.14, 0.42], [0.26, -0.3], [1.3, 0.36], [0.85, 0.2], [1.66, -0.34]];
+  /* the screen of a meeting room on its sideboard */
+  P.define('roomScreen', function (o) {
+    var k = kit(), w = o.w || 2.4;
+    k.s(0, 0, -0.02, w, 0.6, 0.34, 'woodDark'); k.s(0, 0.6, -0.02, w + 0.04, 0.03, 0.38, 'wood');
+    k.s(0, 0.86, -0.12, 1.92, 1.12, 0.06, 'black'); k.s(0, 0.9, -0.085, 1.84, 1.04, 0.012, 'screen', 0, 'e');
+    k.s(-0.3, 1.5, -0.076, 0.9, 0.14, 0.008, 'paper', 0, 'e'); k.s(0.35, 1.08, -0.076, 0.8, 0.3, 0.008, 'brand', 0, 'e');      // what is being presented
+    return out(k, [[0, 0, w, 0.38]], []);
+  }, { group: 'office' });
   P.define('screenWall', function (o, rng) {
     var w = num(o.w, 4, 2, 12), n = Math.max(2, Math.round(w)), tw = w / n, k = kit(), i, j, x, s, cy = 1.36, t;
     function lit(x, y, bw, bh, c) { k.s(x, y - bh / 2, 0.016, bw, bh, 0.012, c, 0, 'e'); }
@@ -734,6 +756,14 @@
     return out(k, [[0, 0, W, 0.9]], staff.concat(vis), [W, 0.9, 1.99]);
   }, { group: 'customer', variants: [{ positions: 1 }, { positions: 6 }] });
 
+  /* one side of a gate where people hold their card: a slim post with a short glass wing (wing: -1, 1 or 0 for none) */
+  P.define('accessGate', function (o, rng) {
+    var k = kit(), g = num(o.wing, 1, -1, 1);
+    k.s(0, 0, 0, 0.2, 0.96, 1.2, 'metal'); k.s(0, 0.96, 0, 0.24, 0.04, 1.24, 'dark'); k.s(0, 1, 0.42, 0.14, 0.02, 0.18, 'screen');
+    if (g) k.s(g * 0.3, 0.3, 0, 0.4, 0.6, 0.03, 'glass', 0, 'g');
+    return out(k, [[0, 0, 0.24, 1.24]], [], [0.24, 1.24, 1.02]);
+  }, { group: 'customer', variants: [{ wing: -1 }, { wing: 0 }] });
+
   P.define('queuePosts', function (o, rng) {
     var len = num(o.len, 4, 1, 20), n = Math.max(2, Math.round(len / 1.3) + 1), step = (len - 0.3) / (n - 1), k = kit(), i, x;
     for (i = 0; i < n; i++) {
@@ -955,7 +985,8 @@
     var k = kit(), i, sx;
     for (sx = -1; sx <= 1; sx += 2) { k.s(sx * 1.08, 0, 0, 0.04, 1.92, 0.04, 'metal'); k.s(sx * 1.08, 0, 0, 0.3, 0.03, 0.3, 'dark', 0, 'cy'); }
     k.s(0, 1.89, 0, 2.2, 0.03, 0.04, 'metal');
-    for (i = 0; i < 6; i++) k.s(-1.04 + (i + 0.5) * 0.3467, 0.28, i % 2 ? 0.03 : -0.03, 0.36, 1.61, 0.05, 'medical');   // six folds
+    if (o.plain) k.s(0, 0.28, 0, 2.08, 1.61, 0.05, 'medical');                 // drawn flat: for buildings with very many of them
+    else for (i = 0; i < 6; i++) k.s(-1.04 + (i + 0.5) * 0.3467, 0.28, i % 2 ? 0.03 : -0.03, 0.36, 1.61, 0.05, 'medical');   // six folds
     return out(k, [[0, 0, 2.2, 0.12]], []);
   }, { group: 'medical' });
 
