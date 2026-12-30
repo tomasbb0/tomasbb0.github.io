@@ -108,6 +108,7 @@
       +   '<span class="hud-slot" id="hud-atlas"></span>'
       +   '<div class="hud-badge" id="hud-badge"></div>'
       +   '<span class="hud-slot" id="hud-music"></span>'
+      +   '<button type="button" class="btn btn--ghost btn--icon hud-tool" id="hud-quality" data-hud="menu" data-v="quality" aria-haspopup="true" aria-expanded="false" title="Speed and quality" aria-label="Speed and quality">' + ico('gauge', 18) + '</button>'
       +   '<button type="button" class="btn btn--ghost btn--icon hud-tool" id="hud-theme" data-hud="theme"></button>'
       +   '<button type="button" class="btn btn--ghost btn--icon hud-tool" id="hud-help" data-hud="help" title="Help (?)" aria-label="Help: show the hints and the short tour again">' + ico('question', 18) + '</button>'
       +   '<span class="hud-platform" id="hud-platform"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span>'
@@ -148,7 +149,7 @@
     h += '<div class="hud-doors" id="hud-doors" aria-hidden="true" hidden></div>';
     R.root.innerHTML = h;
 
-    ['top', 'org', 'size', 'modes', 'filter', 'chart', 'badge', 'theme', 'help', 'more', 'floors', 'card', 'legend', 'sheet', 'grab', 'peek', 'body',
+    ['top', 'org', 'size', 'modes', 'filter', 'chart', 'badge', 'quality', 'theme', 'help', 'more', 'floors', 'card', 'legend', 'sheet', 'grab', 'peek', 'body',
       'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey', 'lift', 'doors'].forEach(function (k) { R[k] = $('hud-' + k); });
     R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
 
@@ -167,6 +168,7 @@
     if (has('Game', 'mountBadge')) safe(function () { OS.Game.mountBadge(R.badge); });
     if (has('Game', 'mountTracker')) safe(function () { OS.Game.mountTracker(R.tracker); });
     R.chart.disabled = !has('OrgChart', 'open');
+    R.quality.hidden = !OS.QUALITY;
   }
   function sizeButtons() {
     return OS.SIZES.map(function (s, i) {
@@ -613,7 +615,7 @@
       var cb = OS.Sat.colorBy ? OS.Sat.colorBy() : 'none';
       h += '<div class="hud-menu__color"><span class="kicker">Colour by</span><div class="seg" role="group" aria-label="Colour the workflow lines by">' + (OS.Sat.COLOR_MODES || []).map(function (m) {
         return '<button type="button" data-hud="flowcolor" data-v="' + m.id + '" aria-pressed="' + (cb === m.id ? 'true' : 'false') + '">' + esc(m.name) + '</button>'; }).join('') + '</div></div>';
-      if (!mapV) {
+      if (!(OS.Sat.laid ? OS.Sat.laid() : mapV)) {                     // with the floors side by side there is no choice: always desk to desk
         var vl = OS.Sat.viaLift ? OS.Sat.viaLift() : false;
         h += '<div class="hud-menu__color"><span class="kicker">Between floors</span><div class="seg" role="group" aria-label="How documents travel between floors">'
           + '<button type="button" data-hud="flowlift" data-v="0" aria-pressed="' + (vl ? 'false' : 'true') + '" title="A straight line from desk to desk, through the floors">Straight</button>'
@@ -653,18 +655,25 @@
         return lv.map(function (o) { return opt('level:' + o.L.id, o.L.name, OS.plural(o.n, 'document') + ' sent or received at this level', !!(ff && ff.level === o.L.id)); }).join('');
       });
       h += '</div>';
+    } else if (kind === 'quality') {                                   // stays open, so that the options can be compared with the building in view
+      var qn = OS.quality();
+      h += '<div class="hud-menu__head"><span class="kicker">Speed and quality</span></div><div class="hud-menu__list">' + OS.QUALITY.map(function (q) {
+        var on = q.id === qn;
+        return '<button type="button" class="hud-opt" data-hud="quality" data-v="' + esc(q.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + (q.soon ? ' disabled' : '') + '><span class="hud-opt__t"><b>' + esc(q.name) + '</b><span>' + esc(q.text) + '</span></span><span class="hud-opt__on">' + (on ? ico('check', 16) : '') + '</span></button>';
+      }).join('') + '</div>';
     } else if (kind === 'more') {
       var dark = OS.theme() === 'dark';
       h += '<div class="hud-menu__list">'
         + '<button type="button" class="hud-opt" data-hud="chart"' + (has('OrgChart', 'open') ? '' : ' disabled') + '>' + ico('chart', 18) + '<span class="hud-opt__t"><b>Org chart</b></span></button>'
         + (has('Game', 'openGuide') ? '<button type="button" class="hud-opt" data-hud="guide">' + ico('book', 18) + '<span class="hud-opt__t"><b>Guide: quests, collection, quiz</b></span></button>' : '')
         + '<button type="button" class="hud-opt" data-hud="theme">' + ico(dark ? 'sun' : 'moon', 18) + '<span class="hud-opt__t"><b>' + (dark ? 'Light theme' : 'Dark theme') + '</b></span></button>'
+        + (OS.QUALITY ? '<button type="button" class="hud-opt" data-hud="menu" data-v="quality">' + ico('gauge', 18) + '<span class="hud-opt__t"><b>Speed and quality: ' + esc((OS.QUALITY.filter(function (q) { return q.id === OS.quality(); })[0] || {}).name || '') + '</b></span></button>' : '')
         + '<button type="button" class="hud-opt" data-hud="help">' + ico('question', 18) + '<span class="hud-opt__t"><b>Show the hints again</b></span></button>'
         + '</div>';
     }
     return h;
   }
-  function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'flows' ? flowsAnchor() : R.filter.querySelector('[data-v="filter"]') || R.filter; }
+  function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'quality' ? (R.quality.offsetParent !== null ? R.quality : R.more) : kind === 'flows' ? flowsAnchor() : R.filter.querySelector('[data-v="filter"]') || R.filter; }
   /* Type and find, in the Workflows menu: workflows first, then documents, departments, stakeholders and people who send
      or receive something. Every word typed has to be somewhere in the name. Picking a result singles it out. */
   function findFlows(q) {
@@ -1090,6 +1099,7 @@
       case 'menu': S.menuFrom = t; openMenu(v); break;
       case 'floor': OS.setFloor(+v); break;
       case 'cam': if (OS.camera) OS.camera(v); break;
+      case 'quality': OS.setQuality(v); break;
       case 'theme': if (OS.setTheme) OS.setTheme(OS.theme() === 'dark' ? 'light' : 'dark'); closeMenu(false); break;
       case 'help': closeMenu(false); help(); break;
       case 'chart': closeMenu(false); openChart(); break;
@@ -1228,6 +1238,11 @@
     bus.on('floor:changed', syncFloor);
     bus.on('mode:changed', syncMode);
     bus.on('theme:changed', syncTheme);
+    bus.on('quality:changed', function () {
+      if (S.menu !== 'quality') return;
+      R.menu.innerHTML = menuHtml('quality'); placeMenu();
+      var on = R.menu.querySelector('[aria-pressed="true"]'); if (on) safe(function () { on.focus({ preventScroll: true }); });
+    });
     bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); syncFlowsBtn(); layoutSoon(); });
     bus.on('filter:changed', function () {                              // the card's Highlight workflows button follows what is shown
       var b = R.root && R.root.querySelector('[data-hud="highlight"]'), p = selected();

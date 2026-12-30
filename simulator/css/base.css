@@ -238,3 +238,10 @@ h1, h2, h3 { text-wrap: balance; }
   .overlay { padding: 0; }
   .overlay__panel, .overlay--wide .overlay__panel { width: 100%; height: 100%; border-radius: 0; border: 0; }
 }
+
+/* The two faster options (OS.setQuality in js/main.js): panels are nearly solid instead of frosted, so that nothing behind them has
+   to be blurred again for every frame. */
+:root[data-quality^="fast"] { --glass: rgba(255, 255, 255, 0.96); }
+@media (prefers-color-scheme: dark) { :root[data-quality^="fast"]:not([data-theme="light"]) { --glass: rgba(13, 31, 49, 0.96); } }
+:root[data-quality^="fast"][data-theme="dark"] { --glass: rgba(13, 31, 49, 0.96); }
+:root[data-quality^="fast"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

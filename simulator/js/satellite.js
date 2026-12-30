@@ -149,6 +149,7 @@
     out.via = false;
     if (t && t.shown && !R.moving()) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
     if (t && t.shown) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
+    if (laid()) { out.ok = false; return; }                          // the floors lie side by side: nothing goes by the lift, the line starts once its floor is there
     // hidden floor: go through the lift of the floor the other end is on
     var o = S.ents[otherId], ot = R.tile(o.tile);
     if (!ot || !ot.shown || ot.plan.type !== 'floor' || !ot.plan.lift) { out.ok = false; return; }
@@ -157,6 +158,10 @@
   /* Between two floors that are both on screen a document can take the lift instead of cutting through the slabs:
      from the desk to the lift on its floor, up or down the shaft, and from the lift to the other desk. */
   var viaLift = false;
+  /* satellite view, seen from above or walked in: every floor lies open on the ground, so documents always fly from desk to
+     desk there, whatever was chosen for the views in which the floors stand on each other */
+  function laid() { return OS.state.mode === 'map' || (OS.state.mode === 'walk' && Rr().walkLayout === 'map'); }
+  Sat.laid = laid;
   Sat.setViaLift = function (on) { viaLift = !!on; faintKey = ''; };
   Sat.viaLift = function () { return viaLift; };
   function liftPath(it, a, b, ta, tb) {
@@ -179,7 +184,7 @@
     endpoint(f.fromId, f.toId, P0); endpoint(f.toId, f.fromId, P1);
     it.ok = P0.ok && P1.ok && !(P0.via && P1.via);
     if (!it.ok) return;
-    if (viaLift && !flat && !P0.via && !P1.via) {
+    if (viaLift && !laid() && !P0.via && !P1.via) {
       var ea = OS.Sim.ents[f.fromId], eb = OS.Sim.ents[f.toId], ta = Rr().tile(ea.tile), tb = Rr().tile(eb.tile);
       if (ta && tb && ta !== tb && ta.plan.type === 'floor' && tb.plan.type === 'floor' && ta.plan.lift && tb.plan.lift) { liftPath(it, P0, P1, ta, tb); return; }
     }

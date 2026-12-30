@@ -309,6 +309,22 @@
     if (OS.world) { R.arrange(st.mode, st.floor); if (st.mode === 'stack') { var keep = { yaw: C.goal.yaw, pitch: C.goal.pitch }; C.preset('stack'); C.set(keep); if (R.peel) OS.setFloor(st.floor); } }
     OS.bus.emit('walls:changed', { on: on });
   };
+  /* Speed against quality. What each option leaves out is in js/render.js (QUALITY) and at the end of css/base.css; the two
+     faster ones also draw at most every second picture on a 120 Hz screen (frame, below). Kept. */
+  OS.QUALITY = [
+    { id: 'fastest', name: 'Fastest', text: 'Easiest on the computer. People cast a simple shadow, and sharp screens get fewer pixels.' },
+    { id: 'faster', name: 'Faster', text: 'Nearly the same picture for much less work.' },
+    { id: 'default', name: 'Default', text: 'The full picture.' },
+    { id: 'ultra', name: 'Ultra', text: 'Coming', soon: true }
+  ];
+  OS.quality = function () { return st.quality; };
+  OS.setQuality = function (id, keep) {
+    var q = OS.QUALITY.filter(function (o) { return o.id === id && !o.soon; })[0]; if (!q) return;
+    st.quality = id; document.documentElement.setAttribute('data-quality', id);
+    perf.n = perf.t = perf.low = 0; R.setShadows(true); R.setQuality(id);      // a new choice starts afresh, whatever was switched off for a slow computer
+    if (keep !== false) OS.store.set('quality', id);
+    OS.bus.emit('quality:changed', { id: id });
+  };
   /* the view switch: a layout, or walking on and off. Walking keeps the layout; leaving it gives that layout seen from outside */
   OS.pickView = function (v) {
     if (v === 'walk') OS.setMode(st.mode === 'walk' ? (R.walkLayout || 'floor') : 'walk');
@@ -462,6 +478,7 @@
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
+    if (st.quality !== 'default' && now - last < 9.5) return;        // the faster options draw every second picture on a 120 Hz screen
     var dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
     if (document.hidden) return;
     tick(dt);
@@ -469,7 +486,7 @@
     perf.n++; perf.t += dt;
     if (perf.t >= 2.5) {
       var fps = perf.n / perf.t; perf.n = 0; perf.t = 0;
-      if (fps < 24 && !dbg.run) { perf.low++; if (perf.low === 2) R.setShadows(false); else if (perf.low === 4) R.setQuality(1); } else if (fps > 40) perf.low = Math.min(perf.low, 3);
+      if (fps < 24 && !dbg.run) { perf.low++; if (perf.low === 2) R.setShadows(false); else if (perf.low === 4) R.limitDpr(1); } else if (fps > 40) perf.low = Math.min(perf.low, 3);
     }
   }
   var perf = { n: 0, t: 0, low: 0 };
@@ -545,6 +562,8 @@
       OS.setFloor(to, { keepPlayer: true }); C.placePlayer(to, plan.lift ? { x: plan.lift.x, z: plan.lift.z } : 'lobby');
     };
     if (dbg.theme) document.documentElement.setAttribute('data-theme', dbg.theme);
+    OS.setQuality(dbg.quality || OS.store.get('quality', 'default'), false);
+    if (!document.documentElement.getAttribute('data-quality')) OS.setQuality('default', false);      // a stored name nobody knows any more
     R.setTheme(OS.theme());
     Sat.setColorBy(OS.store.get('flowcolor', 'none'));
     Sat.setViaLift(!!OS.store.get('flowlift', false));

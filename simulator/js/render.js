@@ -32,6 +32,14 @@
   var mode = 'stack', floorSel = 0;
   var shadowsOn = true;
   var fontsReady = false, hemiBase = 0.7;
+  /* Speed against quality (OS.setQuality in js/main.js). 'default' is the look the simulator was made with; the two others draw
+     the same scene with less work.
+     dpr: the most pixels per CSS pixel on a sharp screen.
+     soft: three's soft shadow filter for every pixel; without it only along the edges of the shadows (see lightFilter).
+     every: while only people move, shadows are worked out again every n-th frame. 0: only when the building itself changes, and
+     people cast a soft stain on the floor instead of a real shadow (see stains). */
+  var QUALITY = { fastest: { dpr: 1.25, soft: false, every: 0 }, faster: { dpr: 1.5, soft: false, every: 3 }, 'default': { dpr: 2, soft: true, every: 1 } };
+  var quality = QUALITY['default'], sinceShade = 0, stains = null, stainTex = null, canSkip = false;
 
   /* ------------------------------------------------------------------ setup */
   R.init = function (cv) {
@@ -39,6 +47,7 @@
     renderer = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
+    canSkip = lightFilter();
     scene = new T.Scene();
     camera = new T.PerspectiveCamera(35, 1, 0.5, 2400);
     hemi = new T.HemisphereLight(0xffffff, 0xcfd6dd, 0.78);
@@ -90,14 +99,41 @@
 
   R.resize = function () {
     var w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
-    var dpr = Math.min(window.devicePixelRatio || 1, R.maxDpr || 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, R.maxDpr || 2, quality.dpr);
     if (w === size.w && h === size.h && dpr === size.dpr) return;
     size.w = w; size.h = h; size.dpr = dpr;
     renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
   };
   R.size = function () { return size; };
-  R.setQuality = function (maxDpr) { R.maxDpr = maxDpr; R.resize(); };
+  R.limitDpr = function (max) { R.maxDpr = max; R.resize(); };      // a computer that cannot keep up (js/main.js)
+
+  /* ------------------------------------------------------------------ speed against quality */
+  R.setQuality = function (id) {
+    var q = QUALITY[id] || QUALITY['default'], type = q.soft || !canSkip ? T.PCFSoftShadowMap : T.BasicShadowMap, k;
+    quality = q; R.maxDpr = 0; sinceShade = 0;
+    renderer.shadowMap.autoUpdate = q.every === 1; staleShadows();
+    if (renderer.shadowMap.type !== type) { renderer.shadowMap.type = type; for (k in mats) if (mats[k].isMeshLambertMaterial) mats[k].needsUpdate = true; }
+    if (people) people.castShadow = q.every > 0;
+    R.resize();
+  };
+  /* something that casts a shadow has moved: they are worked out again with the next frame */
+  function staleShadows() { renderer.shadowMap.needsUpdate = true; }
+  /* The soft shadow filter reads the map 16 times for every pixel, although nearly all of them are either fully lit or fully in
+     shade. For the faster options three's plain filter, which the default look does not use, is replaced: five readings spread
+     over the same area first (one in each of its rows and columns, so that thin lines are not missed), and the soft filter
+     itself only where they disagree, so along the edges. */
+  function lightFilter() {
+    var c = T.ShaderChunk.shadowmap_pars_fragment, plain = /shadow\s*=\s*texture2DCompare\(\s*shadowMap\s*,\s*shadowCoord\.xy\s*,\s*shadowCoord\.z\s*\)\s*;/;
+    var soft = c.match(/#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)([\s\S]*?)#elif defined\( SHADOWMAP_TYPE_VSM \)/);
+    if (!soft || !plain.test(c)) return false;
+    function at(x, y) { return 'texture2DCompare( shadowMap, spot + vec2( ' + x + ', ' + y + ' ) * texel, shadowCoord.z )'; }
+    var first = 'vec2 texel = vec2( 1.0 ) / shadowMapSize, spot = shadowCoord.xy - fract( shadowCoord.xy * shadowMapSize + 0.5 ) * texel;\n'
+      + 'float five = texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z ) + ' + [at('-1.0', '0.0'), at('0.0', '2.0'), at('1.0', '-1.0'), at('2.0', '1.0')].join(' + ') + ';\n'
+      + 'if ( five < 0.5 ) shadow = 0.0;\nelse if ( five < 4.5 ) {' + soft[1] + '}';
+    T.ShaderChunk.shadowmap_pars_fragment = c.replace(plain, function () { return first; });
+    return true;
+  }
 
   /* ------------------------------------------------------------------ atlases */
   function Atlas(w, h) {
@@ -352,6 +388,7 @@
   }
   function showShell() {
     if (!L) return;
+    staleShadows();
     var still = trans.t >= 1, n = L.floors.length, real = L.floorH * R.gap(), open = false;
     function joined(i) { return still && stacked() && Math.abs(gapAbove(i) - real) < 0.02; }
     tiles.forEach(function (t) {
@@ -380,6 +417,7 @@
 
   /* the sliding doors: they open for the player, from either side */
   function placeLeaves() {
+    staleShadows();
     tiles.forEach(function (t) {
       if (!t.leaves) return;
       var e = t.plan.entry, w = e.w / 2;
@@ -715,9 +753,46 @@
     peopleCap = moverBase + movers.length;
     people = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mats.people, peopleCap);
     people.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    people.castShadow = true; people.receiveShadow = true; people.frustumCulled = false;
+    people.castShadow = quality.every > 0; people.receiveShadow = true; people.frustumCulled = false;
     scene.add(people);
+    if (stains) { scene.remove(stains); stains.dispose(); stains = null; }
     colorPeople();
+  }
+  /* The fastest option leaves people out of the shadow map. Each of them gets a soft stain on the floor instead, as long and as
+     dark as their shadow and pointing the way it falls. */
+  function stainMesh() {
+    if (!stainTex) {
+      var c = document.createElement('canvas'), g; c.width = 64; c.height = 32; g = c.getContext('2d');
+      var put = g.createImageData(64, 32), i, j, u, v, a;
+      for (j = 0; j < 32; j++) for (i = 0; i < 64; i++) {            // a rounded bar with soft edges, the feet at the left
+        u = (i + 0.5) / 64; v = Math.abs((j + 0.5) / 32 - 0.5) * 2;
+        a = OS.clamp((1 - v) / 0.55, 0, 1) * OS.clamp(u / 0.12, 0, 1) * OS.clamp((1 - u) / 0.2, 0, 1);
+        put.data[(j * 64 + i) * 4 + 3] = Math.round(255 * a * a * (3 - 2 * a));
+      }
+      g.putImageData(put, 0, 0); stainTex = new T.CanvasTexture(c); stainTex.flipY = false;
+    }
+    if (!mats.stain) mats.stain = new T.MeshBasicMaterial({ map: stainTex, color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    var q = new T.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); q.translate(0.5, 0, 0);      // lies flat and reaches from 0 to 1 along x
+    stains = new T.InstancedMesh(q, mats.stain, world.people.length + 1);
+    stains.instanceMatrix.setUsage(T.DynamicDrawUsage); stains.frustumCulled = false; stains.renderOrder = 1; stains.castShadow = stains.receiveShadow = false;
+    scene.add(stains);
+  }
+  function updateStains() {
+    var on = quality.every === 0 && shadowsOn && !xray.ids && !(R.walls && mode === 'walk') && !!people && !!world && !!OS.Sim.ents;      // under a ceiling there is no sun, and in the see-through building no shadows
+    if (stains) stains.visible = on;
+    if (!on) return;
+    if (!stains) stainMesh();
+    var dx = sun.target.position.x - sun.position.x, dy = sun.position.y - sun.target.position.y, dz = sun.target.position.z - sun.position.z, flat = Math.sqrt(dx * dx + dz * dz), c = dx / flat, s = -dz / flat, slope = flat / dy;
+    var a = stains.instanceMatrix.array, ents = OS.Sim.ents, n = ents.length, pl = OS.Sim.player, i, e;
+    function lay(o, x, y, z, high) {                                  // high: how tall the body is that casts it
+      if (!high) { for (var k = 0; k < 16; k++) a[o + k] = 0; return; }
+      var len = high * slope + 0.36, wide = 0.66;
+      a[o] = c * len; a[o + 1] = 0; a[o + 2] = -s * len; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = s * wide; a[o + 9] = 0; a[o + 10] = c * wide; a[o + 11] = 0; a[o + 12] = x - c * 0.2; a[o + 13] = y + 0.045; a[o + 14] = z + s * 0.2; a[o + 15] = 1;
+    }
+    for (i = 0; i < n; i++) { e = ents[i]; lay(i * 16, e.wx, e.wy, e.wz, !e.vis || e.pose === 'lie' ? 0 : e.pose === 'sit' ? 1.05 : 1.6); }
+    lay(n * 16, pl ? pl.wx : 0, pl ? pl.wy : 0, pl ? pl.wz : 0, pl && pl.active && !pl.hide && !(pl.y > 0.05) && tiles[pl.tile] ? 1.6 : 0);
+    stains.instanceMatrix.needsUpdate = true;
   }
 
   var SKIN = ['skinA', 'skinA', 'skinB', 'skinB', 'skinC', 'skinD'], HAIR = ['hairA', 'hairA', 'hairB', 'hairB', 'hairC', 'hairD', 'hairE'];
@@ -896,8 +971,9 @@
     var big = flatLay(mode) || stacked() ? 4096 : 2048;
     sun.shadow.mapSize.set(big, big);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    staleShadows();
   }
-  R.setShadows = function (on) { shadowsOn = !!on; sun.castShadow = shadowsOn; renderer.shadowMap.needsUpdate = true; mats.opaque.needsUpdate = true; mats.flat.needsUpdate = true; mats.people.needsUpdate = true; mats.ground.needsUpdate = true; };
+  R.setShadows = function (on) { shadowsOn = !!on; sun.castShadow = shadowsOn && !xray.ids; renderer.shadowMap.needsUpdate = true; mats.opaque.needsUpdate = true; mats.flat.needsUpdate = true; mats.people.needsUpdate = true; mats.ground.needsUpdate = true; };
 
   /* ------------------------------------------------------------------ projection and picking */
   /* world point -> css pixels. Returns false when behind the camera. out: { x, y, d } */
@@ -1100,7 +1176,8 @@
     if (flip !== R._flip) { R._flip = flip; tiles.forEach(function (t) { if (t.decal) t.decal.visible = !flip; if (t.decalFlip) t.decalFlip.visible = flip; }); }
     camera.updateMatrixWorld();
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    updatePeople(time); updateXray();
+    updatePeople(time); updateXray(); updateStains();
+    if (quality.every > 1 && (moved || ++sinceShade >= quality.every)) { sinceShade = 0; staleShadows(); }
     if (clouds && !OS.reducedMotion()) clouds.position.x = ((time * 1.4) % 240) - 120;
     labelN = 0; labelN2 = 0; labelN0 = 0;
     if (world) {
