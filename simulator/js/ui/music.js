@@ -1207,12 +1207,14 @@
         + '<output class="mu-vol__val mu-sfx__val num"></output></div>'
         + '<p class="mu-note mu-sfx__note"></p>';
     }
+    if (OS.Voice && OS.Voice.chooser) h += '<div class="mu-voice"></div>';     // simple or natural voices (js/ui/voice-natural.js)
     if (U.keys) h += '<p class="mu-keys"><kbd>M</kbd><span>play or pause</span><kbd>N</kbd><span>next track</span></p>';
     h += '</section>';
     U.layer = doc.createElement('div');
     U.layer.className = 'mu-layer';
     U.layer.hidden = true;
     U.layer.innerHTML = h;
+    if (OS.Voice && OS.Voice.chooser) OS.Voice.chooser(U.layer.querySelector('.mu-voice'));
     U.pop = U.layer.querySelector('.mu-pop');
     U.layer.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-mu]') : null, a;

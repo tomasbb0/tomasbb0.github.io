@@ -860,6 +860,7 @@
       onsentence: function (e) { if (S !== s || s.vTok !== tok || !e) return; s.vSent = Math.max(s.vSent, e.end); s.vSentDue = s.vT + (e.end - e.char) * 80 / rate + 2500; },
       onboundary: function (e) { if (S !== s || s.vTok !== tok || !e) return; s.vB = true; s.vCap = Math.max(s.vCap, e.end > e.char ? e.end : e.char + 1); s.vCapT = s.vT; },
       onend: function (r) { if (S === s && s.vTok === tok) voiceOver(s, !!(r && r.ok)); } });
+    if (ok && S === s && s.queue && s.queue[s.idx + 1]) hook('Voice', 'prepare', s.queue[s.idx + 1].text, { voice: s.p.voice, seed: s.p.seed, rate: rate });   // the line after this one is made while this one is said
     if (!ok && S === s && s.vTok === tok && s.vOn) { s.vOn = false; mumble(s); }
     else if (ok && S === s && s.vOn) hook('Sim', 'arms', s.id, 'talk');     // also for a line shown all at once (previous, next)
   }

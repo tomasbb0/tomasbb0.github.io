@@ -491,6 +491,9 @@
     try { var u = new Utter(' '); u.volume = 0; u.rate = 2; synth.speak(u); } catch (e) { /* refused: the first line will find out */ }
   };
 
+  /* how a line is cut, spelled out and varied: js/ui/voice-natural.js speaks by the same rules */
+  Voice.parts = { chunks: chunks, back: back, vary: vary };
+
   if (!api) return;
 
   /* voices arrive late in Chrome and on Android, and not every browser says when */
