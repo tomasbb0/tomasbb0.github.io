@@ -499,6 +499,9 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-you .ico { color: var(--accent); flex: none; margin-top: 1px; }
 .hud-shadow { display: grid; gap: 6px; }
 .hud-shadow__btn { width: 100%; height: 38px; font-size: 14px; }
+.hud-shadow__hl { width: 100%; height: 34px; justify-content: center; gap: 8px; font-size: 13px; }
+.hud-shadow__hl[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.hud[data-mode="map"] .hud-shadow__hl { display: none; }      /* on the satellite map a click on a person already lights up their lines */
 .hud-shadow__note { color: var(--ink-2); font-size: var(--fs-small); line-height: 1.4; }
 .hud-walk { grid-area: view; align-self: end; display: none; flex-direction: column; gap: 2px; padding: 4px; }
 .hud[data-mode="walk"] .hud-walk { display: flex; }

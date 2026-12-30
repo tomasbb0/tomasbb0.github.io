@@ -389,7 +389,9 @@
         + fact('AI could take', '<span class="num">' + esc(OS.fmtNum(pot.hours)) + ' h a week</span><span class="hud-rough">' + Math.round(pot.pct * 100) + '%</span>', true) + '</dl>';
     }
     if (p.isYou) h += '<div class="hud-sec hud-you">' + ico('flag', 16) + '<span><b>' + esc(p.youNote || 'Your future seat') + '.</b> This is the position you are heading for. Shadow it to see the job from the inside.</span></div>';
+    var hlOn = !!(OS.highlighted && OS.highlighted() === p.id);
     h += '<div class="hud-sec hud-shadow"><button type="button" class="btn btn--primary hud-shadow__btn" data-hud="shadow"' + (has('Shadow', 'start') ? '' : ' disabled') + '>' + ico('users', 17) + 'Shadow ' + esc(p.first) + '</button>'
+      + (p.outside ? '' : '<button type="button" class="btn hud-shadow__hl" data-hud="highlight" aria-pressed="' + (hlOn ? 'true' : 'false') + '" title="Everything turns to glass except ' + esc(p.first) + ', the documents to and from ' + esc(p.first) + ', the people at the other end and what they work at. Click again to end it.">' + ico('route', 16) + 'Highlight workflows</button>')
       + '<p class="hud-shadow__note">' + esc(p.first) + ' walks you through the job, shows the laptop and explains what slows the work down.</p></div>';
     h += nowHtml(p);
     h += '<div class="hud-sec hud-rel"><div class="kicker">Reports to</div>'
@@ -1059,6 +1061,7 @@
       case 'guide': closeMenu(false); openGuide(); break;
       case 'start': if (has('Atlas', 'openMap')) OS.Atlas.openMap({}); else Hud.showStart(); break;
       case 'shadow': p = selected(); if (p && OS.shadow) OS.shadow(p.id); break;
+      case 'highlight': p = selected(); if (p && OS.highlightPerson) OS.highlightPerson(p.id); break;
       case 'walk-fly': if (OS.camera) OS.camera('fly'); break;
       case 'walk-view': if (OS.camera) OS.camera('view'); break;
       case 'walk-all': if (OS.setWalkAll && OS.Render) OS.setWalkAll(!OS.Render.walkAll); break;
@@ -1191,6 +1194,10 @@
     bus.on('mode:changed', syncMode);
     bus.on('theme:changed', syncTheme);
     bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); syncFlowsBtn(); layoutSoon(); });
+    bus.on('filter:changed', function () {                              // the card's Highlight workflows button follows what is shown
+      var b = R.root && R.root.querySelector('[data-hud="highlight"]'), p = selected();
+      if (b) b.setAttribute('aria-pressed', p && OS.highlighted && OS.highlighted() === p.id ? 'true' : 'false');
+    });
     bus.on('flowcolor:changed', function () { renderFlowKey(); layoutSoon(); });
     bus.on('walk:lift', function (m) { if (m && m.inside) { if (!S.liftQuiet && !S.riding) openLift(); } else { S.liftQuiet = false; closeLift(); } });
     bus.on('walk:liftask', function () { S.liftQuiet = false; if (liftOpen()) closeLift(); else openLift(); });

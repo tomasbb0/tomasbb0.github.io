@@ -107,6 +107,7 @@
   OS.selectPerson = function (id, opts) {
     if (!OS.world) return;
     if (id != null && !OS.world.people[id]) id = null;
+    if (focusBack !== undefined && st.flowFilter && st.flowFilter.glass && st.flowFilter.personId !== (id == null ? null : +id)) endFocus();   // "Highlight workflows" belongs to one person
     st.selectedId = id == null ? null : +id;
     R.setSelected(st.selectedId);
     Sat.pin(null);
@@ -181,6 +182,20 @@
     var b = focusBack; Sat.pin(null); applyFilter(b.f, b.picked, undefined); return true;
   }
   OS.focusFlow = function (id) { var f = OS.world && OS.world.flows[id]; if (f) pickFlow(f); };
+  /* "Highlight workflows" on a person's card, in the views of the building: that person, every hand-off to and from them,
+     whoever is at the other end and what all of them work at stay solid; the rest turns to glass. The same call again, a
+     click on anything else or the cross on the Workflows bar ends it and gives back what was shown before. */
+  OS.highlightPerson = function (id) {
+    var w = OS.world; if (!w || id == null || !w.people[id] || st.mode === 'map') return false;
+    id = +id;
+    if (OS.highlighted() === id) { endFocus(); return false; }
+    var n = 0; w.flows.forEach(function (fl) { if (fl.fromId === id || fl.toId === id) n++; });
+    if (!n) { toast(w.people[id].first + ' sends and receives no documents at this company size.', 'No workflows'); return false; }
+    Sat.pin(null);
+    applyFilter({ personId: id, glass: true }, true, focusBack !== undefined ? focusBack : { f: st.flowFilter, picked: walkFlows });
+    return true;
+  };
+  OS.highlighted = function () { return focusBack !== undefined && st.flowFilter && st.flowFilter.glass && st.flowFilter.personId != null ? st.flowFilter.personId : null; };
   OS.focusedFlow = function () { return focusBack !== undefined && st.flowFilter ? st.flowFilter.flowId : null; };
   /* the cross on the Workflows bar: a singled-out document gives back what was shown before, anything else clears */
   OS.clearFlows = function () { if (!endFocus()) applyFilter(null, false, undefined); };
@@ -193,6 +208,9 @@
     var f = st.flowFilter, ids = null, w = OS.world;
     if (f && w && (st.mode === 'walk' || st.mode === 'stack' || st.mode === 'floor') && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) {
       var list = f.flowId != null ? [f.flowId] : f.wfId && w.workflows[f.wfId] ? w.workflows[f.wfId].flows : null;
+      if (!list && f.glass && f.personId != null && w.people[f.personId]) {      // one person: every document they send or receive
+        list = []; w.flows.forEach(function (fl) { if (fl.fromId === f.personId || fl.toId === f.personId) list.push(fl.id); });
+      }
       if (list) {
         var seen = {}; ids = [];
         list.forEach(function (fid) { var fl = w.flows[fid]; if (!fl) return; [fl.fromId, fl.toId].forEach(function (id) { if (id != null && !seen[id] && w.people[id]) { seen[id] = 1; ids.push(id); } }); });
@@ -522,6 +540,7 @@
     Sat.setColorBy(OS.store.get('flowcolor', 'none'));
     Sat.setViaLift(!!OS.store.get('flowlift', false));
     if (OS.store.get('walls', false)) setTimeout(function () { OS.setWalls(true); }, 0);      // the outer walls stay as they were left
+    OS.bus.on('shadow:started', function () { if (OS.highlighted() != null) endFocus(); });
     ['filter:changed', 'mode:changed', 'shadow:started', 'shadow:ended', 'world:built'].forEach(function (ev) { OS.bus.on(ev, function () { setTimeout(syncXray, 0); }); });
     if (saved.game && OS.Game && OS.Game.setState) { try { OS.Game.setState(saved.game); } catch (e) { /* ignore */ } }
     if (saved.atlas && OS.Atlas && OS.Atlas.setState) { try { OS.Atlas.setState(saved.atlas); } catch (e) { /* ignore */ } }
