@@ -197,7 +197,7 @@
             manual: {
               steps: [
                 'Walk the return lane and note which cars arrived and how dirty they are',
-                'Check the reservation list to see which car groups are due out first',
+                'Check the reservations to see which car groups are due out first and hold back retired cars',
                 'Radio the wash bay and the service agents with the order of cars',
                 'Refuel or recharge, wash, vacuum and quality check the car',
                 'Park it on the ready line, hang the keys and update the status in the system'
@@ -220,6 +220,8 @@
             saving: { pct: 26, perWeek: 'about 5 hours per fleet service agent' },
             basis: 'Estimate. No published benchmark for rental lot dispatch. Based on removing the walking, radio calls and status typing (about 9 of 34 minutes). Wash and refuel time does not change.',
             flows: [
+              { doc: 'Weekend car plan', from: 'counter_trainee', to: 'lot_planner', what: 'Reservations from Friday to Sunday by car group and hour, to agree which cars are washed first.' },
+              { doc: 'Defleet collection notice', from: 'fleet_prep', to: 'lot_planner', what: 'Retired cars to hold back from the ready line and the day each one is collected for sale.' },
               { doc: 'Turnaround job', from: 'lot_planner', to: 'lot_service', what: 'Which car to fetch, what it needs (fuel, wash, child seat) and when it is due out.' },
               { doc: 'Wash order', from: 'lot_service', to: 'lot_prep', what: 'A car delivered to the wash bay with its cleaning level and due time.' },
               { doc: 'Ready car notice', from: 'lot_planner', to: 'counter_agent', what: 'Unit number, parking space and key location of a car that is clean, fueled and ready to rent.' },
@@ -321,10 +323,12 @@
             basis: 'Estimate. Based on digital check-in as run by the largest renters (IDVerse and Incode case studies) and a counter transaction of 10 to 15 minutes. Incode, citing IDScan.net: fake ID attempts at rental and dealer counters rose 21% in 2025.',
             flows: [
               { doc: 'Reservation', from: 'svc_sales', to: 'counter_agent', what: 'Car group, dates, rate and extras booked, waiting at the branch for pick-up.' },
+              { doc: 'Skip-the-counter list', from: 'counter_loyalty', to: 'counter_gate', what: 'Members who go straight to their car today, with the license check done and the unit number.' },
               { doc: 'Driver license and payment card', from: 'sh_renter', to: 'counter_agent', what: 'Proof of who is driving and a card for the deposit and the charges.' },
               { doc: 'Deposit override request', from: 'counter_agent', to: 'counter_bm', what: 'Asks to accept a debit card or a lower deposit outside the standard rules.' },
               { doc: 'Rental agreement', from: 'counter_agent', to: 'sh_renter', what: 'The contract: car, dates, rate, cover, excess, fuel terms and the condition at checkout.' },
-              { doc: 'Checkout record', from: 'counter_gate', to: 'lot_planner', what: 'Which unit left, at what time, with what mileage and fuel, so the ready line is updated.' }
+              { doc: 'Checkout record', from: 'counter_gate', to: 'lot_planner', what: 'Which unit left, at what time, with what mileage and fuel, so the ready line is updated.' },
+              { doc: 'Counter wait time study', from: 'counter_trainee', to: 'counter_head', what: 'Minutes in line and at the counter by hour, with one idea to shorten the wait at the next flight bank.' }
             ]
           },
           {
@@ -337,7 +341,7 @@
                 'Check whether the car is needed for another reservation',
                 'Recalculate the price for the new return date and explain it',
                 'Amend the rental agreement and take a new card authorization',
-                'For an exchange, pick a replacement car and move the contract to the new unit'
+                'For an exchange or a subscription swap, pick the next car and move the contract to it'
               ],
               time: { value: 15, unit: 'min', per: 'request' },
               pain: 'A simple date change takes the same counter time as a real problem with the car.'
@@ -357,9 +361,12 @@
             saving: { pct: 67, perWeek: 'about 4 hours per rental sales agent' },
             basis: 'Estimate. Based on one large US renter that pilots reservation changes and extensions through its Decagon agent (November 2026) and says AI handles nearly three quarters of its US inbound chats and calls. No resolution rate is published.',
             flows: [
+              { doc: 'Upgrade and exchange policy', from: 'counter_head', to: 'counter_bm', what: 'When an upgrade or a replacement car is free and when it is charged, by car group.' },
               { doc: 'Extension request', from: 'sh_renter', to: 'counter_agent', what: 'The renter asks for more days on an open rental agreement.' },
               { doc: 'Availability check', from: 'counter_agent', to: 'rev_capacity', what: 'Asks whether the car can stay out or is needed for a booked reservation.' },
               { doc: 'Amended rental agreement', from: 'counter_agent', to: 'sh_renter', what: 'New return date and new total on the same terms, accepted by the renter.' },
+              { doc: 'Subscription swap request', from: 'sh_renter', to: 'counter_loyalty', what: 'A subscriber asks to change the monthly car for another car group from a set date.' },
+              { doc: 'Swap car booking', from: 'counter_loyalty', to: 'lot_planner', what: 'Which car the subscriber gets next, when it must be ready and when the old one comes back.' },
               { doc: 'Vehicle exchange form', from: 'counter_sr', to: 'shop_jr_repair', what: 'The faulty unit, the reported problem and the replacement unit given to the renter.' }
             ]
           },
@@ -386,7 +393,7 @@
                 { by: 'ai', text: 'Extension is offered and paid in the same conversation and the agreement is updated' },
                 { by: 'ai', text: 'Contact log, payments and the live car location are gathered into one case file' },
                 { by: 'human', text: 'Branch manager checks every file for unkeyed extensions before a formal demand goes out' },
-                { by: 'human', text: 'Only a manager signs a police report, after checking the whole record again' }
+                { by: 'human', text: 'A police report needs two managers: branch and area manager both check the whole record' }
               ],
               time: { value: 12, unit: 'min', per: 'overdue car' }
             },
@@ -397,6 +404,7 @@
               { doc: 'Return reminder', from: 'counter_sr', to: 'sh_renter', what: 'Asks the renter to bring the car back or extend, and states the daily charge until then.' },
               { doc: 'Vehicle location request', from: 'counter_sr', to: 'rev_capacity', what: 'Asks where the telematics unit last saw a car whose renter cannot be reached.' },
               { doc: 'Overdue case file', from: 'counter_sr', to: 'counter_bm', what: 'Agreement, payments, every contact attempt and the car location, for a decision.' },
+              { doc: 'Police report approval', from: 'counter_bm', to: 'counter_head', what: 'A case file ready for the police, for a second manager to check for missed extensions and payments.' },
               { doc: 'Unreturned vehicle report', from: 'counter_bm', to: 'sh_authority', what: 'Reports a car as not returned after the legal waiting period, with the full case file.' }
             ]
           }
@@ -514,7 +522,7 @@
             manual: {
               steps: [
                 'Send photos and the damage report to one or two body shops',
-                'Wait for estimates and compare parts, labor hours and paint by hand',
+                'Wait for estimates and compare parts, labor hours and paint with the agreed rates by hand',
                 'Phone the body shop to question lines that look too high',
                 'Approve the repair, arrange collection and note the expected return date',
                 'Check the invoice against the approved estimate when the car comes back'
@@ -537,6 +545,7 @@
             saving: { pct: 68, perWeek: 'about 6 hours per junior repair manager' },
             basis: 'Estimate. Based on Fleetio Service Advisor (open beta since March 2026), which approves routine repair orders inside a set amount and flags the rest; vendor-reported 16% fewer hours in the shop. Photo estimating is proven mainly in insurance (Tractable, CCC).',
             flows: [
+              { doc: 'Body shop rate agreement', from: 'shop_head', to: 'sh_bodyshop', what: 'Agreed labor rates, paint prices and repair times that every estimate is checked against.' },
               { doc: 'Repair request', from: 'shop_jr_repair', to: 'sh_bodyshop', what: 'Photos, damage report and chassis number, asking for an estimate and a repair slot.' },
               { doc: 'Repair estimate', from: 'sh_bodyshop', to: 'shop_jr_repair', what: 'Parts, labor hours, paint and the number of days the repair will take.' },
               { doc: 'Estimate for claim file', from: 'shop_jr_repair', to: 'shop_assessor', what: 'The agreed repair cost, needed to charge the renter or an insurer.' },
@@ -863,9 +872,11 @@
             flows: [
               { doc: 'Demand forecast', from: 'rev_mgr', to: 'fleet_analyst', what: 'Expected rental days by branch, car group and month, with the risk of selling out.' },
               { doc: 'Holding cost update', from: 'tfp_controller', to: 'fleet_analyst', what: 'Depreciation, interest and insurance per car per month, and the room left on the financing line.' },
+              { doc: 'Resale value forecast', from: 'fleet_mgr', to: 'fleet_analyst', what: 'Expected sale price by model and month, from auction results and market listings, for the cars the plan will sell.' },
               { doc: 'Draft fleet plan', from: 'fleet_analyst', to: 'fleet_head', what: 'Cars to buy, move and sell each month, with the cost of each scenario.' },
               { doc: 'Fleet plan', from: 'fleet_head', to: 'cbo', what: 'The agreed plan and the buying budget, for signature.' },
-              { doc: 'Defleet targets', from: 'fleet_head', to: 'fleet_remarketing', what: 'How many cars of each car group must leave the fleet in each month.' }
+              { doc: 'Defleet targets', from: 'fleet_head', to: 'fleet_remarketing', what: 'How many cars of each car group must leave the fleet in each month.' },
+              { doc: 'Defleet progress list', from: 'fleet_prep', to: 'fleet_mgr', what: 'Cars collected, stripped and photographed against the monthly target, and the ones still at the branches.' }
             ]
           },
           {
@@ -1045,6 +1056,7 @@
             saving: { pct: 70, perWeek: 'about 9 hours per pricing analyst' },
             basis: 'Estimate. No vendor publishes analyst time saved. Based on automating rate shopping, comparison and loading. RateGain launched Rev-AI Clarity, an assistant that explains each price recommendation, in December 2025. Strategy and exceptions stay human.',
             flows: [
+              { doc: 'Rate shop sheet', from: 'rev_intern', to: 'rev_analyst', what: 'Competitor prices by branch, car group, pick-up date and rental length, collected this morning.' },
               { doc: 'Fleet availability forecast', from: 'rev_capacity', to: 'rev_analyst', what: 'Rentable cars per branch and car group for the coming weeks.' },
               { doc: 'Rate change proposal', from: 'rev_analyst', to: 'rev_mgr', what: 'A price move outside the guardrails, with competitor rates and booking pace.' },
               { doc: 'Rate and availability update', from: 'rev_analyst', to: 'sh_ota', what: 'New prices and open or closed car groups, loaded to the comparison sites.' },
@@ -1083,7 +1095,9 @@
             saving: { pct: 55, perWeek: 'about 5.5 hours per capacity planner' },
             basis: 'Estimate. No published benchmark for branch transfers. Based on automating counting, matching and job booking, a little over half of the planning time. The driving does not change, and telematics and relocation vendors publish no time savings.',
             flows: [
+              { doc: 'Out-of-service list', from: 'shop_head', to: 'rev_capacity', what: 'Cars off rent, what each one waits for and the day it should be back, so planners count only rentable cars.' },
               { doc: 'Fleet position report', from: 'rev_capacity', to: 'rev_head', what: 'Cars on rent, idle, in the workshop and in transit at each branch this morning.' },
+              { doc: 'Booking pace chart', from: 'rev_intern', to: 'rev_capacity', what: 'Reservations per branch against the same week last year, to see where cars will run short first.' },
               { doc: 'Transfer order', from: 'rev_capacity', to: 'lot_planner', what: 'Which cars go to which branch, by when, and whether drivers or a truck take them.' },
               { doc: 'Transfer driver job', from: 'lot_planner', to: 'lot_driver', what: 'Unit, destination branch, route and the ride back for one transfer drive.' },
               { doc: 'One-way rate request', from: 'rev_capacity', to: 'rev_analyst', what: 'Asks for a cheaper one-way price toward the short branch so that renters move the cars.' },
@@ -1388,7 +1402,7 @@
             trigger: 'Marketing, pricing or a branch asks for a change to the website, the app or the rental system.',
             manual: {
               steps: [
-                'Turn the request into a ticket and clarify what is needed in two or three meetings',
+                'Rank the requests, turn each into a ticket and clarify what is needed in two or three meetings',
                 'Read the existing code and write the change and its tests by hand',
                 'Open a pull request and wait for a colleague to review it',
                 'Test the booking funnel by hand on web, iOS and Android',
@@ -1414,6 +1428,7 @@
             flows: [
               { doc: 'Tracking change request', from: 'mkt_martech', to: 'tfp_eng_mgr', what: 'A new conversion event or consent rule that the website and the app must send.' },
               { doc: 'Data pipeline change request', from: 'mkt_ai_automation', to: 'tfp_platform', what: 'A new table or API permission the marketing pipelines need, with the data owner named.' },
+              { doc: 'Change priority list', from: 'tfp_head', to: 'tfp_eng_mgr', what: 'What gets built next and what has to wait, among the requests from marketing, pricing and the branches.' },
               { doc: 'Ticket with acceptance criteria', from: 'tfp_eng_mgr', to: 'tfp_engineer', what: 'What to build, how it will be tested and which teams must sign off.' },
               { doc: 'Rate display check', from: 'tfp_engineer', to: 'rev_analyst', what: 'Asks pricing to confirm that prices and fees show correctly before a funnel change ships.' },
               { doc: 'Pull request', from: 'tfp_engineer', to: 'tfp_platform', what: 'The code change with its tests, for review and release through the pipeline.' },
@@ -1443,7 +1458,7 @@
                 { by: 'ai', text: 'Differences are sorted by cause: no-show, extension, upgrade, cancellation, rate' },
                 { by: 'ai', text: 'Dispute list is drafted with the agreement and the invoice attached to each line' },
                 { by: 'human', text: 'Accountant checks the unusual lines and sends the disputes to the broker' },
-                { by: 'human', text: 'Controller agrees write-offs and settles old items with the broker' }
+                { by: 'human', text: 'Controller settles old items with the broker and gets every write-off signed off' }
               ],
               time: { value: 2, unit: 'h', per: 'broker statement' }
             },
@@ -1455,6 +1470,7 @@
               { doc: 'Voucher dispute list', from: 'tfp_accountant', to: 'sh_ota', what: 'Lines where the broker paid too little or took too much commission, with the proof.' },
               { doc: 'Commission invoice', from: 'sh_ota', to: 'tfp_accountant', what: 'What the broker charges for bookings that the renter paid at the counter.' },
               { doc: 'Broker balance report', from: 'tfp_accountant', to: 'tfp_controller', what: 'Open items for each broker and the amounts proposed for write-off.' },
+              { doc: 'Broker write-off approval', from: 'tfp_controller', to: 'tfp_head', what: 'Old broker items that cannot be collected, with the reason and the amount, for sign-off.' },
               { doc: 'Broker performance figures', from: 'tfp_controller', to: 'rev_sales', what: 'Net revenue, commission and no-show rate of each broker, for the next negotiation.' }
             ]
           },
@@ -1489,6 +1505,7 @@
             basis: 'Estimate. Based on Workday figures for its HiredScore and Paradox agents (57% less screening time and far faster interview scheduling, vendor-reported), with interviews, test drives and document checks kept manual.',
             flows: [
               { doc: 'Seasonal headcount approval', from: 'lot_head', to: 'coo', what: 'Extra service agents, preparation agents and drivers for the summer and what they cost, for sign-off.' },
+              { doc: 'Approved hiring budget', from: 'tfp_head', to: 'tfp_people', what: 'Wages, job ads and agency fees the summer hiring may cost, by branch and month.' },
               { doc: 'Seasonal staffing request', from: 'lot_head', to: 'tfp_people', what: 'How many service agents, preparation agents and drivers the branch needs, and from which week.' },
               { doc: 'Candidate shortlist', from: 'tfp_people', to: 'lot_sup', what: 'Screened applicants with license details and the shifts they can work.' },
               { doc: 'Interview feedback', from: 'lot_sup', to: 'tfp_people', what: 'Who to hire after the interview and the test drive, and who not.' },

@@ -230,8 +230,10 @@
             basis: 'Estimate. Based on two US health systems using ambient scribes: one reported 27% less time in notes per appointment with Microsoft Dragon Copilot, the other about 4 minutes saved per patient. Emergency visits may differ from clinic visits.',
             flows: [
               { doc: 'Imaging order', from: 'ed_attending', to: 'dx_rad_tech', what: 'Which scan is needed, of what body part and why, so the right protocol is used.' },
+              { doc: 'Surgical consult request', from: 'ed_resident', to: 'surg_surgeon', what: 'A suspected appendicitis with exam, blood results and scan, asking the surgeon to see the patient now.' },
               { doc: 'Admission request', from: 'ed_attending', to: 'ward_hospitalist', what: 'Asks the inpatient team to take over a patient who is too sick to go home.' },
               { doc: 'Discharge instructions', from: 'ed_rn', to: 'sh_patient', what: 'What was found, how to take the new medication and when to come back.' },
+              { doc: 'Draft emergency note', from: 'ed_resident', to: 'ed_attending', what: 'History, exam and proposed plan written by the resident, for the attending to correct, add to and sign.' },
               { doc: 'Emergency visit note', from: 'ed_attending', to: 'rev_coder', what: 'History, exam, decisions and procedures: the record the bill is coded from.' }
             ]
           }
@@ -332,7 +334,8 @@
               { doc: 'Vital signs round', from: 'ward_cna', to: 'ward_rn', what: 'Blood pressure, pulse, temperature and oxygen level for each patient, with anything abnormal.' },
               { doc: 'Change of condition call', from: 'ward_rn', to: 'ward_hospitalist', what: 'An urgent update when a patient gets worse, given in a fixed situation and background format.' },
               { doc: 'Shift handoff report', from: 'ward_rn', to: 'ward_charge', what: 'Each patient in a few lines for the next shift: status, what changed and what is due.' },
-              { doc: 'Incident report', from: 'ward_rn', to: 'exec_quality_mgr', what: 'A fall, medication error or near miss, written up for the patient safety review.' }
+              { doc: 'Incident report', from: 'ward_rn', to: 'exec_quality_mgr', what: 'A fall, medication error or near miss, written up for the patient safety review.' },
+              { doc: 'Falls and pressure injury review', from: 'exec_quality_mgr', to: 'cno', what: 'Every fall and pressure injury of the month by unit, with the staffing on that shift and what was missed.' }
             ]
           },
           {
@@ -650,7 +653,9 @@
               { doc: 'Critical finding call', from: 'dx_radiologist', to: 'ed_attending', what: 'An urgent phone call about a life-threatening finding, logged with the time and name.' },
               { doc: 'Radiology report', from: 'dx_radiologist', to: 'ed_attending', what: 'Findings, impression and recommended follow-up for the treating physician.' },
               { doc: 'Incidental finding notice', from: 'dx_radiologist', to: 'ward_hospitalist', what: 'An unexpected finding, such as a lung nodule, that must go into the discharge plan.' },
-              { doc: 'Outpatient imaging report', from: 'dx_radiologist', to: 'sh_referrer', what: 'The signed report sent back to the community doctor who ordered the scan.' }
+              { doc: 'Outpatient imaging report', from: 'dx_radiologist', to: 'sh_referrer', what: 'The signed report sent back to the community doctor who ordered the scan.' },
+              { doc: 'Radiation dose log', from: 'dx_rad_tech', to: 'dx_imaging_mgr', what: 'Dose, protocol and repeat scans for each study of the month, for the radiation safety audit.' },
+              { doc: 'Scan backlog report', from: 'dx_imaging_mgr', to: 'dx_head', what: 'Scans still waiting by scanner and urgency, with the outpatient slots moved to clear them.' }
             ]
           },
           {
@@ -829,6 +834,46 @@
               { doc: 'Authorization decision', from: 'sh_insurer', to: 'rx_access', what: 'Approved, denied or more information needed, usually with a reference number.' },
               { doc: 'Coverage approval', from: 'rx_access', to: 'rx_pharmacist', what: 'Confirms the drug is covered so it can be dispensed before the patient leaves.' }
             ]
+          },
+          {
+            id: 'drug_shortage',
+            name: 'Drug shortage and substitution',
+            trigger: 'A wholesaler cannot deliver a drug, or the stock will run out before the next delivery.',
+            manual: {
+              steps: [
+                'Count what is left on the shelves and in the cabinets and work out the days of stock',
+                'Check the shortage lists and call wholesalers for a delivery date',
+                'Search studies and guidelines for a substitute and compare doses, risks and cost',
+                'Agree on the substitute and on which patients keep the original drug',
+                'Email the wards and ask for the order screens and dispensing cabinets to be changed',
+                'Recount the stock every day until normal supply returns'
+              ],
+              time: { value: 9, unit: 'h', per: 'drug in shortage' },
+              pain: 'Several shortages run at once, and prescribers often learn about a substitute only when the pharmacy calls them back.'
+            },
+            ai: {
+              summary: 'AI forecasts the days of stock and drafts the substitution note and the ward notices. Pharmacists choose the substitute.',
+              tools: ['Epic Willow Inpatient', 'Drug shortage monitoring software', 'Claude Opus 5.6 for the evidence summary'],
+              steps: [
+                { by: 'ai', text: 'Days of stock are forecast for each drug from use, deliveries and shortage lists' },
+                { by: 'ai', text: 'Substitution note is drafted with doses, risks and cost, and a source for each statement' },
+                { by: 'human', text: 'Clinical pharmacist checks the note and the Director of Pharmacy approves the substitute' },
+                { by: 'ai', text: 'Ward notices and the list of order screens to change are prepared' },
+                { by: 'human', text: 'Applications manager tests and approves the order screen change before it goes live' }
+              ],
+              time: { value: 5, unit: 'h', per: 'drug in shortage' }
+            },
+            saving: { pct: 44, perWeek: 'about 5 hours across the pharmacy team, at five new shortages a month' },
+            basis: 'Estimate. No vendor figure was used. Based on the steps automated: working out stock days, searching for evidence and writing the notices are a little under half of the hours. Choosing the substitute and changing the orders stay with people.',
+            flows: [
+              { doc: 'Low stock alert', from: 'rx_tech', to: 'rx_supervisor', what: 'Drugs that will run out within a week at the current rate, from the morning count of shelves and cabinets.' },
+              { doc: 'Shortage assessment', from: 'rx_supervisor', to: 'rx_head', what: 'Days of stock left, the units that use the drug and the delivery date the wholesaler gives.' },
+              { doc: 'Substitution proposal', from: 'rx_clinical', to: 'rx_head', what: 'Which drug can replace it, at what dose and for which patients the switch is not safe.' },
+              { doc: 'Substitution notice', from: 'rx_head', to: 'ward_hospitalist', what: 'What to order instead, the new dose and the date the change starts.' },
+              { doc: 'Order screen change request', from: 'rx_head', to: 'it_apps_mgr', what: 'Asks to hide the missing drug in the order screens and offer the approved substitute at the right dose.' },
+              { doc: 'Substitute preparation sheet', from: 'rx_supervisor', to: 'rx_tech', what: 'How to mix, label and double-check the substitute in the clean room until normal supply returns.' },
+              { doc: 'Drug shortage brief', from: 'rx_head', to: 'coo', what: 'Drugs in short supply, the approved substitute for each and the extra cost this month.' }
+            ]
           }
         ]
       },
@@ -965,8 +1010,10 @@
               { doc: 'Operative report', from: 'surg_surgeon', to: 'rev_coder', what: 'What was done in the operating room, the source for the procedure codes.' },
               { doc: 'Coding query', from: 'rev_coder', to: 'ward_hospitalist', what: 'Asks the physician to clarify a diagnosis so it can be coded correctly.' },
               { doc: 'Query response', from: 'ward_hospitalist', to: 'rev_coder', what: 'The physician adds or clarifies the diagnosis in the chart.' },
+              { doc: 'Coding audit result', from: 'rev_billing_mgr', to: 'rev_coder', what: 'Twenty charts checked for accuracy, including ones the engine coded by itself, with each error explained.' },
               { doc: 'Coded encounter', from: 'rev_coder', to: 'rev_biller', what: 'Final diagnosis and procedure codes and the payment group, ready to become a claim.' },
-              { doc: 'Insurance claim', from: 'rev_biller', to: 'sh_insurer', what: 'The bill for the stay: codes, charges, dates and the authorization number.' }
+              { doc: 'Insurance claim', from: 'rev_biller', to: 'sh_insurer', what: 'The bill for the stay: codes, charges, dates and the authorization number.' },
+              { doc: 'Unbilled accounts report', from: 'rev_billing_mgr', to: 'rev_head', what: 'Discharged patients not yet billed, by age and reason, with the amount of money that is waiting.' }
             ]
           },
           {
@@ -1003,6 +1050,7 @@
               { doc: 'Denied claim', from: 'rev_biller', to: 'rev_denials', what: 'A claim the insurer refused, with the reason code and the amount at stake.' },
               { doc: 'Medical records request', from: 'rev_denials', to: 'it_roi', what: 'Asks health records for the chart pages needed to support the appeal.' },
               { doc: 'Appeal letter', from: 'rev_denials', to: 'sh_insurer', what: 'Argues from the chart and the contract why the claim should be paid.' },
+              { doc: 'Write-off request', from: 'rev_denials', to: 'rev_billing_mgr', what: 'A denied claim not worth another appeal, with the amount, the denial history and the reason to stop.' },
               { doc: 'Patient statement', from: 'rev_biller', to: 'sh_patient', what: 'The balance left for the patient after the insurer has paid its share.' },
               { doc: 'Cash collections report', from: 'rev_head', to: 'cfo', what: 'What was billed, paid, denied and written off this month.' }
             ]
@@ -1103,7 +1151,8 @@
               { doc: 'Documentation query', from: 'it_cdi', to: 'ward_hospitalist', what: 'Asks whether a condition shown by labs and treatment should be documented.' },
               { doc: 'Updated progress note', from: 'ward_hospitalist', to: 'it_cdi', what: 'The physician answers the query by documenting the diagnosis, or declines.' },
               { doc: 'DRG reconciliation', from: 'it_cdi', to: 'rev_coder', what: 'Aligns the diagnosis-related group the specialist expects with the one the coder assigned.' },
-              { doc: 'Query response report', from: 'it_cdi', to: 'ward_chief', what: 'Which physicians answer queries late, sent to the service chief each month.' }
+              { doc: 'Query response report', from: 'it_cdi', to: 'ward_chief', what: 'Which physicians answer queries late, sent to the service chief each month.' },
+              { doc: 'Chart deficiency list', from: 'it_him_mgr', to: 'ward_hospitalist', what: 'Charts with a note or an order still unsigned after discharge, and the date each one becomes overdue.' }
             ]
           },
           {
@@ -1140,7 +1189,8 @@
               { doc: 'Patient authorization', from: 'sh_patient', to: 'it_roi', what: 'Signed permission naming who may receive which records and for what dates.' },
               { doc: 'Privacy review request', from: 'it_roi', to: 'it_head', what: 'A request with a doubtful authorization or protected content, sent up for a decision.' },
               { doc: 'Released records', from: 'it_roi', to: 'sh_insurer', what: 'The minimum necessary pages, sent through a secure portal and logged.' },
-              { doc: 'Records for appeal', from: 'it_roi', to: 'rev_denials', what: 'Chart pages the appeals team needs to attach to a denied claim.' }
+              { doc: 'Records for appeal', from: 'it_roi', to: 'rev_denials', what: 'Chart pages the appeals team needs to attach to a denied claim.' },
+              { doc: 'Request turnaround report', from: 'it_roi', to: 'it_him_mgr', what: 'Open record requests by age and requester, with the ones close to the legal deadline marked.' }
             ]
           },
           {
@@ -1176,7 +1226,9 @@
               { doc: 'Service desk ticket', from: 'ed_rn', to: 'it_support', what: 'A locked account, frozen workstation or broken scanner, with location and urgency.' },
               { doc: 'New hire access request', from: 'nsg_recruiter', to: 'it_support', what: 'Start date, job role and unit of a new nurse who needs accounts on day one.' },
               { doc: 'Access approval', from: 'ward_charge', to: 'it_support', what: 'The manager confirms which patient record access the new hire should get.' },
-              { doc: 'Escalated incident', from: 'it_support', to: 'it_analyst', what: 'An application fault the service desk could not fix, with the steps already tried.' }
+              { doc: 'Escalated incident', from: 'it_support', to: 'it_analyst', what: 'An application fault the service desk could not fix, with the steps already tried.' },
+              { doc: 'Change approval request', from: 'it_analyst', to: 'it_apps_mgr', what: 'A fix or a new build, such as a change to the sepsis alert, with its test results, to approve before it goes live.' },
+              { doc: 'Monthly uptime report', from: 'it_head', to: 'cio', what: 'Minutes the health record was down this month, the cause of each outage and how the recovery drill went.' }
             ]
           }
         ]
@@ -1277,7 +1329,8 @@
               { doc: 'Bed assignment', from: 'nsg_flow', to: 'ward_charge', what: 'Which patient is coming to which bed, from where and when.' },
               { doc: 'Transport request', from: 'nsg_flow', to: 'ed_transport', what: 'Move this patient from the emergency department to the assigned bed.' },
               { doc: 'Nurse handoff report', from: 'ed_rn', to: 'ward_rn', what: 'The emergency nurse tells the ward nurse what was done and what is still due.' },
-              { doc: 'Transfer acceptance', from: 'nsg_supervisor', to: 'sh_referrer', what: 'Confirms to an outside doctor that the hospital has a bed for a patient being sent in.' }
+              { doc: 'Transfer acceptance', from: 'nsg_supervisor', to: 'sh_referrer', what: 'Confirms to an outside doctor that the hospital has a bed for a patient being sent in.' },
+              { doc: 'Boarding hours report', from: 'nsg_supervisor', to: 'coo', what: 'How long admitted patients waited in the emergency department this week, by unit and cause.' }
             ]
           },
           {
@@ -1316,7 +1369,8 @@
               { doc: 'Schedule approval', from: 'nsg_head', to: 'nsg_staffing', what: 'Sign-off of the final roster, including planned overtime.' },
               { doc: 'Staffing request', from: 'ward_charge', to: 'nsg_staffing', what: 'The unit is short for the coming shift and asks for a float or extra nurse.' },
               { doc: 'Float assignment', from: 'nsg_supervisor', to: 'ed_charge', what: 'Tells a unit which float nurse is coming to cover a gap this shift.' },
-              { doc: 'Agency shift approval', from: 'nsg_supervisor', to: 'nsg_staffing', what: 'Permission to book an outside agency nurse when no staff nurse can cover.' }
+              { doc: 'Agency shift approval', from: 'nsg_supervisor', to: 'nsg_staffing', what: 'Permission to book an outside agency nurse when no staff nurse can cover.' },
+              { doc: 'Agency contract request', from: 'nsg_head', to: 'cno', what: 'Agency nurses needed for the winter surge by unit and week, with the cost against budget, for approval.' }
             ]
           },
           {
@@ -1329,7 +1383,7 @@
                 'Phone candidates to screen for license, experience and shift preference',
                 'Trade emails to find interview times with busy charge nurses',
                 'Verify the license, certifications and references one by one',
-                'Prepare the offer and the onboarding paperwork'
+                'Prepare the offer, the onboarding paperwork and the orientation plan'
               ],
               time: { value: 7, unit: 'h', per: 'hire' },
               pain: 'Good nurses accept another offer while interviews are still being scheduled.'
@@ -1352,7 +1406,10 @@
               { doc: 'Job requisition', from: 'ward_charge', to: 'nsg_recruiter', what: 'An approved vacancy with the unit, shift pattern and experience needed.' },
               { doc: 'License verification', from: 'sh_regulator', to: 'nsg_recruiter', what: 'The state board confirms an active nursing license with no restrictions.' },
               { doc: 'Candidate shortlist', from: 'nsg_recruiter', to: 'ward_charge', what: 'The screened applicants worth interviewing, with license and experience checked.' },
-              { doc: 'Offer approval', from: 'nsg_head', to: 'nsg_recruiter', what: 'Sign-off on the pay and start date before the offer goes out.' }
+              { doc: 'Pay exception request', from: 'nsg_recruiter', to: 'nsg_hr_mgr', what: 'An offer above the pay band for a critical care nurse, with the reason and what the rest of the unit earns.' },
+              { doc: 'Offer approval', from: 'nsg_head', to: 'nsg_recruiter', what: 'Sign-off on the pay and start date before the offer goes out.' },
+              { doc: 'Orientation plan', from: 'nsg_educator', to: 'ward_charge', what: 'Classes, bedside shifts and skills to sign off for a newly hired nurse, week by week.' },
+              { doc: 'Turnover and exit report', from: 'nsg_hr_mgr', to: 'nsg_head', what: 'Who left and from which unit, the reasons given in exit interviews and the vacancies that follow.' }
             ]
           }
         ]
@@ -1444,6 +1501,7 @@
               { doc: 'Abstracted case file', from: 'exec_abstractor', to: 'exec_quality_mgr', what: 'The answers for each case, with pass or fail on every measure.' },
               { doc: 'Sepsis case feedback', from: 'exec_quality_mgr', to: 'ed_chief', what: 'Which sepsis cases missed the antibiotic or fluid targets, and why.' },
               { doc: 'Quality scorecard', from: 'exec_quality_mgr', to: 'cmo', what: 'Measure results by service, with the cases that failed.' },
+              { doc: 'Submission sign-off', from: 'exec_quality', to: 'exec_quality_mgr', what: 'Approval to send the quarterly quality data, once the failed cases have been checked a second time.' },
               { doc: 'Quality measure submission', from: 'exec_quality_mgr', to: 'sh_regulator', what: 'The required measure results, sent every quarter and published for the public.' }
             ]
           },
@@ -1480,6 +1538,8 @@
               { doc: 'Department report request', from: 'exec_ea', to: 'rev_head', what: 'Asks for the monthly numbers and commentary for the board report.' },
               { doc: 'Revenue cycle report', from: 'rev_head', to: 'exec_analyst', what: 'Claims billed, cash collected, denial rate and days in accounts receivable.' },
               { doc: 'Nurse staffing report', from: 'nsg_head', to: 'exec_analyst', what: 'Vacancies, overtime and agency hours by unit for the month.' },
+              { doc: 'Patient safety report', from: 'exec_quality', to: 'exec_analyst', what: 'Serious events, infection and sepsis results and readiness for an unannounced survey, for the trustees.' },
+              { doc: 'Patient comment summary', from: 'exec_fellow', to: 'exec_analyst', what: 'Survey comments of the month grouped into themes, with how often each theme came up.' },
               { doc: 'Draft board report', from: 'exec_analyst', to: 'cfo', what: 'The assembled report with volumes, quality and finance, for executive edits.' },
               { doc: 'Final board report', from: 'exec_ea', to: 'ceo', what: 'The approved report that goes to the trustees.' }
             ]

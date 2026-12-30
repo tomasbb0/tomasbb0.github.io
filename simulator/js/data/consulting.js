@@ -223,6 +223,7 @@
               { doc: 'Fee estimate', from: 'bd_pursuit_mgr', to: 'fin_proj_acct', what: 'Planned days by grade at the rate card, expenses and expected margin, for a pricing check.' },
               { doc: 'Draft statement of work', from: 'bd_pursuit_mgr', to: 'fin_contracts_mgr', what: 'Scope, milestones, fees and terms, to check against the master agreement.' },
               { doc: 'Statement of work', from: 'strat_head', to: 'sh_sponsor', what: 'The contract for this engagement: scope, deliverables, milestones, team and fees, for signature.' },
+              { doc: 'Signed statement of work', from: 'bd_coord', to: 'fin_contracts_spec', what: 'The copy signed by both sides, with the client order details, to file in the contract system.' },
               { doc: 'Purchase order', from: 'sh_procurement', to: 'fin_billing', what: 'The client order number that every invoice must quote before it can be paid.' }
             ]
           },
@@ -257,8 +258,11 @@
             basis: 'Estimate. Chasing and rekeying are about 70% of the manual hours and are automated by call capture and CRM agents; judging each deal stays with the partner. No independent figure for consulting firms was found.',
             flows: [
               { doc: 'Client meeting notes', from: 'strat_principal', to: 'bd_crm', what: 'Who was met, what they need, the budget and the timing after a client conversation.' },
+              { doc: 'Marketing qualified leads', from: 'bd_marketing_mgr', to: 'bd_crm', what: 'Contacts from report downloads and roundtables who asked for a conversation, to open as opportunities.' },
               { doc: 'Opportunity update request', from: 'bd_crm', to: 'ops_principal', what: 'Asks an owner to confirm stage, value and close date on deals that look stale.' },
+              { doc: 'Proposal calendar', from: 'bd_pursuit_mgr', to: 'bd_head', what: 'Live bids with deadlines, expected value and the people each one ties up.' },
               { doc: 'Weekly pipeline report', from: 'bd_crm', to: 'mp', what: 'Weighted pipeline by practice and stage, with wins, losses and stalled deals.' },
+              { doc: 'Pursuit priority list', from: 'bd_head', to: 'cgo', what: 'Which bids to chase, which to drop and where a partner is needed, ranked by value and win chance.' },
               { doc: 'Pipeline demand forecast', from: 'bd_crm', to: 'tal_staffing_mgr', what: 'Likely new engagements with start dates, size and the skills they will need.' }
             ]
           }
@@ -359,6 +363,8 @@
             flows: [
               { doc: 'Expert request', from: 'strat_consultant', to: 'res_sr', what: 'Profiles wanted, screening questions, companies to exclude and the deadline.' },
               { doc: 'Screening questions', from: 'res_sr', to: 'sh_expert', what: 'Short questions that test whether the expert knows the topic, plus the compliance terms.' },
+              { doc: 'Expert compliance declaration', from: 'sh_expert', to: 'res_expert', what: 'The expert confirms no recent work for a competitor of the client and agrees not to share confidential facts.' },
+              { doc: 'Expert call confirmation', from: 'res_expert', to: 'strat_consultant', what: 'Date, dial-in and expert profile for the call, with the compliance rules the team must follow.' },
               { doc: 'Expert call', from: 'sh_expert', to: 'strat_consultant', what: 'An hour of paid answers from a former industry insider, recorded with consent.' },
               { doc: 'Interview notes', from: 'strat_analyst', to: 'strat_consultant', what: 'Cleaned notes with the key quotes, filed the same day.' },
               { doc: 'Interview synthesis', from: 'strat_sr', to: 'strat_em', what: 'What the experts agree on, where they split and the quotes behind each point.' }
@@ -397,6 +403,7 @@
             flows: [
               { doc: 'Storyline', from: 'strat_em', to: 'strat_head', what: 'One sentence per page that together make the argument, for the partner to challenge.' },
               { doc: 'Draft deck', from: 'strat_consultant', to: 'strat_em', what: 'Pages built from the storyline with charts, sources and open questions marked.' },
+              { doc: 'Source and footnote check', from: 'strat_intern', to: 'strat_sr', what: 'Every number on the draft deck traced to its source, with the mismatches marked for a senior to settle.' },
               { doc: 'Design polish request', from: 'strat_consultant', to: 'bd_designer', what: 'Pages that need a proper visual: a framework, a map or a process graphic.' },
               { doc: 'Partner comments', from: 'strat_head', to: 'strat_em', what: 'Edits on the draft: sharper titles, missing proof and pages to cut.' },
               { doc: 'Final report', from: 'strat_head', to: 'sh_sponsor', what: 'The deliverable the client keeps: findings, recommendation and next steps.' }
@@ -574,6 +581,7 @@
             flows: [
               { doc: 'System data request', from: 'ops_consultant', to: 'sh_client_team', what: 'Asks for event logs, volumes and cycle times from the client systems.' },
               { doc: 'Event log extract', from: 'sh_client_team', to: 'data_eng', what: 'Raw timestamps of every case and step, exported from the client system.' },
+              { doc: 'Workshop booking request', from: 'ops_consultant', to: 'it_workplace', what: 'Room, wall space and catering for a mapping workshop, with the client visitors who need badges.' },
               { doc: 'Process walkthrough notes', from: 'ops_consultant', to: 'ops_sr', what: 'What staff said and showed, step by step, including the workarounds.' },
               { doc: 'Current-state process map', from: 'ops_consultant', to: 'sh_client_team', what: 'Swimlane diagram of how work really flows, sent for the client team to correct.' },
               { doc: 'Opportunity list', from: 'ops_sr', to: 'ops_em', what: 'Pain points ranked by size, with the estimated saving and effort for each.' }
@@ -707,6 +715,7 @@
             saving: { pct: 60, perWeek: 'about 9 hours per data analyst in the first weeks of an engagement' },
             basis: 'Estimate. Profiling and writing cleaning code are most of the manual hours and coding agents do them fast; learning what the data means and reconciling with the client stay human. No independent benchmark exists for this task.',
             flows: [
+              { doc: 'Data sharing agreement', from: 'data_head', to: 'sh_sponsor', what: 'Which client data the team may take, where it is stored, who may see it and when it is deleted.' },
               { doc: 'Data request list', from: 'data_analyst', to: 'sh_client_team', what: 'Tables, fields, time period and format the team needs, with a deadline.' },
               { doc: 'Raw data extract', from: 'sh_client_team', to: 'data_eng', what: 'System exports as sent: order lines, customer master and cost centers.' },
               { doc: 'Data quality log', from: 'data_eng', to: 'data_analyst', what: 'Gaps, duplicates and odd values found, with the fix applied to each.' },
@@ -746,6 +755,7 @@
             flows: [
               { doc: 'Analysis request', from: 'strat_em', to: 'data_em', what: 'The business questions, the cuts wanted and the deadline.' },
               { doc: 'Analysis notebook', from: 'data_analyst', to: 'data_sr_ds', what: 'Queries, results and charts for review before anything goes on a slide.' },
+              { doc: 'Chart tie-out check', from: 'data_intern', to: 'data_analyst', what: 'Each chart compared with its source table, listing the figures that do not match.' },
               { doc: 'Chart pack', from: 'data_analyst', to: 'strat_consultant', what: 'Checked charts with footnotes and sources, ready for the deck.' },
               { doc: 'Client dashboard', from: 'data_em', to: 'sh_client_team', what: 'An interactive view the client keeps using after the project ends.' }
             ]
@@ -782,8 +792,10 @@
             flows: [
               { doc: 'Use case brief', from: 'data_em', to: 'data_ai_eng', what: 'Users, inputs, outputs, the success measure and the risks for one AI use case.' },
               { doc: 'Sample documents', from: 'sh_client_team', to: 'data_ai_eng', what: 'Real examples of what the tool must read, with the right answers marked.' },
+              { doc: 'Labeled evaluation set', from: 'data_intern', to: 'data_sr_ds', what: 'Sample documents with the expected answer marked on each, for a spot check before the prototype is scored.' },
               { doc: 'Data handling review', from: 'data_ai_eng', to: 'it_sec', what: 'Where client data goes, which model sees it and how long it is kept.' },
               { doc: 'Evaluation report', from: 'data_ai_eng', to: 'data_sr_ds', what: 'Accuracy on the test set by failure type, with cost and speed per run.' },
+              { doc: 'Production readiness memo', from: 'data_em', to: 'data_head', what: 'Measured quality, open risks and running cost, for the partner to decide if a production build is justified.' },
               { doc: 'Prototype handover', from: 'data_em', to: 'sh_sponsor', what: 'Working demo, measured quality, risks and what a production build would take.' }
             ]
           }
@@ -881,7 +893,9 @@
             basis: 'Estimate. Search and first draft fall from about 9 hours to 1; source checking stays. One global consulting firm reports up to 30% less time searching and synthesizing with its internal assistant (self-reported). Research agents still make citation errors.',
             flows: [
               { doc: 'Research request', from: 'strat_consultant', to: 'res_analyst', what: 'The question, the scope, the deadline and what the team already has.' },
+              { doc: 'Report purchase request', from: 'res_mgr', to: 'res_head', what: 'A report the license does not cover, its price and the engagement that needs it, for approval to buy.' },
               { doc: 'Industry report', from: 'sh_data_vendor', to: 'res_analyst', what: 'A paid market report or database export covered by the firm license.' },
+              { doc: 'Competitor filings pack', from: 'res_intern', to: 'res_sr', what: 'Annual reports of the eight competitors with revenue, margin and headcount pulled into one sheet.' },
               { doc: 'Draft research brief', from: 'res_analyst', to: 'res_sr', what: 'Fact base with sources, for a quality check before release.' },
               { doc: 'Citation permission request', from: 'res_sr', to: 'sh_data_vendor', what: 'Asks the provider for permission to quote its figures in a client deliverable.' },
               { doc: 'Research brief', from: 'res_sr', to: 'strat_consultant', what: 'Checked fact base with a confidence note on each key number.' }
@@ -919,6 +933,7 @@
             flows: [
               { doc: 'Knowledge request', from: 'ops_consultant', to: 'res_analyst', what: 'Asks for past work, people who know the topic and benchmarks.' },
               { doc: 'Benchmark dataset', from: 'sh_data_vendor', to: 'res_sr', what: 'Peer cost and performance figures bought from a benchmarking provider.' },
+              { doc: 'Outdated benchmark flag', from: 'res_sr', to: 'res_km', what: 'A library benchmark that the new dataset replaces, to retire from the search results.' },
               { doc: 'Reuse approval', from: 'res_mgr', to: 'res_analyst', what: 'Confirms a past deliverable is sanitized and cleared for reuse.' },
               { doc: 'Past-work shortlist', from: 'res_analyst', to: 'ops_consultant', what: 'Sanitized decks, the authors to call and the benchmark with its source.' }
             ]
@@ -953,10 +968,12 @@
             saving: { pct: 75, perWeek: 'about 9 hours per knowledge specialist' },
             basis: 'Estimate. Masking, summarizing and tagging are about three quarters of the manual time and are automated; the confidentiality check stays human because one missed name breaches the contract. No published benchmark.',
             flows: [
+              { doc: 'Close-out pack reminder', from: 'res_km', to: 'strat_em', what: 'Asks for the final report, proposal and models of a closed engagement before the filing deadline.' },
               { doc: 'Engagement close-out pack', from: 'strat_em', to: 'res_analyst', what: 'Final report, proposal and models from a finished engagement.' },
               { doc: 'Sanitized deliverable', from: 'res_analyst', to: 'res_sr', what: 'The final deck with the client identity removed, for a second check.' },
               { doc: 'Reference permission request', from: 'strat_head', to: 'sh_sponsor', what: 'Asks the client whether the firm may name them or quote results in future proposals.' },
-              { doc: 'Case summary', from: 'res_sr', to: 'bd_writer', what: 'Situation, approach and result on one page, ready to reuse in proposals.' }
+              { doc: 'Case summary', from: 'res_sr', to: 'bd_writer', what: 'Situation, approach and result on one page, ready to reuse in proposals.' },
+              { doc: 'Library filing request', from: 'res_sr', to: 'res_km', what: 'The cleared deck and its case summary, to tag by industry, topic and method and publish in the library.' }
             ]
           }
         ]
@@ -1086,7 +1103,10 @@
             saving: { pct: 75, perWeek: 'about 4.5 hours per staffing manager' },
             basis: 'Estimate. Exporting, matching and recalculating are about three quarters of the manual time and are automated; reading the forecast and acting on it are not. Kantata and Certinia publish no time figure for this step.',
             flows: [
+              { doc: 'Engagement extension notice', from: 'ops_em', to: 'tal_coord', what: 'New end date and the people who stay on, so roll-off dates in the staffing system can be corrected.' },
               { doc: 'Booked versus actual hours', from: 'fin_proj_acct', to: 'tal_staffing_mgr', what: 'Where time sheets differ from bookings, by person and engagement.' },
+              { doc: 'Leave conflict list', from: 'tal_coord', to: 'tal_staffing_mgr', what: 'Approved and requested leave that overlaps with client commitments in the next eight weeks.' },
+              { doc: 'Training calendar', from: 'tal_ld', to: 'tal_staffing_mgr', what: 'Dates on which new joiners and course participants are in training and cannot be booked on client work.' },
               { doc: 'Utilization forecast', from: 'tal_staffing_mgr', to: 'coo', what: 'Utilization by practice and grade for eight weeks, with bench and overbooked names.' },
               { doc: 'Bench list', from: 'tal_staffing_mgr', to: 'bd_pursuit_mgr', what: 'People free in the next two weeks who can help on proposals.' },
               { doc: 'Hiring need', from: 'tal_staffing_mgr', to: 'tal_recruiter', what: 'Grades and skills the forecast shows the firm will be short of next quarter.' }
@@ -1122,8 +1142,10 @@
             saving: { pct: 33, perWeek: 'about 10 hours per recruiter during a hiring round' },
             basis: 'Estimate. Interviews are more than half of the hours and stay human, so the saving is modest. Workday reports 57% less screening time and a Metaview customer reports 2 to 6 hours saved per recruiter a week (both vendor-reported).',
             flows: [
+              { doc: 'Campus hiring targets', from: 'cpo', to: 'tal_recruit_mgr', what: 'How many analysts and consultants each practice may hire this round, and at which universities.' },
               { doc: 'Job application', from: 'sh_candidate', to: 'tal_recruiter', what: 'CV, cover letter and grades for an analyst or consultant position.' },
               { doc: 'Interview shortlist', from: 'tal_recruiter', to: 'strat_principal', what: 'Candidates invited to the first round, with the reasons each was picked.' },
+              { doc: 'Interviewer scoring guide', from: 'tal_recruit_mgr', to: 'strat_em', what: 'The case, the scoring scale and example answers, so every interviewer marks candidates the same way.' },
               { doc: 'Case interview scorecard', from: 'strat_em', to: 'tal_recruiter', what: 'Scores for structure, numbers, insight and communication, with a hire or no-hire vote.' },
               { doc: 'Hiring recommendation', from: 'tal_recruiter', to: 'tal_head', what: 'Votes, scorecards and the proposed grade and salary for each finalist.' },
               { doc: 'Offer letter', from: 'tal_head', to: 'sh_candidate', what: 'Grade, salary, start date and office for a candidate the firm wants to hire.' }
@@ -1222,7 +1244,9 @@
             flows: [
               { doc: 'Time sheet', from: 'strat_consultant', to: 'strat_em', what: 'Hours by day and engagement code with a short description of the work.' },
               { doc: 'Expense report', from: 'ops_consultant', to: 'ops_em', what: 'Travel, hotel and meal costs with receipts, split into billable and firm-paid.' },
+              { doc: 'Partner expense claim', from: 'exec_ea', to: 'fin_te', what: 'Receipts and the card statement of a partner for the month, coded to engagements and firm costs.' },
               { doc: 'Approved time and expenses', from: 'strat_em', to: 'fin_billing', what: 'Signed-off hours and costs for the week, ready to bill.' },
+              { doc: 'Expense policy query', from: 'fin_te', to: 'ops_consultant', what: 'Returns a hotel or meal receipt above the client travel limit and asks for a reason or a correction.' },
               { doc: 'Missing time sheet reminder', from: 'fin_billing', to: 'data_analyst', what: 'Friday reminder that the hours for last week have not been submitted.' },
               { doc: 'Subcontractor time sheet', from: 'sh_freelancer', to: 'fin_proj_acct', what: 'Days worked by an independent specialist, checked against the work order.' }
             ]
@@ -1261,6 +1285,7 @@
               { doc: 'Deliverable acceptance', from: 'sh_sponsor', to: 'ops_em', what: 'The client confirms in writing that a milestone deliverable is accepted.' },
               { doc: 'Milestone completion notice', from: 'ops_em', to: 'fin_billing', what: 'Tells Finance a billing milestone is met, with the acceptance attached.' },
               { doc: 'Work in progress report', from: 'fin_proj_acct', to: 'fin_billing_mgr', what: 'Unbilled hours and expenses by engagement and by age.' },
+              { doc: 'Revenue recognition schedule', from: 'fin_billing_mgr', to: 'fin_head', what: 'Fixed-fee engagements with percent complete and the revenue to book this month, for sign-off at close.' },
               { doc: 'Draft invoice', from: 'fin_billing', to: 'ops_head', what: 'Fees and expenses for the period, with any proposed write-off, for partner approval.' },
               { doc: 'Client invoice', from: 'fin_billing', to: 'sh_procurement', what: 'Fees and expenses due, quoting the purchase order and the milestone.' },
               { doc: 'Payment remittance', from: 'sh_procurement', to: 'fin_billing', what: 'The client confirms payment and lists the invoices it covers.' }
@@ -1300,6 +1325,7 @@
               { doc: 'Contract risk summary', from: 'fin_contracts_mgr', to: 'strat_head', what: 'The clauses that differ from firm standards and what each could cost.' },
               { doc: 'Liability exception request', from: 'fin_contracts_mgr', to: 'cfo', what: 'Asks for approval to accept liability above the usual cap of the firm.' },
               { doc: 'Redlined agreement', from: 'fin_contracts_mgr', to: 'sh_procurement', what: 'Proposed changes to liability, intellectual property and payment terms.' },
+              { doc: 'Draft subcontractor agreement', from: 'fin_contracts_spec', to: 'fin_contracts_mgr', what: 'Prepared from the firm template with the day rate and the client terms that must pass down, for review.' },
               { doc: 'Subcontractor agreement', from: 'fin_contracts_mgr', to: 'sh_freelancer', what: 'Terms for an independent specialist: rate, confidentiality and ownership of work.' },
               { doc: 'Contract summary sheet', from: 'fin_contracts_mgr', to: 'fin_billing_mgr', what: 'Payment terms, rate card, expense rules and invoicing instructions for billing.' }
             ]
@@ -1367,7 +1393,7 @@
               steps: [
                 'Read all the questions and split them by topic owner',
                 'Search past questionnaires and policies for answers that still hold',
-                'Collect evidence: certificates, penetration test summary, device encryption reports',
+                'Collect evidence: certificates, penetration test summary, device reports, AI tool statement',
                 'Write answers for the questions that are new or specific to this client',
                 'Get sign-off, fill in the client spreadsheet or portal and submit'
               ],
@@ -1391,7 +1417,9 @@
             flows: [
               { doc: 'Client security questionnaire', from: 'sh_procurement', to: 'it_sec', what: 'Hundreds of questions on how the firm protects client data, due before onboarding.' },
               { doc: 'Evidence request', from: 'it_sec', to: 'it_sysadmin', what: 'Asks for current device encryption, patching and access review reports.' },
+              { doc: 'AI tool usage statement', from: 'it_ai', to: 'it_sec', what: 'Which AI tools may touch client data, where they run and whether inputs are kept or used for training.' },
               { doc: 'Data handling confirmation', from: 'strat_em', to: 'it_sec', what: 'Which client data the team will hold, where and for how long.' },
+              { doc: 'Control gap escalation', from: 'it_sec', to: 'it_head', what: 'Questions the firm cannot answer with a yes, with the cost of closing each gap, for a decision.' },
               { doc: 'Security attestation', from: 'it_sec', to: 'coo', what: 'The completed answers and a statement that they are true, for signature.' },
               { doc: 'Completed security questionnaire', from: 'it_sec', to: 'sh_procurement', what: 'Answers with evidence attached, returned through the client vendor portal.' }
             ]
@@ -1404,7 +1432,7 @@
               steps: [
                 'Create the project site, channels and folders from a checklist',
                 'Add each team member and client guest by hand and set permissions',
-                'Apply the client data rules: storage region, retention and who may see what',
+                'Apply the client data rules: storage region, retention, AI tools allowed and who may see what',
                 'Request accounts on client systems and track who has them',
                 'At close, remove access, archive deliverables and delete client data on the agreed date'
               ],
@@ -1427,8 +1455,10 @@
             basis: 'Estimate. Checklist steps are about 70% of the manual time and are automated by service desk agents and identity rules; exceptions and the contract check stay human. Based on the share of steps automated, not on a published study.',
             flows: [
               { doc: 'Workspace request', from: 'strat_em', to: 'it_sysadmin', what: 'Engagement code, team list, client guests and the data rules from the contract.' },
+              { doc: 'AI tool clearance', from: 'it_ai', to: 'strat_em', what: 'Which AI assistants the client contract allows on its data and which are switched off in this workspace.' },
               { doc: 'Client system access request', from: 'it_sysadmin', to: 'sh_client_team', what: 'Asks the client IT contact for accounts and a secure transfer folder for the team.' },
               { doc: 'Access confirmation', from: 'it_sysadmin', to: 'strat_em', what: 'The workspace is ready: who has access, where files go and what not to store.' },
+              { doc: 'Access support ticket', from: 'strat_consultant', to: 'it_support', what: 'A consultant cannot open the client data room or the workspace and needs it fixed before a meeting.' },
               { doc: 'Roll-off notice', from: 'tal_staffing_mgr', to: 'it_sysadmin', what: 'A consultant has left the engagement, so their access must end today.' },
               { doc: 'Data deletion certificate', from: 'it_sec', to: 'sh_sponsor', what: 'Confirms at close that client data was returned or destroyed as the contract requires.' }
             ]
@@ -1504,10 +1534,12 @@
             saving: { pct: 63, perWeek: 'about 4 hours per performance analyst, averaged over the month' },
             basis: 'Estimate. Collecting and reconciling numbers are about 60% of the manual hours and are automated; commentary is checked by a person and decisions stay with the partners. Based on the share of steps automated, with no independent study.',
             flows: [
+              { doc: 'Agenda items', from: 'strat_head', to: 'exec_ea', what: 'Topics a practice lead wants on the partners meeting agenda, with the time and the decision needed.' },
               { doc: 'Utilization report', from: 'tal_staffing_mgr', to: 'exec_perf', what: 'Billable share of time by practice and grade for the month.' },
               { doc: 'Revenue and margin report', from: 'fin_billing_mgr', to: 'exec_perf', what: 'Fees, margin, realization, unbilled work and overdue invoices by engagement.' },
               { doc: 'Pipeline snapshot', from: 'bd_crm', to: 'exec_perf', what: 'Open proposals and expected wins by practice at month end.' },
               { doc: 'Draft partner pack', from: 'exec_perf', to: 'coo', what: 'The assembled numbers and commentary, for the COO and CFO to correct.' },
+              { doc: 'Partners meeting agenda', from: 'exec_cos', to: 'mp', what: 'Topics, time slots and the decisions the partners must take, for the managing partner to approve.' },
               { doc: 'Partner meeting pack', from: 'exec_perf', to: 'mp', what: 'The approved monthly view of revenue, margin, utilization and pipeline.' }
             ]
           },
@@ -1546,6 +1578,46 @@
               { doc: 'Engagement risk memo', from: 'exec_risk', to: 'coo', what: 'Conflicts, reputation, delivery and payment risks with a recommended decision.' },
               { doc: 'Engagement acceptance decision', from: 'coo', to: 'strat_principal', what: 'Approved, approved with conditions such as separate teams, or declined.' },
               { doc: 'Conflict consent request', from: 'mp', to: 'sh_sponsor', what: 'Asks an existing client to agree that a separate team may serve a competitor.' }
+            ]
+          },
+          {
+            id: 'review_round',
+            name: 'Performance review and promotion round',
+            trigger: 'The half-year review round opens and every consultant is due a rating, feedback and a promotion decision.',
+            manual: {
+              steps: [
+                'Chase engagement managers for a feedback form on every team member',
+                'Read all the forms on one consultant and write the review summary by hand',
+                'Practice leads write promotion cases from memory, old emails and decks',
+                'Build the calibration pack: ratings by grade and practice, with the outliers',
+                'Hold the calibration meetings and put the principal and partner slate to a vote',
+                'Write each outcome letter and brief the career counselor who delivers it'
+              ],
+              time: { value: 3, unit: 'h', per: 'consultant reviewed' },
+              pain: 'Feedback arrives late and uneven, so ratings lean on who wrote the most and who argues best in the room.'
+            },
+            ai: {
+              summary: 'Feedback is requested on a schedule and summarized per person with its sources. People still rate, calibrate and decide.',
+              tools: ['Workday HCM', 'Lattice AI', 'Microsoft 365 Copilot'],
+              steps: [
+                { by: 'ai', text: 'Feedback forms are requested when an engagement ends and chased until they arrive' },
+                { by: 'ai', text: 'Review summary is drafted per consultant, with every statement linked to a form' },
+                { by: 'ai', text: 'Calibration pack shows the spread of ratings by grade, practice and reviewer' },
+                { by: 'human', text: 'Career counselor and people partner agree the rating and the message' },
+                { by: 'human', text: 'Partners decide every promotion; no rating is set by a model' }
+              ],
+              time: { value: 1.25, unit: 'h', per: 'consultant reviewed' }
+            },
+            saving: { pct: 58, perWeek: 'about 8 hours per people partner in review season' },
+            basis: 'Estimate. Chasing forms, summarizing them and building the pack are about 60% of the manual hours; the conversations and the decisions are not shortened. No independent figure for consulting review rounds was found.',
+            flows: [
+              { doc: 'Engagement feedback form', from: 'strat_em', to: 'tal_people_partner', what: 'Ratings and written comments on each team member when an engagement ends or the round opens.' },
+              { doc: 'Draft review summary', from: 'tal_people_partner', to: 'strat_principal', what: 'All feedback on one consultant with a proposed rating, for the career counselor to correct.' },
+              { doc: 'Promotion case', from: 'strat_head', to: 'tal_head', what: 'Evidence that an engagement manager already works at the next grade, for the calibration meeting.' },
+              { doc: 'Calibration pack', from: 'tal_head', to: 'cpo', what: 'Proposed ratings and promotions by grade and practice, with the outliers to discuss.' },
+              { doc: 'Promotion slate', from: 'cpo', to: 'exec_cos', what: 'Candidates for principal and partner who passed calibration, to put to the partners for a vote.' },
+              { doc: 'Review outcome letter', from: 'tal_people_partner', to: 'strat_consultant', what: 'Rating, promotion decision, new salary and the two things to work on before the next round.' },
+              { doc: 'Development needs summary', from: 'tal_people_partner', to: 'tal_ld', what: 'Skill gaps named most often in the reviews, by grade, to plan the courses of next year.' }
             ]
           }
         ]

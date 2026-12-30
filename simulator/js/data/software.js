@@ -219,6 +219,44 @@
               { doc: 'Fix confirmation', from: 'eng_swe', to: 'sup_tse', what: 'The fix is released, so Support can verify it and close the linked tickets.' },
               { doc: 'Fix notification', from: 'sup_tse', to: 'sh_customer', what: 'Tells the customer the bug is fixed and asks them to confirm it works.' }
             ]
+          },
+          {
+            id: 'quality_coaching',
+            name: 'Conversation quality review and coaching',
+            trigger: 'A new week starts and a sample of closed conversations is due to be scored.',
+            manual: {
+              steps: [
+                'Pick five closed conversations at random from the queue',
+                'Read each one and score it for accuracy, tone and next steps in a spreadsheet',
+                'Write the feedback and talk it through with the specialist',
+                'Compare scores with the other reviewers in the calibration session',
+                'Report the averages and the recurring mistakes every month'
+              ],
+              time: { value: 3, unit: 'h', per: 'weekly review' },
+              pain: 'Five scored conversations out of thousands say little about a person, and the worst ones are rarely among them.'
+            },
+            ai: {
+              summary: 'AI scores every closed conversation against the rubric and marks the moments worth coaching. Managers check the scores and coach.',
+              tools: ['Zendesk QA', 'Rippit (formerly MaestroQA)', 'Zendesk (help desk of record)'],
+              steps: [
+                { by: 'ai', text: 'Every closed conversation is scored against the rubric, with the sentence behind each score' },
+                { by: 'ai', text: 'Low scores, upset customers and wrong answers are put at the top of the review list' },
+                { by: 'human', text: 'Support manager reads the flagged conversations and corrects the scores that are unfair' },
+                { by: 'human', text: 'Manager and specialist talk through one or two real examples' },
+                { by: 'ai', text: 'Monthly trend by team and topic is drafted from the checked scores' }
+              ],
+              time: { value: 1.5, unit: 'h', per: 'weekly review' }
+            },
+            saving: { pct: 50, perWeek: 'about 1.5 hours per support manager, with every conversation scored instead of five' },
+            basis: 'Estimate. No vendor figure was used. Based on the steps automated: picking, reading and scoring conversations are about half of the weekly time. The coaching talk and the calibration stay with people, and the larger gain is the coverage.',
+            flows: [
+              { doc: 'Review sample', from: 'sup_ops', to: 'sup_mgr', what: 'Closed conversations to score this week, with every one the customer rated badly added to the random pick.' },
+              { doc: 'Quality scorecard', from: 'sup_mgr', to: 'sup_specialist', what: 'Scores for accuracy, tone and next steps, the sentences behind them and one thing to change.' },
+              { doc: 'Score review request', from: 'sup_specialist', to: 'sup_mgr', what: 'A score the specialist finds unfair, with the reason, to settle in the calibration session.' },
+              { doc: 'Escalation coaching note', from: 'sup_mgr', to: 'sup_tse', what: 'How a hard technical case was explained to the customer and what to say earlier next time.' },
+              { doc: 'Rubric change proposal', from: 'sup_mgr', to: 'sup_ops', what: 'Questions that two reviewers score differently, with clearer wording and an example for each.' },
+              { doc: 'Monthly quality report', from: 'sup_mgr', to: 'sup_head', what: 'Average scores by team and topic, the mistakes that keep coming back and the coaching given.' }
+            ]
           }
         ]
       },
@@ -315,6 +353,7 @@
             basis: 'Estimate. Based on the share of research, enrichment and drafting steps automated. Reply-rate gains are vendor claims only (Clay cites up to 4 times); 2026 benchmarks put cold email reply rates around 1% to 4%, so meetings are not guaranteed.',
             flows: [
               { doc: 'Target account list', from: 'sales_revops', to: 'sales_sdr', what: 'Accounts that fit the ideal customer profile, split by territory for the quarter.' },
+              { doc: 'Outreach sequence update', from: 'sales_sdr_mgr', to: 'sales_sdr', what: 'The new call opener and emails for the logistics segment, and the sequences to retire because nobody replied.' },
               { doc: 'Cold outreach email', from: 'sales_sdr', to: 'sh_prospect', what: 'A short, researched message about one problem the prospect is likely to have.' },
               { doc: 'Meeting acceptance', from: 'sh_prospect', to: 'sales_sdr', what: 'The prospect agrees to a 30-minute discovery call and names who will join.' },
               { doc: 'Meeting handoff note', from: 'sales_sdr', to: 'sales_ae', what: 'Who the prospect is, the pain they described and what was promised for the first call.' },
@@ -393,6 +432,7 @@
             flows: [
               { doc: 'Deal update', from: 'sales_ae', to: 'sales_mgr', what: 'Stage, amount, close date and next step for each open opportunity.' },
               { doc: 'Pipeline snapshot', from: 'sales_revops', to: 'sales_head', what: 'Open deals by stage with week-over-week changes, for the forecast call.' },
+              { doc: 'Meetings held report', from: 'sales_sdr_mgr', to: 'sales_head', what: 'Meetings booked against meetings really held, by representative, and the pipeline they created.' },
               { doc: 'Commit forecast', from: 'sales_head', to: 'cro', what: 'The number the sales leader commits to for the quarter, with the deals behind it.' },
               { doc: 'Bookings outlook', from: 'sales_head', to: 'fin_fpa', what: 'Expected bookings by month, so Finance can update the revenue and cash forecast.' }
             ]
@@ -491,6 +531,7 @@
             basis: 'Estimate. Based on the research, first-draft, design and repurposing steps automated, about 60% of a 9-hour piece. No independent study was found; expert interviews, the argument, editing and fact-checking stay with the marketer.',
             flows: [
               { doc: 'Content brief', from: 'mkt_pmm', to: 'mkt_content', what: 'Audience, key message, search terms and the product claims that are allowed.' },
+              { doc: 'Landing page test brief', from: 'mkt_growth', to: 'mkt_content', what: 'Two versions of the demo request page to write, what differs between them and how long the test will run.' },
               { doc: 'Product accuracy review', from: 'mkt_content', to: 'prod_pm', what: 'A draft that describes a feature, sent to check that every claim is true.' },
               { doc: 'Design request', from: 'mkt_content', to: 'mkt_designer', what: 'Asks for a cover image, charts and a layout for a finished draft.' },
               { doc: 'Customer quote approval', from: 'sh_customer', to: 'mkt_pmm', what: 'The customer signs off the quote and the numbers used in a case study.' },
@@ -532,6 +573,7 @@
               { doc: 'Marketing qualified lead', from: 'mkt_ops', to: 'sales_sdr', what: 'A scored lead with company data, the page it came from and what was asked for.' },
               { doc: 'Lead rejection reason', from: 'sales_sdr', to: 'mkt_ops', what: 'Why a lead was not worth a call, so the scoring rules can be corrected.' },
               { doc: 'Lead quality report', from: 'mkt_ops', to: 'mkt_demand', what: 'Leads, acceptance rate and pipeline by campaign for the month.' },
+              { doc: 'Cost per trial report', from: 'mkt_growth', to: 'mkt_demand', what: 'Spend, trials and cost per trial by channel for the week, with the tests to stop and the ones to extend.' },
               { doc: 'Pipeline contribution report', from: 'mkt_demand', to: 'mkt_head', what: 'Pipeline sourced by Marketing and the cost per opportunity for the month.' }
             ]
           }
@@ -668,6 +710,46 @@
               { doc: 'Feature request', from: 'sh_customer', to: 'cs_csm_sr', what: 'The customer asks for conditional approval steps and explains why they are needed.' },
               { doc: 'Customer feedback note', from: 'cs_csm_sr', to: 'prod_pm', what: 'What the customer asked for in the review, with the revenue at stake.' }
             ]
+          },
+          {
+            id: 'customer_onboarding',
+            name: 'Customer onboarding and go-live',
+            trigger: 'A new customer has signed and Sales hands the account over for the rollout.',
+            manual: {
+              steps: [
+                'Read the handoff from Sales and run the kickoff call with goals, owners and dates',
+                'Ask the customer for users, approval rules and a contact for single sign-on',
+                'Rebuild the approval rules from spreadsheets and PDFs in the workflow builder',
+                'Train the administrators and go through the go-live checklist with them',
+                'Chase late answers by email and update the tracking sheet',
+                'Write the handoff note and assign a success manager'
+              ],
+              time: { value: 22, unit: 'h', per: 'new customer' },
+              pain: 'Customers send their rules as spreadsheets and PDFs, each one is rebuilt by hand and go-live dates slip.'
+            },
+            ai: {
+              summary: 'AI turns the customer documents into draft workflows and flags rollouts that run late. Specialists correct, configure and train.',
+              tools: ['Rocketlane', 'Gainsight', 'Claude Opus 5.6 for reading the approval rules'],
+              steps: [
+                { by: 'ai', text: 'Approval rules are read from the customer files and turned into draft workflows' },
+                { by: 'ai', text: 'Checklist is kept current from the workspace, and missing items are requested' },
+                { by: 'ai', text: 'Rollouts likely to miss their go-live date are flagged with the reason' },
+                { by: 'human', text: 'Implementation specialist corrects the drafts, sets up sign-on and runs the training' },
+                { by: 'human', text: 'Team manager assigns the success manager and steps in when a rollout stalls' }
+              ],
+              time: { value: 12, unit: 'h', per: 'new customer' }
+            },
+            saving: { pct: 45, perWeek: 'about 7 hours per implementation specialist, at three new customers a month' },
+            basis: 'Estimate. No vendor figure was used. Based on the steps automated: rebuilding approval rules, chasing answers and keeping the checklist current are a little under half of the hours. The kickoff, the sign-on setup and the training stay with people.',
+            flows: [
+              { doc: 'Kickoff plan', from: 'cs_onboard', to: 'sh_customer', what: 'Goals, owners and dates for the first 60 days, as agreed on the kickoff call.' },
+              { doc: 'Approval rules file', from: 'sh_customer', to: 'cs_onboard', what: 'The approval rules the company uses today, in spreadsheets and PDFs, to rebuild as workflows.' },
+              { doc: 'Setup study findings', from: 'prod_researcher', to: 'cs_onboard', what: 'Why administrators give up during setup and the screens where they get stuck, from the latest interviews.' },
+              { doc: 'Go-live risk list', from: 'cs_onboard', to: 'cs_mgr', what: 'Rollouts that will miss their date, with what is missing and who has to deliver it.' },
+              { doc: 'Account assignment', from: 'cs_mgr', to: 'cs_csm', what: 'Which success manager takes over the new customer, balanced against the accounts each one already has.' },
+              { doc: 'Adoption handoff note', from: 'cs_onboard', to: 'cs_csm', what: 'What was set up, who uses it, who decides and what is still open after go-live.' },
+              { doc: 'Account plan', from: 'cs_csm', to: 'cs_mgr', what: 'Goals, usage, risks and next steps for an account whose usage is falling, for the weekly review.' }
+            ]
           }
         ]
       },
@@ -779,6 +861,7 @@
               steps: [
                 'Sketch the flow and build high-fidelity screens in the design tool',
                 'Wire the screens into a clickable prototype with realistic data',
+                'Check every screen against the design system in the weekly critique',
                 'Recruit five to eight customers and schedule the sessions',
                 'Run the sessions and take notes on each task',
                 'Group the findings, revise the design and write the handoff notes'
@@ -801,8 +884,10 @@
             saving: { pct: 45, perWeek: 'about 4 hours per product designer' },
             basis: 'Estimate. Based on prototype wiring and session write-up being mostly automated while design decisions and live sessions are not. Figma reports its largest time savings on prototypes built from scratch (vendor-commissioned study).',
             flows: [
+              { doc: 'Usability test plan', from: 'prod_researcher', to: 'prod_design_mgr', what: 'Tasks, questions and the kind of customer to invite, for approval before anyone is contacted.' },
               { doc: 'Research participant request', from: 'prod_designer', to: 'cs_csm', what: 'Asks for customers who use approvals daily and would test a prototype.' },
               { doc: 'Clickable prototype', from: 'prod_designer', to: 'prod_pm_sr', what: 'A working mock of the feature to test with customers before any code is written.' },
+              { doc: 'Design critique notes', from: 'prod_design_mgr', to: 'prod_designer', what: 'Where the prototype departs from the design system and what to change before customers see it.' },
               { doc: 'Usability session feedback', from: 'sh_customer', to: 'prod_designer', what: 'Where a customer admin got stuck while trying the prototype, in their own words.' },
               { doc: 'Usability findings', from: 'prod_designer', to: 'prod_pm_sr', what: 'The problems seen in testing, ranked by how many people hit them.' },
               { doc: 'Design handoff', from: 'prod_designer', to: 'eng_swe', what: 'Final screens, states and notes on behavior for the engineer who builds it.' }
@@ -842,6 +927,7 @@
               { doc: 'Release candidate summary', from: 'eng_mgr', to: 'prod_writer', what: 'The merged changes going out in this release, with their owners.' },
               { doc: 'Release notes', from: 'prod_writer', to: 'prod_pm', what: 'Draft customer-facing notes, sent for approval before publishing.' },
               { doc: 'Release briefing', from: 'prod_writer', to: 'sup_ops', what: 'What changed, who is affected and which help articles were updated.' },
+              { doc: 'Release weekend cover plan', from: 'sup_mgr', to: 'sup_specialist', what: 'Who answers chat and email while the release goes out, and whom to call when something breaks.' },
               { doc: 'Launch announcement brief', from: 'prod_pm', to: 'mkt_pmm', what: 'The headline feature of the release and the customers who asked for it.' },
               { doc: 'Changelog announcement', from: 'prod_writer', to: 'sh_customer', what: 'The published notes: what is new, what changed and what admins need to do.' }
             ]
@@ -944,6 +1030,7 @@
             basis: 'Estimate. Based on Jellyfish research from March 2026 (the heaviest AI adopters merge about twice the pull requests of low adopters; vendor research), discounted because design, review and verification time does not shrink.',
             flows: [
               { doc: 'Sprint ticket', from: 'eng_mgr', to: 'eng_swe', what: 'One slice of the spec with acceptance criteria and an estimate.' },
+              { doc: 'Starter ticket', from: 'eng_sr', to: 'eng_intern', what: 'A small, safe bug with a pointer to the right file, so the intern learns how a change gets shipped.' },
               { doc: 'Spec clarification question', from: 'eng_swe', to: 'prod_pm', what: 'An edge case the spec does not cover and that blocks the implementation.' },
               { doc: 'Technical design document', from: 'eng_sr', to: 'eng_staff', what: 'The proposed data model and API changes, sent for an architecture check.' },
               { doc: 'Pull request', from: 'eng_swe', to: 'eng_sr', what: 'The code change with tests and a description, waiting for review.' },
@@ -981,6 +1068,7 @@
             saving: { pct: 44, perWeek: 'about 3 hours per engineer who reviews code' },
             basis: 'Estimate. Based on Anthropic figures for Claude Code Review (most reviews finish in 6 to 10 minutes; under 1% of findings were marked wrong in its preview; vendor-reported). A person still reviews every pull request, so under half is saved.',
             flows: [
+              { doc: 'Starter pull request', from: 'eng_intern', to: 'eng_sr', what: 'A layout fix or a set of unit tests from the intern, for a senior engineer to read line by line.' },
               { doc: 'Review comments', from: 'eng_sr', to: 'eng_swe', what: 'Requested changes on a pull request: a bug, a missing test and a naming issue.' },
               { doc: 'Revised pull request', from: 'eng_swe', to: 'eng_sr', what: 'The updated change with each comment answered, ready for a second look.' },
               { doc: 'Security review request', from: 'eng_sr', to: 'plat_sec', what: 'A change that touches authentication or customer data and needs a security check.' },
@@ -998,6 +1086,7 @@
                 'Find every affected file and call site in the code base',
                 'Rewrite the code to the new API, package by package',
                 'Run the tests, fix failures and chase subtle behavior changes',
+                'Test the failover and check that the error budget leaves room for a rollout',
                 'Split the work into reviewable pull requests and roll out in stages'
               ],
               time: { value: 60, unit: 'h', per: 'major upgrade' },
@@ -1021,8 +1110,10 @@
               { doc: 'End-of-support notice', from: 'sh_cloud', to: 'plat_sre_sr', what: 'The cloud provider will stop supporting a database version on a fixed date.' },
               { doc: 'Dependency alert', from: 'plat_sec', to: 'eng_staff', what: 'A library version that reached end of support or has a known vulnerability.' },
               { doc: 'Upgrade plan', from: 'eng_staff', to: 'eng_mgr', what: 'Which packages move, in what order, with the risks and the rollback steps.' },
+              { doc: 'Failover test plan', from: 'plat_sre_mgr', to: 'plat_sre_sr', what: 'Steps, timing and the way back for the database failover test on Saturday, before the new version goes live.' },
               { doc: 'Migration pull request', from: 'eng_swe', to: 'eng_sr', what: 'One package or module moved to the new version, with test results.' },
-              { doc: 'Staged rollout request', from: 'eng_staff', to: 'plat_sre', what: 'Asks to release the upgraded service to a small share of traffic first.' }
+              { doc: 'Staged rollout request', from: 'eng_staff', to: 'plat_sre', what: 'Asks to release the upgraded service to a small share of traffic first.' },
+              { doc: 'Rollout go-ahead', from: 'plat_sre_mgr', to: 'eng_staff', what: 'Confirms that the error budget leaves room for the rollout this week and names the engineer on call.' }
             ]
           }
         ]
@@ -1509,6 +1600,46 @@
               { doc: 'Security terms question', from: 'exec_counsel', to: 'plat_grc', what: 'The buyer wants audit rights or breach notice periods that Security must confirm.' },
               { doc: 'Contract issues list', from: 'exec_counsel', to: 'sales_ae', what: 'Which changes are accepted, which are countered and what to tell the buyer.' },
               { doc: 'Counter-redline', from: 'exec_counsel', to: 'sh_prospect', what: 'The Loomstack response: accepted changes, counter-proposals and the reasons.' }
+            ]
+          },
+          {
+            id: 'exec_meetings',
+            name: 'Executive meetings and pre-reads',
+            trigger: 'An executive team or board meeting is coming up and the date, the agenda and the pre-reads must be ready.',
+            manual: {
+              steps: [
+                'Find a slot that fits every calendar and move it when an investor call comes in',
+                'Email each department for its update and chase the late ones',
+                'Build the weekly figures and settle the ones that disagree',
+                'Draft the agenda and put all the updates into one pre-read file',
+                'Write up the decisions and send out the action list',
+                'Chase the owners of open actions before the next meeting'
+              ],
+              time: { value: 9, unit: 'h', per: 'executive meeting' },
+              pain: 'Updates arrive late and in ten formats, so the meeting starts with reading and old actions are forgotten.'
+            },
+            ai: {
+              summary: 'AI proposes the slots, collects the updates, drafts the pre-read and tracks the actions. People set the agenda and decide.',
+              tools: ['Gemini in Workspace', 'Claude Sonnet 5.6 for the pre-read draft'],
+              steps: [
+                { by: 'ai', text: 'Slots that fit every calendar and time zone are proposed and rebooked when plans change' },
+                { by: 'ai', text: 'Updates are requested, collected and summarized into one pre-read with their sources' },
+                { by: 'human', text: 'Chief of Staff cuts the agenda to the topics that need a decision' },
+                { by: 'human', text: 'Executive Assistant checks the file, settles clashes and handles anything private' },
+                { by: 'ai', text: 'Decisions and actions are drafted from the notes and reminders go to the owners' }
+              ],
+              time: { value: 4.5, unit: 'h', per: 'executive meeting' }
+            },
+            saving: { pct: 50, perWeek: 'about 4.5 hours across the executive office, at one meeting a week' },
+            basis: 'Estimate. No vendor figure was used. Based on the steps automated: finding slots, chasing updates, assembling the pre-read and writing up actions are about half of the hours. Setting the agenda and the meeting itself stay with people.',
+            flows: [
+              { doc: 'Board date poll', from: 'exec_ea', to: 'sh_investor', what: 'Three possible dates for the next quarterly board meeting, to settle with the office of every director.' },
+              { doc: 'Pre-read request', from: 'exec_ea', to: 'prod_head', what: 'Asks for an update on two pages by Thursday noon, with the one decision the executive team has to take.' },
+              { doc: 'Department update', from: 'prod_head', to: 'exec_ea', what: 'What shipped, what slipped and the decision that is needed, ready to go into the pre-read.' },
+              { doc: 'Weekly business review', from: 'exec_bizops', to: 'exec_cos', what: 'Pipeline, activation, churn and cash for the week, with the figures that moved and why.' },
+              { doc: 'Executive meeting agenda', from: 'exec_cos', to: 'exec_ea', what: 'Topics in order, the minutes for each one and who has to be in the room.' },
+              { doc: 'Pre-read pack', from: 'exec_ea', to: 'ceo', what: 'Agenda, weekly figures and department updates in one file, sent out the evening before.' },
+              { doc: 'Decision and action list', from: 'exec_cos', to: 'cto', what: 'What the executive team decided, who owns each action and when it is due.' }
             ]
           }
         ]

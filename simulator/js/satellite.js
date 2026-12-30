@@ -104,6 +104,8 @@
     if (!flt || flt.none) return false;                               // { none: true }: no workflows at all, not even the one that drifts by
     if (flt.flowId != null) return f.id === flt.flowId;            // one document, the one that was clicked
     if (flt.all) return true;
+    if (flt.doc != null) return f.doc === flt.doc;                 // every hand-off of a document with this name, whoever carries it
+    if (flt.find != null) return Sat.finds(f, flt.find);           // everything whose document or whose workflow is called that
     if (flt.wfId) return f.wfId === flt.wfId;
     if (flt.deptId) return f.deptId === flt.deptId;
     if (flt.deptOf) { var Pd = OS.world && OS.world.people, da = Pd && Pd[f.fromId], db = Pd && Pd[f.toId]; return !!((da && da.deptId === flt.deptOf) || (db && db.deptId === flt.deptOf)); }   // everything a department's people send or receive
@@ -120,6 +122,15 @@
     return !!((a && !a.outside && a.floor === floor) || (b && !b.outside && b.floor === floor));
   }
   Sat.onFloor = onFloor;
+  /* the words typed in the Workflows menu: all of them somewhere in the document's name, or all in its workflow's name */
+  var findQ = null, findW = [];
+  Sat.finds = function (f, q) {
+    if (q !== findQ) { findQ = q; findW = String(q).trim().toLowerCase().split(/\s+/).filter(Boolean); }
+    if (!findW.length) return false;
+    var e = world && world.workflows[f.wfId], a = f.doc.toLowerCase(), b = e ? e.wf.name.toLowerCase() : '', inA = true, inB = true;
+    for (var i = 0; i < findW.length; i++) { if (a.indexOf(findW[i]) < 0) inA = false; if (b.indexOf(findW[i]) < 0) inB = false; }
+    return inA || inB;
+  };
   function mark() {
     var mode = OS.state.mode, flt = filter, selId = OS.state.selectedId;
     if (!flt && mode !== 'map' && mode !== 'walk' && selId != null) flt = { personId: selId };   // on foot the arcs of the selected person would cut across the whole view
@@ -130,10 +141,11 @@
   Sat.refresh = mark;
   Sat.pin = function (flow) { pinned = flow ? items[flow.id] : null; mark(); };
 
-  /* end point of a flow on screen right now: the person's desk, or the lift when their floor is not shown */
+  /* end point of a flow on screen right now: the person, wherever they are at this moment (at the desk, on the way to the
+     kitchen, at somebody else's desk), or the lift when their floor is not shown */
   var A = { x: 0, y: 0, z: 0, ok: false, via: false };
   function endpoint(id, otherId, out) {
-    var S = OS.Sim, e = S.ents[id], R = Rr(), t = R.tile(e.tile), h = e.home;
+    var S = OS.Sim, e = S.ents[id], R = Rr(), t = R.tile(e.tile), h = isFinite(e.x) && isFinite(e.z) ? e : e.home;
     out.via = false;
     if (t && t.shown && !R.moving()) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
     if (t && t.shown) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
@@ -224,7 +236,47 @@
     void flat;
   }
 
-  var q = { x: 0, y: 0, z: 0 }, q2 = { x: 0, y: 0, z: 0 };
+  var q = { x: 0, y: 0, z: 0 }, q2 = { x: 0, y: 0, z: 0 }, faintT = 0;
+  /* The names on the lines. While something is singled out every line carries its document's name all the time, not only
+     while the sheet of paper flies by. The tags slide along their lines, and step above or below them where many lines meet,
+     so that they lie neither on each other nor on the titles of the people: each one keeps the spot it has as long as that
+     is free and on screen. With very many lines, those that find no room stay without (hovering still names them). */
+  var TAG_AT = [0.5, 0.4, 0.6, 0.31, 0.69, 0.23, 0.77, 0.16, 0.84], TAG_OFF = [0], tp = { x: 0, y: 0, z: 0 }, tpr = { x: 0, y: 0, d: 0 }, placed = [];
+  for (var tk = 1; tk <= 7; tk++) TAG_OFF.push(23 * tk, -23 * tk);
+  function tagRect(it, u, off) {      // off: how many pixels above (or, below zero, under) its line
+    at(it, u, tp); if (!Rr().project(tp.x, tp.y, tp.z, tpr)) return null;
+    var w = it.cell.w / 2 + 3, h = it.cell.h / 2 + 1, y = tpr.y - (off || 0); return { x0: tpr.x - w, x1: tpr.x + w, y0: y - h, y1: y + h };
+  }
+  function tagSpot(it, W, H, far) {
+    for (var o = 0; o < (far ? TAG_OFF.length : 1); o++) for (var k = 0; k < (o ? 5 : TAG_AT.length); k++) { var c = tagRect(it, TAG_AT[k], TAG_OFF[o]); if (c && tagFree(c, W, H)) { it.tu = TAG_AT[k]; it.to = TAG_OFF[o]; return c; } }
+    return null;
+  }
+  function tagFree(r, W, H) {
+    if (r.x1 < 24 || r.x0 > W - 24 || r.y0 < 4 || r.y1 > H - 4) return false;
+    for (var i = 0; i < placed.length; i++) { var o = placed[i]; if (r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0) return false; }
+    return true;
+  }
+  function placeTags(list, dt) {
+    var R = Rr(), z = R.size(), i, it, r, must = list.length <= 16, room = 46 + (R.namedRects ? R.namedRects().length : 0);
+    placed.length = 0; if (R.namedRects) R.namedRects().forEach(function (q0) { placed.push(q0); });
+    for (i = 0; i < list.length; i++) list[i].tOn = false;
+    for (var pass = 0; pass < 2; pass++) for (i = 0; i < list.length && placed.length < room; i++) {       // first those that have a spot, then the new ones
+      it = list[i]; if (it.tOn || !it.cell || (pass === 0) !== (it.tu != null)) continue;
+      r = it.tu != null ? tagRect(it, it.tu, it.to) : null;
+      if (!r || !tagFree(r, z.w, z.h)) {
+        r = tagSpot(it, z.w, z.h, must);
+        if (!r) { if (!must) { it.tu = null; continue; } if (it.tu == null) { it.tu = 0.5; it.to = 0; } r = tagRect(it, it.tu, it.to); if (!r) continue; }
+      }
+      it.tOn = true; placed.push(r);
+    }
+    for (i = 0; i < list.length; i++) {
+      it = list[i]; if (!it.tOn) { it.ts = it.tl = null; continue; }
+      var ease = 1 - Math.exp(-7 * dt);
+      it.ts = it.ts == null ? it.tu : it.ts + (it.tu - it.ts) * ease; it.tl = it.tl == null ? it.to || 0 : it.tl + ((it.to || 0) - it.tl) * ease;
+      at(it, it.ts, tp); R.label(it.cell, tp.x, tp.y, tp.z, 1, 1, it.tl - 10);
+    }
+  }
+  Sat.tags = function () { return items.filter(function (x) { return x.hot && x.ok && x.tOn; }).map(function (x) { return x.f.id; }); };   // for tests
   Sat.frame = function (dt, time) {
     if (!world || !packets) return;
     if ((OS.Cam && OS.Cam.kind() === 'cine') || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
@@ -275,11 +327,14 @@
     if (ambList.length) { faintKey = ''; ribbons(ambList, faint, 1.3, false); mats.faint.opacity = 0.6; }
     else if (faint.visible) {
       var key = world.org.id + world.sizeIdx + ':' + Math.round(Math.log(OS.Cam.state.dist) * 5) + ':' + Math.round(OS.Cam.state.yaw * 8) + ':' + (flat ? 'flat' : Math.round(OS.Cam.state.pitch * 10)) + ':' + Math.round(OS.Cam.state.tx / 12) + ',' + Math.round(OS.Cam.state.tz / 12);
-      if (key !== faintKey) { faintKey = key; ribbons(items.filter(function (x) { return x.ok; }), faint, 1.1, true); }
+      faintT -= dt;                                                // people walk about: the lines go along, as often as the size of the company allows
+      if (key !== faintKey || faintT <= 0) { faintKey = key; faintT = OS.clamp(n / 1500, 0.08, 0.7); ribbons(items.filter(function (x) { return x.ok; }), faint, 1.1, true); }
       mats.faint.opacity = (colorBy !== 'none' ? 0.62 : R.theme() === 'dark' ? 0.3 : 0.22) * (Sat.active ? 0.45 : 1);      // coloured lines have to be strong enough for the colour to read
     }
     hot.visible = hotList.length > 0;
     if (hot.visible) ribbons(hotList, hot, onTop ? 2.6 : map ? 1.9 : 2.1, flat);
+    var tagged = hot.visible && settled && (onTop || (!!Sat.active && !Sat.active.all && hotList.length <= 40));
+    if (tagged) placeTags(hotList, dt); else for (i = 0; i < hotList.length; i++) { hotList[i].tOn = false; hotList[i].ts = null; }
 
     // packets: each workflow plays its steps in order, again and again
     var arr = packets.instanceMatrix.array, pc = 0, focus = !!Sat.active;
@@ -302,7 +357,7 @@
         sheet(arr, pc++, q.x, q.y + 0.08 + sz * 0.02, q.z, sz * 0.74 * pop, sz * 1.0 * pop, time + i);
         act.push({ it: it, x: q.x, y: OS.Cam.state.pitch > 1.3 ? q.y : q.y + 0.05 + sz * 0.64 * pop, z: q.z, w: sz * pop, h: sz * 1.28 * pop });
         var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
-        if (la > 0.02) (over ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
+        if (la > 0.02 && !it.tOn) (over ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
       }
       if (r.t >= 1.12) { r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
     }
@@ -315,8 +370,8 @@
     if (Sat.active && Sat.active.wfId) {
       for (i = 0; i < hotList.length; i++) {
         it = hotList[i]; if (it.f.copy) continue;
-        at(it, 0.5, q2);
-        R.label(R.labelCell(String(Math.min(9, it.f.order + 1)), 'step'), q2.x, q2.y, q2.z, 1, 1, -11);
+        at(it, it.tOn ? it.ts : 0.5, q2);
+        R.label(R.labelCell(String(Math.min(9, it.f.order + 1)), 'step'), q2.x, q2.y, q2.z, 1, 1, it.tOn ? (it.tl || 0) + 12 : -11);      // above its tag
       }
     }
   };
@@ -340,7 +395,7 @@
 
   /* the flow under the cursor: a moving document first (anywhere on its sheet), then the line that passes nearest,
      measured to the line itself. Lines that are drawn strongly are caught from a little further off than faint ones. */
-  Sat.pick = function (cx, cy) {
+  Sat.pick = function (cx, cy, loose) {      // loose: to name a line under the cursor, faint lines count from further off than for a click
     if (!world || (filter && filter.none)) return null;
     var R = Rr(), best = null, bd = 1e9, i, dx, dy, d, top = OS.Cam.state.pitch > 1.3;
     for (i = 0; i < act.length; i++) {
@@ -360,7 +415,7 @@
       for (var k = 1; k <= SEG; k++) {
         var ok1 = R.project(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], pr), bx = pr.x, by = pr.y;
         if (ok0 && ok1) {
-          if (!strong && R.ppm(pr.d) < 5) break;                       // faint lines only when zoomed in far enough to tell them apart
+          if (!strong && R.ppm(pr.d) < (loose ? 2 : 5)) break;                       // faint lines only when zoomed in far enough to tell them apart
           var ex = bx - ax, ey = by - ay, el = ex * ex + ey * ey, t = el > 0 ? OS.clamp(((cx - ax) * ex + (cy - ay) * ey) / el, 0, 1) : 0;
           dx = ax + ex * t - cx; dy = ay + ey * t - cy; d = Math.sqrt(dx * dx + dy * dy) / lim;
           if (d <= 1 && d < bd) { bd = d; best = it; }

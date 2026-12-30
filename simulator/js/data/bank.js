@@ -161,7 +161,7 @@
                 'Check the document by eye and screen the name against sanctions and PEP lists',
                 'Ask the source of funds questions and score the customer risk on a form',
                 'Send higher risk applications to Compliance and wait for the answer',
-                'Open the account, order the card and file the paperwork'
+                'Check the forms for gaps, open the account, order the card and file the paperwork'
               ],
               time: { value: 40, unit: 'min', per: 'account' },
               pain: 'Rekeying and visual document checks keep the customer waiting and still let forged documents through.'
@@ -184,6 +184,7 @@
               { doc: 'Account application', from: 'sh_customer', to: 'branch_banker', what: 'Identity document, proof of address, tax residency and what the account will be used for.' },
               { doc: 'High risk customer referral', from: 'branch_banker', to: 'risk_kyc', what: 'An application flagged as higher risk or a possible sanctions or PEP match, for a decision.' },
               { doc: 'Due diligence decision', from: 'risk_kyc', to: 'branch_banker', what: 'Approve, approve with extra monitoring or decline, with the reason on file.' },
+              { doc: 'Application form check', from: 'branch_trainee', to: 'branch_sr_banker', what: 'Forms of the day with a missing signature or an empty box, found by the trainee, for a senior banker to have corrected.' },
               { doc: 'Account opening file', from: 'branch_banker', to: 'branch_mgr', what: 'The completed application and checks, for a second pair of eyes before the account goes live.' },
               { doc: 'Account opening quality report', from: 'branch_mgr', to: 'branch_head', what: 'Monthly sample of new account files: errors found and minutes taken to open.' },
               { doc: 'Welcome letter and account terms', from: 'branch_banker', to: 'sh_customer', what: 'Account number, terms and conditions and the deposit protection notice.' }
@@ -320,9 +321,11 @@
             flows: [
               { doc: 'Service request', from: 'sh_customer', to: 'contact_advisor', what: 'A call or chat about a balance, a card, a payment or access to online banking.' },
               { doc: 'Escalated contact', from: 'contact_advisor', to: 'contact_sr', what: 'A request the advisor cannot resolve, with notes on what was tried.' },
+              { doc: 'Trainee chat transcripts', from: 'contact_trainee', to: 'contact_sr', what: 'Balance and card questions the trainee answered in chat today, for a senior to check the facts and the tone.' },
               { doc: 'Payment trace request', from: 'contact_advisor', to: 'ops_invest', what: 'Asks where a missing payment is, with date, amount and beneficiary.' },
               { doc: 'Fraud claim referral', from: 'contact_advisor', to: 'risk_fraud', what: 'A customer says they did not make a payment or were tricked into sending money.' },
-              { doc: 'Contact quality sample', from: 'contact_sr', to: 'contact_tl', what: 'Scored recordings and transcripts used for coaching and control checks.' }
+              { doc: 'Contact quality sample', from: 'contact_sr', to: 'contact_tl', what: 'Scored recordings and transcripts used for coaching and control checks.' },
+              { doc: 'Weekly shift rota', from: 'contact_quality', to: 'contact_tl', what: 'Shifts, breaks and vacation days for every advisor next week, built from the half-hour volume forecast.' }
             ]
           },
           {
@@ -359,6 +362,7 @@
               { doc: 'Complaint case', from: 'contact_advisor', to: 'contact_complaints', what: 'The logged complaint with the contact notes and the date the clock started.' },
               { doc: 'Evidence request', from: 'contact_complaints', to: 'branch_mgr', what: 'Asks the branch for its account of what was said and done.' },
               { doc: 'Redress approval', from: 'contact_complaints', to: 'contact_head', what: 'Proposed refund or compensation above the handler limit.' },
+              { doc: 'Contact reasons report', from: 'contact_quality', to: 'contact_head', what: 'The ten most common reasons customers got in touch this month and how many of them turned into complaints.' },
               { doc: 'Complaints root cause report', from: 'contact_head', to: 'coo', what: 'Monthly complaint volumes, causes and the fixes owed by each department.' },
               { doc: 'Final response letter', from: 'contact_complaints', to: 'sh_customer', what: 'The decision, the reasons, any redress and the right to go to the ombudsman.' }
             ]
@@ -538,6 +542,7 @@
               { doc: 'Annual financial statements', from: 'sh_business', to: 'lending_rm', what: 'Audited accounts and the latest management figures for the review.' },
               { doc: 'Review request', from: 'lending_rm', to: 'lending_analyst', what: 'Starts the annual review with the new statements and notes from the customer visit.' },
               { doc: 'Covenant compliance certificate', from: 'sh_business', to: 'lending_analyst', what: 'The borrower confirms its ratios against the limits in the facility agreement.' },
+              { doc: 'Financial spreading sheet', from: 'lending_grad', to: 'lending_analyst', what: 'The new balance sheet and income statement keyed next to last year, for the analyst to check before the ratios are used.' },
               { doc: 'Annual review memo', from: 'lending_analyst', to: 'lending_credit_mgr', what: 'Updated analysis, covenant tests and a proposed risk rating.' },
               { doc: 'Watchlist report', from: 'lending_credit_mgr', to: 'cro', what: 'Loans whose rating fell or that breached a covenant, with the action plan.' },
               { doc: 'Covenant waiver letter', from: 'lending_rm', to: 'sh_business', what: 'Tells the borrower a breach is waived, on what conditions and at what fee.' }
@@ -640,7 +645,8 @@
               { doc: 'Investigation request', from: 'ops_invest', to: 'sh_correspondent', what: 'Asks the next bank in the chain where the money is and why it stopped.' },
               { doc: 'Investigation response', from: 'sh_correspondent', to: 'ops_invest', what: 'Says where the payment is, what was wrong and what was done about it.' },
               { doc: 'Recall request', from: 'ops_invest', to: 'sh_correspondent', what: 'Asks for a payment sent in error to be returned.' },
-              { doc: 'Payment status update', from: 'ops_invest', to: 'contact_sr', what: 'What happened to the payment and when the customer will see the money.' }
+              { doc: 'Payment status update', from: 'ops_invest', to: 'contact_sr', what: 'What happened to the payment and when the customer will see the money.' },
+              { doc: 'Daily breaks list', from: 'ops_recon', to: 'ops_pay_mgr', what: 'Unmatched items on the nostro and suspense accounts, oldest first, with the likely cause of each.' }
             ]
           },
           {
@@ -667,7 +673,7 @@
                 { by: 'ai', text: 'Transaction data is checked and a temporary credit is applied where the rules allow' },
                 { by: 'ai', text: 'Reason code is chosen and the chargeback is filed with the evidence attached' },
                 { by: 'ai', text: 'Deadlines are tracked and customer letters are generated' },
-                { by: 'human', text: 'Disputes analyst decides unclear claims, suspected first-party fraud and write-offs' }
+                { by: 'human', text: 'Analyst decides unclear claims and suspected first-party fraud, and a manager approves write-offs' }
               ],
               time: { value: 10, unit: 'min', per: 'dispute' }
             },
@@ -679,6 +685,7 @@
               { doc: 'Fraud check request', from: 'ops_disputes', to: 'risk_fraud', what: 'Asks whether the card or account shows signs of takeover or first-party fraud.' },
               { doc: 'Chargeback', from: 'ops_disputes', to: 'sh_card_network', what: 'Claims the money back from the merchant\'s bank under a network reason code.' },
               { doc: 'Representment', from: 'sh_card_network', to: 'ops_disputes', what: 'The merchant\'s bank contests the chargeback with proof of delivery or consent.' },
+              { doc: 'Write-off approval request', from: 'ops_disputes', to: 'ops_pay_mgr', what: 'A disputed amount the bank cannot win back from the merchant, for approval to absorb the loss.' },
               { doc: 'Dispute decision letter', from: 'ops_disputes', to: 'sh_customer', what: 'Tells the customer whether the credit is permanent and why.' }
             ]
           },
@@ -810,6 +817,7 @@
               { doc: 'Counterparty confirmation', from: 'sh_correspondent', to: 'treasury_ops', what: 'The other side\'s record of the same trade.' },
               { doc: 'Confirmation mismatch query', from: 'treasury_ops', to: 'treasury_dealer', what: 'Asks which rate or date is right when the two confirmations differ.' },
               { doc: 'Settlement instruction', from: 'treasury_ops', to: 'ops_pay', what: 'Tells Payments what to pay, to whom and on which value date.' },
+              { doc: 'Payment release request', from: 'ops_pay', to: 'ops_pay_mgr', what: 'A settlement above the officer limit, keyed and checked, for the second approval before the cut-off.' },
               { doc: 'Nostro statement', from: 'sh_correspondent', to: 'treasury_ops', what: 'Yesterday\'s movements and closing balance on the bank\'s account abroad.' }
             ]
           },
@@ -836,7 +844,7 @@
                 { by: 'ai', text: 'Drivers of each ratio movement are explained in plain language' },
                 { by: 'ai', text: 'Charts and a first draft of the commentary are produced' },
                 { by: 'human', text: 'Asset and liability manager sets the assumptions and tests the explanations' },
-                { by: 'human', text: 'Treasurer writes the hedging and funding proposals and presents them' }
+                { by: 'human', text: 'Treasurer decides which hedging and funding proposals to put to the committee' }
               ],
               time: { value: 18, unit: 'h', per: 'monthly pack' }
             },
@@ -845,7 +853,9 @@
             flows: [
               { doc: 'Balance sheet extract', from: 'finance_acct', to: 'treasury_analyst', what: 'Month-end balances by product, rate and maturity from the general ledger.' },
               { doc: 'Lending pipeline forecast', from: 'lending_head', to: 'treasury_analyst', what: 'Expected loan drawdowns and repayments for the next three months.' },
+              { doc: 'Competitor deposit rate table', from: 'treasury_grad', to: 'treasury_analyst', what: 'What rival banks pay on savings and term deposits this month, for the discussion on funding cost.' },
               { doc: 'Liquidity and rate risk report', from: 'treasury_analyst', to: 'treasury_head', what: 'Liquidity ratios, funding gaps and interest rate sensitivity for the month.' },
+              { doc: 'Hedging proposal', from: 'treasury_alm', to: 'treasury_head', what: 'What a one point rate rise would cost the fixed-rate mortgage book and which swaps would protect the margin.' },
               { doc: 'Committee pack', from: 'treasury_head', to: 'cfo', what: 'The full pack with commentary and the hedging and funding proposals.' },
               { doc: 'Funds transfer pricing update', from: 'treasury_head', to: 'lending_head', what: 'The new internal cost of funds that loan pricing must cover.' }
             ]
@@ -923,7 +933,8 @@
                 'Compare the activity with the expected behavior recorded at onboarding',
                 'Search counterparties, adverse media and earlier alerts and cases',
                 'Decide whether the activity is explained or needs investigation',
-                'Write the rationale and close or escalate the alert'
+                'Write the rationale and close or escalate the alert',
+                'Reread a sample of the closed alerts and send back the weak rationales'
               ],
               time: { value: 45, unit: 'min', per: 'alert' },
               pain: 'Most alerts turn out to be nothing, yet each one needs the same lookups and a written rationale.'
@@ -947,7 +958,9 @@
               { doc: 'Transaction monitoring alert', from: 'ops_pay', to: 'risk_aml', what: 'Raised by the monitoring system on payments that do not fit the customer profile.' },
               { doc: 'Request for information', from: 'risk_aml', to: 'lending_rm', what: 'Asks the relationship manager what business reason explains the payments.' },
               { doc: 'Customer activity explanation', from: 'lending_rm', to: 'risk_aml', what: 'What the relationship manager knows, given without alerting the customer to the review.' },
-              { doc: 'Case escalation', from: 'risk_aml', to: 'risk_sr_aml', what: 'An alert that could not be explained, with the evidence gathered so far.' }
+              { doc: 'Case escalation', from: 'risk_aml', to: 'risk_sr_aml', what: 'An alert that could not be explained, with the evidence gathered so far.' },
+              { doc: 'Alert quality feedback', from: 'risk_fc_mgr', to: 'risk_aml', what: 'Closed alerts from the weekly sample whose written reason would not satisfy an examiner, sent back to redo.' },
+              { doc: 'Monitoring rule change proposal', from: 'risk_fc_mgr', to: 'risk_head', what: 'A rule whose alerts are rarely useful, the new threshold and what the change could miss, for approval.' }
             ]
           },
           {
@@ -1121,6 +1134,7 @@
               { doc: 'Liquidity data submission', from: 'treasury_analyst', to: 'finance_reg', what: 'Liquid assets, expected outflows and funding by maturity for the liquidity return.' },
               { doc: 'Credit risk data submission', from: 'lending_credit_mgr', to: 'finance_reg', what: 'Exposures, ratings, collateral and arrears used to calculate risk-weighted assets.' },
               { doc: 'Draft regulatory return', from: 'finance_reg', to: 'finance_head', what: 'The completed templates with validation results and the reconciliation to the ledger.' },
+              { doc: 'Movement commentary', from: 'finance_reg_mgr', to: 'finance_head', what: 'Why risk-weighted assets and the liquidity ratio moved since last quarter, in words the CFO can sign.' },
               { doc: 'Return sign-off pack', from: 'finance_head', to: 'cfo', what: 'The returns with movement commentary, for the accountable executive to sign.' },
               { doc: 'Capital and liquidity return', from: 'cfo', to: 'sh_regulator', what: 'Capital, risk exposure and liquidity figures the regulator requires every quarter.' },
               { doc: 'Regulator data query', from: 'sh_regulator', to: 'finance_reg', what: 'Asks why a reported figure moved or failed a plausibility check.' }
@@ -1161,6 +1175,7 @@
               { doc: 'Provision data request', from: 'finance_sr_acct', to: 'lending_credit_mgr', what: 'Asks for updated ratings, arrears and collateral values for the loss provision.' },
               { doc: 'Credit loss provision input', from: 'lending_credit_mgr', to: 'finance_sr_acct', what: 'Loans whose risk changed and the expected loss on each.' },
               { doc: 'Reconciliation break list', from: 'finance_acct', to: 'finance_sr_acct', what: 'Unmatched items on the nostro, suspense and settlement accounts with their age.' },
+              { doc: 'Journal support file', from: 'finance_trainee', to: 'finance_sr_acct', what: 'The invoice, contract or calculation behind each month-end journal, collected by the trainee for the senior to check.' },
               { doc: 'Journal entry approval', from: 'finance_sr_acct', to: 'finance_head', what: 'Correcting and accrual journals above the senior accountant limit.' },
               { doc: 'Monthly management accounts', from: 'finance_head', to: 'cfo', what: 'Income, costs, balance sheet and variance commentary for the month.' }
             ]
@@ -1261,7 +1276,9 @@
               { doc: 'Access approval request', from: 'tech_desk', to: 'tech_sec', what: 'A privileged or unusual access request that needs a security check.' },
               { doc: 'Access approval', from: 'tech_sec', to: 'tech_desk', what: 'Confirms the access fits the role and breaks no segregation of duties rule.' },
               { doc: 'Incident ticket', from: 'contact_tl', to: 'tech_desk', what: 'Reports that advisors cannot open the card system, with the time it started.' },
-              { doc: 'Major incident escalation', from: 'tech_desk', to: 'tech_sre', what: 'A fault that affects many users or a customer service, passed to the engineer on call.' }
+              { doc: 'Major incident escalation', from: 'tech_desk', to: 'tech_sre', what: 'A fault that affects many users or a customer service, passed to the engineer on call.' },
+              { doc: 'Incident review', from: 'tech_mgr', to: 'tech_head', what: 'Timeline, cause and fix of an outage of the payment gateway, with the number of customers affected.' },
+              { doc: 'Availability report', from: 'tech_head', to: 'cio', what: 'Monthly uptime of the app, the payment gateway and core banking against target, with the outages explained.' }
             ]
           },
           {
@@ -1383,6 +1400,8 @@
               { doc: 'Financial performance report', from: 'finance_head', to: 'exec_cosec', what: 'Results, capital and liquidity ratios and the outlook for the quarter.' },
               { doc: 'Risk appetite report', from: 'cro', to: 'exec_cosec', what: 'Each risk indicator against its board limit, with breaches explained.' },
               { doc: 'Internal audit report', from: 'exec_audit', to: 'exec_cosec', what: 'Audit findings and overdue actions for the audit committee section.' },
+              { doc: 'Peer bank comparison', from: 'exec_strategy', to: 'exec_cos', what: 'Cost to income ratio, margin and loan growth next to five peer banks, for the executive summary.' },
+              { doc: 'Board action tracker', from: 'exec_cos', to: 'exec_cosec', what: 'Open actions from the last board meeting with the owner and status of each, for the front of the pack.' },
               { doc: 'Draft board pack', from: 'exec_cosec', to: 'ceo', what: 'The assembled pack with the executive summary, for the CEO to edit and approve.' }
             ]
           },
@@ -1421,6 +1440,7 @@
               { doc: 'Regulatory evidence request', from: 'exec_cosec', to: 'risk_head', what: 'Asks the owner for the policy, data or minutes that answer a question.' },
               { doc: 'Evidence pack', from: 'risk_head', to: 'exec_cosec', what: 'The documents and figures that support the answer, with an index.' },
               { doc: 'Draft regulator response', from: 'exec_cosec', to: 'cro', what: 'The proposed letter with each answer linked to its evidence.' },
+              { doc: 'Regulator meeting brief', from: 'exec_cos', to: 'ceo', what: 'What the regulator will ask, what the bank promised in earlier letters and where each promise stands.' },
               { doc: 'Regulator response letter', from: 'ceo', to: 'sh_regulator', what: 'The signed answers, the evidence index and the commitments the bank makes.' },
               { doc: 'Remediation action plan', from: 'cro', to: 'exec_audit', what: 'What will be fixed, by whom and by when, for audit to track.' }
             ]

@@ -186,6 +186,7 @@
               { doc: 'Billing query', from: 'cs_rep', to: 'fin_ar', what: 'A customer disputes an installment or asks where a payment went.' },
               { doc: 'Payment confirmation', from: 'fin_ar', to: 'cs_rep', what: 'Confirms the payment was found and allocated to the right policy.' },
               { doc: 'Escalated call note', from: 'cs_rep', to: 'cs_lead', what: 'Summary of a call the representative could not resolve, with what the customer wants.' },
+              { doc: 'Draft insurance certificate', from: 'cs_trainee', to: 'cs_rep', what: 'Made by the trainee for a request in the email queue, for a representative to check before it goes out.' },
               { doc: 'Proof of insurance certificate', from: 'cs_rep', to: 'sh_policyholder', what: 'Confirms the coverage in force, for a lender, a landlord or a vehicle registration.' }
             ]
           },
@@ -199,7 +200,8 @@
                 'Rekey the change into the policy system and check the underwriting rules',
                 'Calculate the extra or return premium and explain it to the customer',
                 'Refer changes outside the rules to an underwriter and wait for a decision',
-                'Issue the endorsement, the new schedule and the certificate'
+                'Issue the endorsement, the new schedule and the certificate',
+                'Score a sample of the recorded calls for what the customer was told'
               ],
               time: { value: 18, unit: 'min', per: 'policy change' },
               pain: 'Simple changes take as long as complex ones, and every rekeyed field is a chance for a wrong premium.'
@@ -210,7 +212,7 @@
               steps: [
                 { by: 'ai', text: 'Change request is captured from a call, chat or email and matched to the policy' },
                 { by: 'ai', text: 'Underwriting rules are applied and the premium change is calculated' },
-                { by: 'ai', text: 'Standard changes are confirmed with the customer and the documents are issued' },
+                { by: 'ai', text: 'Standard changes are confirmed, the documents are issued and every call is scored' },
                 { by: 'human', text: 'Policy service specialist reviews changes the rules flag, such as a new young driver' },
                 { by: 'human', text: 'Underwriter decides on changes outside the rules' }
               ],
@@ -223,7 +225,8 @@
               { doc: 'Endorsement referral', from: 'cs_policy', to: 'uw_underwriter', what: 'A change outside the service rules that needs an underwriting decision.' },
               { doc: 'Endorsement decision', from: 'uw_underwriter', to: 'cs_policy', what: 'Accept, decline or accept with an extra premium or condition.' },
               { doc: 'Premium adjustment notice', from: 'cs_policy', to: 'fin_ar', what: 'Extra premium to collect or a refund to pay after a mid-term change.' },
-              { doc: 'Endorsement', from: 'cs_policy', to: 'sh_policyholder', what: 'The document that records the change, with the updated schedule and premium.' }
+              { doc: 'Endorsement', from: 'cs_policy', to: 'sh_policyholder', what: 'The document that records the change, with the updated schedule and premium.' },
+              { doc: 'Call quality scorecard', from: 'cs_quality', to: 'cs_lead', what: 'Scores for recorded change calls, marking those where the new premium or the right to cancel was not explained.' }
             ]
           },
           {
@@ -338,6 +341,7 @@
                 'Answer the call and verify the caller and policy number',
                 'Type the loss details into the claims system while the customer talks',
                 'Ask for photos and documents by email and wait for them',
+                'Index the photos, reports and invoices to the right claim as they arrive',
                 'Check coverage and deductible by hand in the policy system',
                 'Assign the claim to an adjuster from a spreadsheet roster'
               ],
@@ -363,6 +367,7 @@
               { doc: 'Claim call transfer', from: 'cs_rep', to: 'claims_intake', what: 'A caller who phoned the service line to report a loss, passed on with the policy verified.' },
               { doc: 'First notice of loss form', from: 'claims_intake', to: 'claims_adj', what: 'Loss date, cause, photos and policy number for a new claim.' },
               { doc: 'Claim acknowledgment', from: 'claims_intake', to: 'sh_policyholder', what: 'Claim number, the adjuster assigned and what happens next.' },
+              { doc: 'First notice summary', from: 'claims_trainee', to: 'claims_sr_adj', what: 'One page on a new claim from the police report, photos and invoices the trainee indexed, for a senior to check.' },
               { doc: 'Coverage verification request', from: 'claims_adj', to: 'uw_assistant', what: 'Asks whether the policy was in force and which endorsements apply.' },
               { doc: 'Coverage confirmation', from: 'uw_assistant', to: 'claims_adj', what: 'Confirms coverage, limits and deductible on the loss date.' }
             ]
@@ -552,6 +557,7 @@
             manual: {
               steps: [
                 'Copy the agreed terms from the quote into the policy system',
+                'Check the company and its directors against the sanctions lists once more',
                 'Assemble the schedule, wording and endorsements for this risk',
                 'Compare the documents line by line with the quote and the bind order',
                 'Fix errors, issue the policy to the broker and file a copy',
@@ -566,7 +572,7 @@
               steps: [
                 { by: 'ai', text: 'Policy record and documents are generated from the bound quote without rekeying' },
                 { by: 'ai', text: 'Schedule, wording and endorsements are compared with the quote and differences listed' },
-                { by: 'ai', text: 'Premium debit note is raised and the pack is prepared for the broker' },
+                { by: 'ai', text: 'Sanctions check is rerun, the premium debit note is raised and the pack is prepared' },
                 { by: 'human', text: 'Underwriting assistant resolves the differences the check raises' },
                 { by: 'human', text: 'Underwriter approves custom wording and releases unusual policies' }
               ],
@@ -576,6 +582,7 @@
             basis: 'Estimate. Vendor-reported: FurtherAI says one mid-size insurer ran policy comparisons 30 times faster. Cut because document assembly, fixes and release still take a person several minutes per policy.',
             flows: [
               { doc: 'Bind order', from: 'sh_broker', to: 'uw_assistant', what: 'The customer accepts: instruction to issue the policy on the agreed terms.' },
+              { doc: 'Sanctions screening record', from: 'uw_trainee', to: 'uw_sr', what: 'Proof that the insured company and its directors were checked against the sanctions lists before the policy goes out.' },
               { doc: 'Policy document pack', from: 'uw_assistant', to: 'uw_underwriter', what: 'Schedule, wording and endorsements, checked against the quote before release.' },
               { doc: 'Policy documents', from: 'uw_assistant', to: 'sh_broker', what: 'The issued schedule, wording and endorsements for the broker to pass to the client.' },
               { doc: 'Premium debit note', from: 'uw_assistant', to: 'fin_ar', what: 'Premium, taxes and commission due on a new policy, so Finance can collect.' },
@@ -612,6 +619,7 @@
             basis: 'Estimate. No single published figure. Assumes about 70% of small renewals are unchanged and renew inside set limits with a sample check, while changed or loss-making accounts keep most of their manual time.',
             flows: [
               { doc: 'Renewal pack', from: 'uw_assistant', to: 'uw_underwriter', what: 'Expiring terms, claims history and a price indication.' },
+              { doc: 'Rating guide comparison', from: 'uw_trainee', to: 'uw_sr', what: 'Expiring premium next to what the current rating guide would charge, worked out by the trainee for a senior to check.' },
               { doc: 'Loss history request', from: 'uw_underwriter', to: 'claims_adj', what: 'Asks for the detail behind an open or large claim before renewal.' },
               { doc: 'Risk survey report', from: 'uw_survey', to: 'uw_underwriter', what: 'Site inspection findings and the risk improvements required before a large renewal.' },
               { doc: 'Renewal terms', from: 'uw_underwriter', to: 'uw_sr', what: 'Proposed price and conditions on a loss-making account, for a second opinion.' },
@@ -752,9 +760,11 @@
             flows: [
               { doc: 'Broker production report', from: 'it_data', to: 'dist_bdm', what: 'Premium, quotes, binds and retention for one broker over twelve months.' },
               { doc: 'Loss ratio by broker report', from: 'act_analyst', to: 'dist_bdm', what: 'Claims cost against premium for each broker, with the large losses listed.' },
+              { doc: 'Broker ranking', from: 'dist_ops', to: 'dist_mgr', what: 'Brokers ranked by premium, growth and loss ratio, to decide which ones to visit first and how often.' },
               { doc: 'Broker review pack', from: 'dist_bdm', to: 'dist_head', what: 'Scorecard, asks and proposed commission changes ahead of a broker meeting.' },
               { doc: 'Broker scorecard', from: 'dist_bdm', to: 'sh_broker', what: 'Premium, hit ratio and loss ratio for the year, and the risks the insurer wants more of.' },
-              { doc: 'Appetite feedback note', from: 'dist_bdm', to: 'uw_head', what: 'What brokers say about price, appetite and quote speed after a round of visits.' }
+              { doc: 'Appetite feedback note', from: 'dist_bdm', to: 'uw_head', what: 'What brokers say about price, appetite and quote speed after a round of visits.' },
+              { doc: 'Quote turnaround escalation', from: 'dist_mgr', to: 'uw_mgr', what: 'Broker quotes that have waited longer than the agreed number of days, to price or decline this week.' }
             ]
           },
           {
@@ -792,7 +802,8 @@
               { doc: 'Quote referral', from: 'dist_agent', to: 'uw_underwriter', what: 'A home or car outside the standard rules that needs an underwriting decision.' },
               { doc: 'First premium payment', from: 'dist_agent', to: 'fin_ar', what: 'Card payment and bank mandate for the installments, to allocate to the new policy.' },
               { doc: 'Policy confirmation', from: 'dist_agent', to: 'sh_policyholder', what: 'Coverage start date, premium and the policy documents.' },
-              { doc: 'Sales call recording', from: 'dist_agent', to: 'rlc_compliance', what: 'A recorded sale, sampled to check that the required disclosures were made.' }
+              { doc: 'Sales call recording', from: 'dist_agent', to: 'rlc_compliance', what: 'A recorded sale, sampled to check that the required disclosures were made.' },
+              { doc: 'Call coaching note', from: 'dist_mgr', to: 'dist_agent', what: 'What went well on a recorded sales call and the one thing to change on the next one.' }
             ]
           }
         ]
@@ -929,11 +940,52 @@
             basis: 'Estimate. No vendor figure. Based on the steps automated: data, triangles, method runs and first-draft commentary are about half of the hands-on time. Selecting assumptions and the signed opinion stay with actuaries.',
             flows: [
               { doc: 'Claims development triangles', from: 'act_analyst', to: 'act_reserving', what: 'Paid and incurred claims by accident year and class, reconciled to the ledger.' },
+              { doc: 'Triangle check sheet', from: 'act_trainee', to: 'act_reserving', what: 'Every triangle total ticked against the claims system, with the differences to explain before the methods are run.' },
               { doc: 'Large-loss update', from: 'claims_sr_adj', to: 'act_reserving', what: 'The latest reserve and outlook on each open large claim.' },
               { doc: 'Reserve report', from: 'act_reserving', to: 'act_head', what: 'Best estimate of unpaid claims by class, with the methods and key judgments.' },
               { doc: 'Reserve recommendation', from: 'act_head', to: 'cfo', what: 'The reserve figure proposed to the reserve committee, with the range of outcomes.' },
               { doc: 'Reserve booking instruction', from: 'act_reserving', to: 'fin_accountant', what: 'The approved reserve movements to post to the ledger at quarter end.' },
               { doc: 'Actuarial opinion', from: 'act_head', to: 'sh_regulator', what: 'The signed statement that reserves are adequate, filed with the annual return.' }
+            ]
+          },
+          {
+            id: 'reinsurance_renewal',
+            name: 'Catastrophe modeling and reinsurance renewal',
+            trigger: 'The reinsurance treaties expire on 31 December and the property portfolio is frozen three months before.',
+            manual: {
+              steps: [
+                'Export every insured address and value and correct the ones that will not geocode',
+                'Run the windstorm and flood models on the full portfolio and check the outliers',
+                'Map where insured values pile up and compare each area with its limit',
+                'Build the exposure data pack and the loss history the reinsurers ask for',
+                'Compare the price and conditions each reinsurer offers, layer by layer, in a spreadsheet',
+                'Agree on how much loss to keep, sign the treaties and pass the cost on to Pricing'
+              ],
+              time: { value: 360, unit: 'h', per: 'renewal' },
+              pain: 'Weeks go on correcting addresses, and four departments give four different figures for the same exposure.'
+            },
+            ai: {
+              summary: 'AI cleans the addresses, reconciles the figures and drafts the data pack. People run the models and choose how much risk to keep.',
+              tools: ['Verisk Touchstone', 'Supercede', 'Claude Opus 5.6 for the draft submission'],
+              steps: [
+                { by: 'ai', text: 'Addresses are cleaned and geocoded, and only the doubtful ones go to an analyst' },
+                { by: 'ai', text: 'Exposure, premium and loss figures are reconciled into one agreed set' },
+                { by: 'ai', text: 'Exposure data pack is drafted and the offers are laid side by side by layer' },
+                { by: 'human', text: 'Catastrophe analyst runs the models, questions the outliers and explains the results' },
+                { by: 'human', text: 'Chief Actuary and executives choose the cover and negotiate with the reinsurers' }
+              ],
+              time: { value: 190, unit: 'h', per: 'renewal' }
+            },
+            saving: { pct: 47, perWeek: 'about 7 hours per catastrophe modeling analyst in the three months before renewal' },
+            basis: 'Estimate. No published figure. Based on the steps automated: correcting addresses, reconciling figures and assembling the pack are about half of the hours. Running the models, the negotiation and the choice of cover stay with people.',
+            flows: [
+              { doc: 'Exposure limit notice', from: 'act_cat', to: 'uw_head', what: 'A coastal town where insured values have passed the limit, so new property policies there need approval.' },
+              { doc: 'Catastrophe loss estimate', from: 'act_cat', to: 'act_head', what: 'The 1 in 200 year windstorm and flood loss on the full portfolio, with the assumptions behind it.' },
+              { doc: 'Exposure data pack', from: 'act_cat', to: 'sh_reinsurer', what: 'Insured values by location, modeled losses and ten years of claims, for the reinsurers to price the cover.' },
+              { doc: 'Reinsurance renewal terms', from: 'sh_reinsurer', to: 'cuo', what: 'Price and conditions offered for each layer of cover from 1 January.' },
+              { doc: 'Reinsurance program proposal', from: 'act_head', to: 'cfo', what: 'How much of a bad storm year to keep and how much to pass on, with the cost of each option.' },
+              { doc: 'Signed reinsurance treaty', from: 'ceo', to: 'sh_reinsurer', what: 'The cover agreed for the coming year, signed before the old treaties expire.' },
+              { doc: 'Reinsurance cost allocation', from: 'act_head', to: 'act_pricing_mgr', what: 'What the new cover costs by product and region, to load into the next rates.' }
             ]
           }
         ]
@@ -1074,6 +1126,7 @@
               { doc: 'Unmatched items query', from: 'fin_ar', to: 'sh_broker', what: 'Lines that match no policy or show the wrong premium, for the broker to explain.' },
               { doc: 'Commission dispute note', from: 'fin_ar', to: 'dist_support', what: 'A broker deducted more commission than the schedule allows; asks who agreed it.' },
               { doc: 'Cash allocation journal', from: 'fin_ar', to: 'fin_accountant', what: 'Receipts allocated to policies and the balance left unallocated.' },
+              { doc: 'Unallocated cash list', from: 'fin_ar', to: 'fin_mgr', what: 'Receipts older than 30 days that match no policy, for a decision on refunds, write-offs and payment plans.' },
               { doc: 'Overdue premium notice', from: 'fin_ar', to: 'uw_underwriter', what: 'A policy unpaid after 60 days, asking whether to cancel coverage.' }
             ]
           },
@@ -1210,9 +1263,11 @@
             saving: { pct: 53, perWeek: 'about 10 hours per engineer working on changes' },
             basis: 'Estimate. No audited insurance figure. Based on the steps automated: specification drafting, configuration and regression testing are about half of the effort. Review, user testing and release approval stay human.',
             flows: [
+              { doc: 'Rate release request', from: 'act_pricing_mgr', to: 'it_mgr', what: 'The approved rates, the products they affect and the date the pricing committee wants them live.' },
               { doc: 'Change specification', from: 'it_ba', to: 'it_dev', what: 'What to change in the policy system, with the rating tables and acceptance tests.' },
               { doc: 'Test evidence pack', from: 'it_dev', to: 'it_ba', what: 'Regression results showing old and new premiums for the sample quotes.' },
               { doc: 'User acceptance sign-off', from: 'uw_mgr', to: 'it_ba', what: 'Confirms Underwriting has tested the change and accepts it.' },
+              { doc: 'Change board paper', from: 'it_mgr', to: 'it_head', what: 'What the change does, how it was tested and how to roll it back, for the change advisory board.' },
               { doc: 'Release approval', from: 'it_head', to: 'it_dev', what: 'Permission from the change advisory board to deploy to production on a set date.' },
               { doc: 'Release note', from: 'it_dev', to: 'uw_underwriter', what: 'Tells Underwriting that the change is live, what is different and from which date.' }
             ]
@@ -1251,6 +1306,7 @@
               { doc: 'Access approval request', from: 'it_support', to: 'fin_controller', what: 'Asks the owner of payment rights to approve a new payment approver.' },
               { doc: 'Incident ticket', from: 'it_support', to: 'it_dev', what: 'A fault the service desk cannot fix, with screenshots and the steps to reproduce it.' },
               { doc: 'Vendor support case', from: 'it_dev', to: 'sh_vendor', what: 'A fault in the core system that only the vendor can fix, with logs attached.' },
+              { doc: 'Major incident report', from: 'it_head', to: 'cio', what: 'What failed, how long adjusters were without the claims system and what will prevent a repeat.' },
               { doc: 'Offboarding notice', from: 'exec_hr', to: 'it_support', what: 'Name and last working day of a departing employee, so access is removed on time.' }
             ]
           },
@@ -1287,7 +1343,8 @@
               { doc: 'Data request', from: 'fin_fpa', to: 'it_data', what: 'Asks for premium and claims by product and month for the forecast.' },
               { doc: 'Data extract', from: 'it_data', to: 'fin_fpa', what: 'The requested figures, with a note on definitions and control totals.' },
               { doc: 'Data quality issue', from: 'it_data', to: 'claims_mgr', what: 'Claims with missing or impossible values found while building an extract.' },
-              { doc: 'Regulatory data request', from: 'rlc_compliance', to: 'it_data', what: 'Figures the regulator asked for, with the deadline and the exact definitions.' }
+              { doc: 'Regulatory data request', from: 'rlc_compliance', to: 'it_data', what: 'Figures the regulator asked for, with the deadline and the exact definitions.' },
+              { doc: 'Personal data search request', from: 'rlc_dpo', to: 'it_data', what: 'Asks for every record held on one claimant, in all systems, to answer an access request before the legal deadline.' }
             ]
           }
         ]
@@ -1386,7 +1443,9 @@
             flows: [
               { doc: 'Regulatory bulletin', from: 'sh_regulator', to: 'rlc_compliance', what: 'A new rule or guidance note, with the date it takes effect.' },
               { doc: 'Regulatory change alert', from: 'rlc_compliance', to: 'rlc_head', what: 'A new rule that applies, with the deadline and a first view of its impact.' },
+              { doc: 'Obligations register entry', from: 'rlc_analyst', to: 'rlc_compliance', what: 'The new rule logged with its deadline, the controls it touches and an owner for each action.' },
               { doc: 'Regulatory impact assessment', from: 'rlc_compliance', to: 'claims_head', what: 'What must change in claims handling, by when, and who owns each action.' },
+              { doc: 'Attestation reminder', from: 'rlc_analyst', to: 'claims_head', what: 'Asks the department head to confirm, with evidence, that the changes due this quarter are in place.' },
               { doc: 'Compliance attestation', from: 'claims_head', to: 'rlc_compliance', what: 'Confirms the required changes are in place, with evidence.' },
               { doc: 'Risk committee report', from: 'rlc_head', to: 'cro', what: 'Open regulatory actions and breaches, with the status of each.' }
             ]
@@ -1423,6 +1482,7 @@
             flows: [
               { doc: 'Contract review request', from: 'it_head', to: 'rlc_counsel', what: 'A software vendor contract to review before signing, with the business case.' },
               { doc: 'Security questionnaire', from: 'sh_vendor', to: 'it_sec', what: 'The vendor answers on hosting, access, incident history and model training on customer data.' },
+              { doc: 'Data processing terms', from: 'rlc_dpo', to: 'rlc_counsel', what: 'Which personal data the vendor may hold, where, for how long and who else may see it, to add to the contract.' },
               { doc: 'Outsourcing risk assessment', from: 'rlc_risk', to: 'rlc_head', what: 'How critical the service is and what happens if the vendor fails.' },
               { doc: 'Redlined contract', from: 'rlc_counsel', to: 'sh_vendor', what: 'The marked-up draft with the liability, data and audit clauses the insurer needs.' },
               { doc: 'Deviation approval request', from: 'rlc_counsel', to: 'rlc_head', what: 'Asks to accept a liability cap or data clause outside the standard position.' },
@@ -1541,6 +1601,7 @@
             flows: [
               { doc: 'Department report request', from: 'exec_ea', to: 'claims_head', what: 'Asks for the quarterly numbers and commentary for the board pack.' },
               { doc: 'Quarterly claims report', from: 'claims_head', to: 'exec_strategy', what: 'Claims volumes, costs, backlog and large losses for the quarter.' },
+              { doc: 'Technology and cyber report', from: 'cio', to: 'exec_strategy', what: 'System outages, progress on moving the claims system and the result of the cyber drill, for the board pack.' },
               { doc: 'Draft board pack', from: 'exec_strategy', to: 'exec_cos', what: 'The assembled pack with an executive summary, for editing.' },
               { doc: 'Final board pack', from: 'exec_cos', to: 'ceo', what: 'The approved pack that goes to the directors.' }
             ]

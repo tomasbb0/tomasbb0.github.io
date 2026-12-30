@@ -27,6 +27,7 @@
     S.init(w, layout);
     S.player.active = st.mode === 'walk';
     R.setSelected(null); R.setHover(null);
+    walkFlows = false; focusBack = undefined;                      // whatever was singled out belonged to the company before
     R.setWorld(w, layout, st.mode, st.floor);
     Sat.setWorld(w, layout);
     if (st.mode === 'walk') C.placePlayer(st.floor, 'lobby');
@@ -56,6 +57,8 @@
     // Walking is done in one of the three layouts: the floor plan, all floors, or the satellite map. It starts in the one that was showing.
     if (mode === 'walk' && st.mode !== 'walk') R.walkLayout = st.mode === 'stack' || st.mode === 'map' ? st.mode : 'floor';
     R.walkAll = mode === 'walk' && R.walkLayout === 'stack';
+    var was = st.mode, sel = st.selectedId != null ? OS.world.people[st.selectedId] : null, fl0 = st.floor;
+    if (sel && sel.floor >= 0 && mode === 'floor' && was !== 'floor') st.floor = sel.floor;      // whoever is selected stays in view: the floor plan opens on their floor
     st.mode = mode;
     R.peel = false;
     S.player.active = mode === 'walk';
@@ -64,10 +67,10 @@
     R.arrange(mode, st.floor);
     C.preset(mode);
     if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
-    if (mode === 'map') endFocus();                                 // a singled-out document belongs to the views of the building
     if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);   // what the Workflows menu picked stays from view to view
     Sat.refresh();
     OS.bus.emit('mode:changed', { mode: mode });
+    if (st.floor !== fl0) OS.bus.emit('floor:changed', { floor: st.floor });
     if (mode === 'floor') visitFloor(st.floor);
   };
 
@@ -164,7 +167,7 @@
      back: what to return to when a click on one document ends (undefined: nothing was singled out by a click). */
   var walkFlows = false, focusBack;
   function applyFilter(f, picked, back) {
-    if (f && !(f.none || f.all || f.wfId || f.deptOf || f.deptId || f.level || f.stage || f.shId || f.personId != null || f.floor != null || f.flowId != null)) f = null;
+    if (f && !(f.none || f.all || f.doc != null || f.find != null || f.wfId || f.deptOf || f.deptId || f.level || f.stage || f.shId || f.personId != null || f.floor != null || f.flowId != null)) f = null;
     st.flowFilter = f || null; walkFlows = !!(picked && f); focusBack = back;
     Sat.setFilter(st.flowFilter);
     OS.bus.emit('filter:changed', { filter: st.flowFilter });
@@ -174,19 +177,23 @@
      sends it, the person who receives it and what they work at. Everything else turns to glass until something else is clicked. */
   function pickFlow(flow) {
     Sat.pin(flow); OS.bus.emit('flow:clicked', { flow: flow });
-    if (!flow || st.mode === 'map' || (st.flowFilter && st.flowFilter.flowId === flow.id)) return;
+    if (!flow || (st.mode === 'map' && focusBack === undefined) || (st.flowFilter && st.flowFilter.flowId === flow.id)) return;
     applyFilter({ flowId: flow.id }, true, focusBack !== undefined ? focusBack : { f: st.flowFilter, picked: walkFlows });
   }
   function endFocus() {
     if (focusBack === undefined) return false;
-    var b = focusBack; Sat.pin(null); applyFilter(b.f, b.picked, undefined); return true;
+    var b = focusBack, bf = b.f;
+    // what a view lights up by itself belongs to that view: on the satellite map the selected person's documents, elsewhere nothing
+    if (st.mode === 'map') { if (!bf && st.selectedId != null) bf = { personId: st.selectedId }; }
+    else if (bf && !b.picked && (bf.personId != null || bf.floor != null)) bf = null;
+    Sat.pin(null); applyFilter(bf, b.picked, undefined); return true;
   }
   OS.focusFlow = function (id) { var f = OS.world && OS.world.flows[id]; if (f) pickFlow(f); };
-  /* "Highlight workflows" on a person's card, in the views of the building: that person, every hand-off to and from them,
+  /* "Highlight workflows" on a person's card, in every view, and kept when the view changes: that person, every hand-off to and from them,
      whoever is at the other end and what all of them work at stay solid; the rest turns to glass. The same call again, a
      click on anything else or the cross on the Workflows bar ends it and gives back what was shown before. */
   OS.highlightPerson = function (id) {
-    var w = OS.world; if (!w || id == null || !w.people[id] || st.mode === 'map') return false;
+    var w = OS.world; if (!w || id == null || !w.people[id]) return false;
     id = +id;
     if (OS.highlighted() === id) { endFocus(); return false; }
     var n = 0; w.flows.forEach(function (fl) { if (fl.fromId === id || fl.toId === id) n++; });
@@ -206,10 +213,10 @@
   /* One workflow picked in a view of the building: everything else turns to pale glass, the people who take part stay solid */
   function syncXray() {
     var f = st.flowFilter, ids = null, w = OS.world;
-    if (f && w && (st.mode === 'walk' || st.mode === 'stack' || st.mode === 'floor') && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) {
+    if (f && w && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) {
       var list = f.flowId != null ? [f.flowId] : f.wfId && w.workflows[f.wfId] ? w.workflows[f.wfId].flows : null;
-      if (!list && f.glass && f.personId != null && w.people[f.personId]) {      // one person: every document they send or receive
-        list = []; w.flows.forEach(function (fl) { if (fl.fromId === f.personId || fl.toId === f.personId) list.push(fl.id); });
+      if (!list && ((f.glass && f.personId != null && w.people[f.personId]) || f.doc != null || f.find != null)) {      // one person's documents, or all that share a name
+        list = []; w.flows.forEach(function (fl) { if (f.personId != null ? fl.fromId === f.personId || fl.toId === f.personId : f.doc != null ? fl.doc === f.doc : Sat.finds(fl, f.find)) list.push(fl.id); });
       }
       if (list) {
         var seen = {}; ids = [];
@@ -384,7 +391,7 @@
     if (!OS.world || !st.started || st.mode !== 'walk') return;
     var id = aimAt(), flow = id == null ? Sat.pick(C.aimPoint().x, C.aimPoint().y) : null;
     if (C.aimHot) C.aimHot(id != null || !!flow);
-    Sat.hover(flow);
+    Sat.hover(flow); tip(flow, C.aimPoint().x, C.aimPoint().y);
     if (id === aimId) return;
     aimId = id; R.setHover(id);
   }
@@ -441,10 +448,12 @@
     }
     else if (plan.type === 'site') { var t = R.tile(k); C.focus(t.tx, 0, t.tz, st.mode === 'map' ? 44 : 40); }
   }
+  /* names the line or the document under the cursor */
+  function tip(flow, x, y) { if (OS.Hud && OS.Hud.flowTip) OS.Hud.flowTip(flow, x, y); }
   function hover(pt) {
-    if (!OS.world || !pt || !st.started) { R.setHover(null); Sat.hover(null); if (C.lookHold) C.lookHold(false); if (canvas) canvas.style.cursor = ''; return; }
-    var id = R.pickPerson(pt.x, pt.y), flow = id == null ? Sat.pick(pt.x, pt.y) : null;
-    R.setHover(id); Sat.hover(flow);
+    if (!OS.world || !pt || !st.started) { R.setHover(null); Sat.hover(null); tip(null); if (C.lookHold) C.lookHold(false); if (canvas) canvas.style.cursor = ''; return; }
+    var id = R.pickPerson(pt.x, pt.y), flow = id == null ? Sat.pick(pt.x, pt.y, true) : null;
+    R.setHover(id); Sat.hover(flow); tip(flow, pt.x, pt.y);
     if (C.lookHold) C.lookHold(id != null || !!flow);                // mouse look pauses over anything that can be clicked
     canvas.style.cursor = id != null || flow ? 'pointer' : (C.hoverCursor ? C.hoverCursor() : '');
   }

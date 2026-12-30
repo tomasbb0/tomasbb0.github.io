@@ -60,7 +60,7 @@
     if (mode === 'map') {
       kind = 'top'; lim = { dmin: 14, dmax: 2000, pmin: 0.3, pmax: 1.555 };       // the same angle as the floor plan; it turns and tilts, down to flat from above
       var d = C.fitDist(L.mapSize.w / 2, 0, L.mapSize.d / 2, 0.92, 0);
-      lim.dmax = d * 1.6;
+      lim.dmax = 1e6;                                               // as high as the visitor likes
       C.set({ tx: 0, ty: 0, tz: 0, yaw: 0, pitch: 0.92, dist: d }, instant);
     } else if (mode === 'stack') {
       kind = 'orbit'; var H = (L.floors.length - 1) * L.floorH * R().gap();
@@ -77,7 +77,7 @@
       C.set({ tx: 0, ty: 0, tz: 0.5, yaw: 0, pitch: 0.92, dist: df }, instant);
     }
   };
-  function walkLimits() { lim = fp ? { dmin: 0.05, dmax: 0.05, pmin: -1.35, pmax: 1.35 } : { dmin: 2.6, dmax: 90, pmin: 0.06, pmax: 1.45 }; }
+  function walkLimits() { lim = fp ? { dmin: 0.05, dmax: 0.05, pmin: -1.35, pmax: 1.35 } : { dmin: 2.6, dmax: 1e5, pmin: 0.06, pmax: 1.45 }; }
   /* move the view to a point, zooming in if it is far away */
   C.focus = function (x, y, z, maxDist) {
     if (kind === 'walk' || kind === 'cine') return;
@@ -159,7 +159,9 @@
     insetNow.x += (ox - insetNow.x) * k; insetNow.y += (oy - insetNow.y) * k;
     if (Math.abs(insetNow.x) > 0.5 || Math.abs(insetNow.y) > 0.5) cam.setViewOffset(z.w, z.h, insetNow.x, insetNow.y, z.w, z.h);
     else if (cam.view && cam.view.enabled) cam.clearViewOffset();
-    cam.near = kind === 'walk' && fp ? 0.12 : Math.max(0.3, s.dist * 0.02); cam.far = Math.max(1200, s.dist * 6);
+    // high up, the near edge of the view moves away with the height (nothing is near up there), so that flat things on the ground do not flicker
+    var up = Math.max(0, cam.position.y - roofY() - 60);
+    cam.near = Math.max(kind === 'walk' && fp ? 0.12 : Math.max(0.3, s.dist * 0.02), up * 0.05); cam.far = Math.max(1200, s.dist * 6, cam.position.y * 6 + 1200);
     cam.updateProjectionMatrix();
   };
 
@@ -232,6 +234,9 @@
     if (!mv.fly && mv.grounded) { mv.vy = 6.9; mv.grounded = false; auto = null; }      // about 1.3 m: over a desk, a partition, a person
   }
   C.jump = space;
+  /* the height of the top of the building as it stands right now */
+  function roofY() { var L = OS.layout; return L ? (stackedNow() ? (L.floors.length - 1) * L.floorH * R().gap() : 0) + L.floorH : 5; }
+  function stackedNow() { return OS.state.mode === 'stack' || (OS.state.mode === 'walk' && R().walkAll); }
   function floorsShown() {
     var out = [], tl = R().tiles();
     for (var i = 0; i < tl.length; i++) if (tl[i].plan.type === 'floor' && tl[i].shown) out.push(tl[i]);
@@ -321,7 +326,8 @@
     if (keys.q) { g.yaw += dt * 1.9; lookAt = performance.now(); }
     var len = Math.sqrt(mx * mx + mz * mz), dx = 0, dz = 0;
     var run = mv.sprint || len > 1.6;
-    var speed = mv.fly && !mv.grounded ? (run ? 18 : 9.5) : (run ? 6.8 : 3.8);
+    var high = mv.fly && !mv.grounded ? Math.min(200, 1 + Math.max(0, ay - roofY() - 12) / 24) : 1;      // there is no limit to the height: above the roof, flying gets faster the higher it goes
+    var speed = mv.fly && !mv.grounded ? (run ? 18 : 9.5) * high : (run ? 6.8 : 3.8);
     var manual = len > 0.08;
     if (manual) {
       auto = null; follow.t = 2.5;
@@ -368,7 +374,7 @@
     // up and down
     if (mv.fly) {
       var v = ((keys.space || btn.up) ? 1 : 0) - ((keys.shift || btn.down) ? 1 : 0);
-      mv.vy += (v * (run ? 12 : 7.5) - mv.vy) * (1 - Math.exp(-9 * dt));
+      mv.vy += (v * (run ? 12 : 7.5) * high - mv.vy) * (1 - Math.exp(-9 * dt));
     } else mv.vy -= (mv.fall ? 38 : 18) * dt;
     var ny = ay + mv.vy * dt, support = GROUND, ceil = 1e9, top = 0;
     for (i = 0; i < floors.length; i++) {
@@ -377,7 +383,6 @@
       if (t.y <= ay + 0.4 && t.y > support) support = t.y;
       if (t.y - SLAB >= ay + 1.0 && t.y - SLAB - BODY - 0.05 < ceil) ceil = t.y - SLAB - BODY - 0.05;
     }
-    ceil = Math.min(ceil, top + 60);
     var wasGrounded = mv.grounded;
     if (ny <= support) { ny = support; if (mv.vy < 0) mv.vy = 0; mv.grounded = true; mv.fall = false; }
     else mv.grounded = false;

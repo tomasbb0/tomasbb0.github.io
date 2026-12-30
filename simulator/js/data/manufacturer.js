@@ -175,6 +175,7 @@
             basis: 'Estimate. Based on the share of steps automated (reading, matching, booking, labels). Blue Yonder and Manhattan sold warehouse agents in 2026 but published no receiving times; counting and damage checks stay manual.',
             flows: [
               { doc: 'Delivery note', from: 'sh_driver', to: 'wh_receiver', what: 'Lists what the supplier shipped: part numbers, quantities and the purchase order number.' },
+              { doc: 'Unloading plan', from: 'wh_supervisor', to: 'wh_forklift', what: 'Which driver unloads which truck, in what order and where the pallets wait to be checked.' },
               { doc: 'Incoming inspection request', from: 'wh_receiver', to: 'qa_inspector', what: 'A batch of castings or seals that must be checked before it can be used.' },
               { doc: 'Putaway task', from: 'wh_receiver', to: 'wh_forklift', what: 'Which pallet goes to which rack location.' },
               { doc: 'Goods receipt note', from: 'wh_receiver', to: 'fin_ap', what: 'Confirms what was actually received, so the supplier invoice can be matched.' },
@@ -220,6 +221,44 @@
               { doc: 'Bill of lading', from: 'wh_shipping', to: 'sh_driver', what: 'The carrier\'s contract and receipt for the crates it takes over at the dock.' },
               { doc: 'Shipment confirmation', from: 'wh_shipping', to: 'fin_ar', what: 'Tells Finance the order has left, so the customer can be invoiced.' },
               { doc: 'Sales invoice', from: 'fin_ar', to: 'sh_customer', what: 'Bills the shipped pump at the agreed price and payment terms.' }
+            ]
+          },
+          {
+            id: 'stock_count',
+            name: 'Cycle counting and stock accuracy',
+            trigger: 'The monthly count falls due, or a picker finds an empty bin that the system shows as full.',
+            manual: {
+              steps: [
+                'Print the list of bins to count and hand it out at the start of the shift',
+                'Count the parts in each bin and write the quantity and batch on the sheet',
+                'Recount every difference and search the bins next to it',
+                'Key the counts and look for the open receipt, kit or scrap that explains the gap',
+                'Get the adjustment approved and pass it to Finance before the month closes'
+              ],
+              time: { value: 8, unit: 'h', per: '100 bins counted' },
+              pain: 'A wrong stock record only shows up when assembly waits for a part that the system says is there.'
+            },
+            ai: {
+              summary: 'Bins are chosen by risk, cameras read pallet labels and every gap comes with a likely cause. People count and approve.',
+              tools: ['SAP Extended Warehouse Management', 'Gather AI (drones and forklift cameras)', 'Blue Yonder Warehouse Ops Agent'],
+              steps: [
+                { by: 'ai', text: 'Bins are picked for counting by value, movement and recent differences' },
+                { by: 'ai', text: 'Forklift cameras read pallet labels in the high racks while the drivers do other work' },
+                { by: 'ai', text: 'Each gap is checked against open receipts, kits and scrap and a likely cause is proposed' },
+                { by: 'human', text: 'Pickers count small parts by hand and supervisors recount the gaps' },
+                { by: 'human', text: 'Head of warehouse approves every write-off before Finance posts it' }
+              ],
+              time: { value: 4.5, unit: 'h', per: '100 bins counted' }
+            },
+            saving: { pct: 44, perWeek: 'about 3 hours per warehouse supervisor' },
+            basis: 'Estimate. Based on the steps automated: choosing bins, reading pallet labels, keying and tracing the cause. Small parts are still counted by hand and approval keeps its full time. No vendor or study figure is used.',
+            flows: [
+              { doc: 'Cycle count list', from: 'wh_supervisor', to: 'wh_picker', what: 'Bins to count this shift, chosen by value, movement and recent differences.' },
+              { doc: 'Count sheet', from: 'wh_picker', to: 'wh_supervisor', what: 'What was really in each bin: part number, quantity and batch.' },
+              { doc: 'Stock difference notice', from: 'wh_supervisor', to: 'sc_material', what: 'Parts the system shows but the shelf does not, so planners can protect the orders that need them.' },
+              { doc: 'Stock adjustment request', from: 'wh_supervisor', to: 'wh_head', what: 'Gaps that remain after the recount, with the value and the likely cause, for approval.' },
+              { doc: 'Approved stock adjustment', from: 'wh_head', to: 'fin_cost', what: 'Write-ups and write-offs to post, so the books match the shelves before the month closes.' },
+              { doc: 'Stock accuracy report', from: 'wh_head', to: 'coo', what: 'Share of bins counted right, the value written off and the causes being fixed.' }
             ]
           }
         ]
@@ -297,7 +336,7 @@
                 'Check material and tooling availability order by order',
                 'Sequence jobs on each machine by due date and changeover by hand',
                 'Call Purchasing and Maintenance about shortages and planned downtime',
-                'Publish the schedule and redo it after every breakdown or rush order'
+                'Publish the schedule, agree shipping priorities and redo both after a breakdown or rush order'
               ],
               time: { value: 6, unit: 'h', per: 'weekly schedule' },
               pain: 'The plan is out of date within hours, so supervisors run the floor from memory and due dates slip.'
@@ -317,11 +356,13 @@
             saving: { pct: 67, perWeek: 'about 4 hours per scheduler, plus fewer reschedules for supervisors' },
             basis: 'Estimate. Based on the share of steps automated. Siemens and SAP describe automated sequencing, shortage checks and order release in 2026 but publish no measured planner time, so the split is an assumption.',
             flows: [
+              { doc: 'Changeover time study', from: 'exec_ci', to: 'prod_planner', what: 'Measured setup steps on the lathes and which ones can be done while the machine still runs.' },
               { doc: 'Material shortage list', from: 'prod_planner', to: 'sc_material', what: 'Parts that will be missing for next week\'s orders, with the date each is needed.' },
               { doc: 'Weekly production schedule', from: 'prod_planner', to: 'prod_supervisor', what: 'Job sequence per machine and assembly station for the coming week.' },
               { doc: 'Production order', from: 'prod_planner', to: 'prod_machinist', what: 'Part number, quantity, routing and due date for one job on the shop floor.' },
               { doc: 'Kitting request', from: 'prod_planner', to: 'wh_picker', what: 'List of components to pick and stage at the assembly line for an order.' },
-              { doc: 'Delivery date confirmation', from: 'prod_planner', to: 'sales_inside', what: 'The week the order will be ready to ship, for the customer acknowledgment.' }
+              { doc: 'Delivery date confirmation', from: 'prod_planner', to: 'sales_inside', what: 'The week the order will be ready to ship, for the customer acknowledgment.' },
+              { doc: 'Shipping priority list', from: 'prod_planner', to: 'wh_head', what: 'Finished pumps that must leave tomorrow, in order, and the ones that can wait a day.' }
             ]
           },
           {
@@ -332,7 +373,7 @@
               steps: [
                 'Look for the paper work instruction and check it is the current revision',
                 'Ask a team lead how the last variant of this pump was built',
-                'Write the handover by hand: output, open problems, machine status',
+                'Write the handover by hand: output, open problems, machine status, missed clock-ins',
                 'Walk the next supervisor through the notes at the line',
                 'Retype problems into the maintenance and quality systems the next morning'
               ],
@@ -356,8 +397,11 @@
             flows: [
               { doc: 'Work instruction', from: 'eng_mfg', to: 'prod_assembler', what: 'Step-by-step build sequence with torques, photos and checks for one pump variant.' },
               { doc: 'Shift handover report', from: 'prod_lead', to: 'prod_supervisor', what: 'Output, open problems, machine status and safety notes for the next shift.' },
+              { doc: 'Clocking exception list', from: 'fin_payroll', to: 'prod_supervisor', what: 'Missed clock-ins and hours that do not match the shift plan, for the supervisor to confirm.' },
               { doc: 'Maintenance request', from: 'prod_supervisor', to: 'mnt_planner', what: 'A machine fault seen during the shift, with the symptoms and how urgent it is.' },
-              { doc: 'Work instruction change request', from: 'prod_lead', to: 'eng_mfg', what: 'A step that is unclear or wrong on the line, with a photo of the better method.' }
+              { doc: 'Work instruction change request', from: 'prod_lead', to: 'eng_mfg', what: 'A step that is unclear or wrong on the line, with a photo of the better method.' },
+              { doc: 'A3 problem-solving sheet', from: 'prod_lead', to: 'exec_ci', what: 'A problem that keeps coming back, worked through from facts to cause to trial fix, for the coach to challenge.' },
+              { doc: 'Apprentice logbook', from: 'prod_apprentice', to: 'prod_lead', what: 'Setups practiced, parts measured and safety steps learned this week, for the team lead to sign.' }
             ]
           }
         ]
@@ -430,7 +474,7 @@
             manual: {
               steps: [
                 'Pull a sample from the batch according to the sampling plan',
-                'Inspect each surface under a lamp for porosity, cracks, burrs and tool marks',
+                'Inspect each surface under a lamp for porosity, cracks and burrs and measure key dimensions',
                 'Compare doubtful spots with the photo catalog of accept and reject limits',
                 'Write results on the inspection sheet and key them into the quality system',
                 'Tag rejects and call the quality engineer for a decision'
@@ -453,8 +497,11 @@
             saving: { pct: 70, perWeek: 'about 9 hours per inspection technician' },
             basis: 'Estimate. A January 2026 review in the journal Sensors reports defect detection accuracy frequently above 95%, highest in controlled settings. Cognex reports rollouts in days instead of months (vendor-reported). The time split is an assumption.',
             flows: [
+              { doc: 'Shaft measurement sheet', from: 'prod_apprentice', to: 'prod_machinist', what: 'Micrometer readings of sample shafts taken by the apprentice, to compare with the machinist\'s own.' },
               { doc: 'Inspection lot', from: 'prod_machinist', to: 'qa_inspector', what: 'A batch of machined impellers with its route card, waiting for release.' },
+              { doc: 'Dimensional measurement report', from: 'qa_metrology', to: 'qa_inspector', what: 'Bores and diameters of the sample parts from the measuring machine, against the drawing tolerances.' },
               { doc: 'Inspection record', from: 'qa_inspector', to: 'qa_engineer', what: 'Pass and fail counts per defect type, with images of the rejects.' },
+              { doc: 'Typed inspection results', from: 'qa_trainee', to: 'qa_engineer', what: 'Yesterday\'s paper sheets entered in the quality system, with unreadable batch numbers marked for a check.' },
               { doc: 'Hold tag', from: 'qa_inspector', to: 'prod_supervisor', what: 'Blocks a batch from moving on until Quality decides what to do with it.' },
               { doc: 'Defect image set', from: 'qa_engineer', to: 'eng_mfg', what: 'Labeled photos of a recurring defect, to find which process step causes it.' }
             ]
@@ -497,6 +544,46 @@
               { doc: 'Engineering change request', from: 'qa_engineer', to: 'eng_design', what: 'Asks for a design or tolerance change so the defect cannot come back.' },
               { doc: 'Corrective action plan', from: 'qa_engineer', to: 'qa_head', what: 'Root cause, actions, owners and due dates, for approval.' },
               { doc: 'Audit finding', from: 'sh_auditor', to: 'qa_head', what: 'A gap against the standard found in an audit, to be closed with evidence by a deadline.' }
+            ]
+          },
+          {
+            id: 'warranty_returns',
+            name: 'Warranty investigation of returned parts',
+            trigger: 'A failed part comes back from a customer who claims the repair under warranty.',
+            manual: {
+              steps: [
+                'Issue a return number and chase the customer for the serial number and operating data',
+                'Unpack, photograph and tag the part and type it into the returns log',
+                'Strip the part down and measure the wear against the drawing and the test record',
+                'Search old reports for the same failure and write up the likely cause',
+                'Decide what the warranty covers and write to the customer with the reasons',
+                'Estimate the cost of open cases for Finance and charge suppliers for faulty parts'
+              ],
+              time: { value: 6, unit: 'h', per: 'returned part' },
+              pain: 'Parts wait on a shelf for somebody to look at them, while the customer runs without a spare and wants an answer.'
+            },
+            ai: {
+              summary: 'The case file is built from photos, service history and test records and the report is drafted. People strip the part and decide.',
+              tools: ['PTC ServiceMax AI', 'Siemens Opcenter X Quality', 'Claude Opus 5.6 for case file drafting'],
+              steps: [
+                { by: 'ai', text: 'Return number and checklist are sent and missing operating data is chased' },
+                { by: 'ai', text: 'Photos, serial number, test record and service history are gathered into one case file' },
+                { by: 'ai', text: 'Similar failures are retrieved and the report and customer letter are drafted' },
+                { by: 'human', text: 'Technicians strip and measure the part and the quality engineer confirms the cause' },
+                { by: 'human', text: 'Service manager decides what the warranty covers and signs the letter' }
+              ],
+              time: { value: 3.5, unit: 'h', per: 'returned part' }
+            },
+            saving: { pct: 42, perWeek: 'about 3 hours per quality engineer' },
+            basis: 'Estimate. Based on the logging, searching and drafting steps automated. Stripping and measuring the part stay manual and the decision keeps its full time. No vendor or study figure is used.',
+            flows: [
+              { doc: 'Return authorization', from: 'sales_parts', to: 'sh_customer', what: 'The return number, the address and what to send with the part: serial number, photos and operating data.' },
+              { doc: 'Returned parts log', from: 'qa_trainee', to: 'qa_engineer', what: 'Every part that came back with its serial number, photos and a first sorting by how it failed.' },
+              { doc: 'Wear measurement report', from: 'qa_metrology', to: 'qa_engineer', what: 'Wear on the shaft, bore and seal faces of the failed part against the drawing tolerances.' },
+              { doc: 'Warranty investigation report', from: 'qa_engineer', to: 'sales_service_mgr', what: 'Why the part failed and whether the cause lies in the pump, the installation or the way it was run.' },
+              { doc: 'Warranty decision', from: 'sales_service_mgr', to: 'sh_customer', what: 'Whether the repair is covered and why, with a free replacement, a credit or a quote for a paid repair.' },
+              { doc: 'Supplier cost recovery claim', from: 'qa_supplier', to: 'sh_supplier', what: 'Asks the maker of a faulty bearing or casting to pay for the failure, with the investigation as evidence.' },
+              { doc: 'Warranty cost estimate', from: 'sales_service_mgr', to: 'fin_cost', what: 'Open cases with their likely cost in parts, labor and travel, so the right provision is booked at month end.' }
             ]
           }
         ]
@@ -568,7 +655,7 @@
             trigger: 'Critical machines need a health check before a hidden fault stops the line.',
             manual: {
               steps: [
-                'Walk the route with a handheld vibration meter and a thermal camera',
+                'Walk the route with a vibration meter and a thermal camera, greasing bearings on the way',
                 'Write readings on a route sheet and type them into a spreadsheet',
                 'Compare each reading with last month by eye to spot a trend',
                 'Decide which machines look worrying and raise a work order',
@@ -593,6 +680,7 @@
             basis: 'Estimate. Siemens reports pilots saving on average 25% of reactive maintenance time, and Augury cites a Forrester study with 15% lower maintenance spend per asset (both vendor-reported). The route time split is an assumption.',
             flows: [
               { doc: 'Vibration route sheet', from: 'mnt_tech', to: 'mnt_planner', what: 'Readings from the weekly round, with the machines that look worse than last time.' },
+              { doc: 'Lubrication checklist', from: 'mnt_apprentice', to: 'mnt_tech', what: 'Bearings greased and filters changed on the round, with anything hot, noisy or leaking noted.' },
               { doc: 'Machine health alert', from: 'mnt_reliability', to: 'mnt_planner', what: 'Rising vibration on a spindle bearing, with the likely fault and how long it may last.' },
               { doc: 'Downtime window request', from: 'mnt_planner', to: 'prod_planner', what: 'Asks for a planned stop on a machine before the predicted failure.' },
               { doc: 'Predictive work order', from: 'mnt_planner', to: 'mnt_tech', what: 'Replace the named component in the agreed window, with parts and procedure.' },
@@ -632,6 +720,7 @@
               { doc: 'Breakdown notification', from: 'prod_supervisor', to: 'mnt_planner', what: 'Which machine, what symptom and whether production is stopped.' },
               { doc: 'Work order', from: 'mnt_planner', to: 'mnt_tech', what: 'The job, the machine, safety steps, parts and the planned time window.' },
               { doc: 'Lockout permit', from: 'mnt_supervisor', to: 'mnt_electrician', what: 'Confirms the machine is isolated and safe to work on, and who holds the lock.' },
+              { doc: 'Parts crib slip', from: 'mnt_apprentice', to: 'mnt_planner', what: 'Seal kits and filters taken from the spare parts crib and the work order they were used for.' },
               { doc: 'Spare part requisition', from: 'mnt_planner', to: 'sc_buyer', what: 'A part not in the crib that must be bought, with the machine and the urgency.' },
               { doc: 'Completed work order', from: 'mnt_tech', to: 'mnt_planner', what: 'What was found and done, parts and hours used, and the failure code.' }
             ]
@@ -760,7 +849,7 @@
                 { by: 'ai', text: 'Drawings are checked for missing dimensions, tolerances, notes and standards' },
                 { by: 'ai', text: 'Parts list is compared with the bill of materials and mismatches are marked' },
                 { by: 'ai', text: 'Findings appear as markups on the drawing, each tracked as a review issue' },
-                { by: 'human', text: 'Senior engineer reviews hydraulics, strength, safety and cost' },
+                { by: 'human', text: 'Senior engineer reviews hydraulics, strength, safety and cost; new impellers go on the test loop' },
                 { by: 'human', text: 'Manufacturing engineer confirms the part can be machined and assembled' }
               ],
               time: { value: 2, unit: 'h', per: 'drawing package' }
@@ -771,6 +860,7 @@
               { doc: 'Drawing package', from: 'eng_design', to: 'eng_hydraulic', what: 'Models, drawings and parts list for a new pump variant, for checking.' },
               { doc: 'Review markup', from: 'eng_hydraulic', to: 'eng_design', what: 'Errors and questions marked on the drawings, to fix before release.' },
               { doc: 'Manufacturability feedback', from: 'eng_mfg', to: 'eng_design', what: 'Features that are hard to machine or assemble, with a suggested alternative.' },
+              { doc: 'Hydraulic test results', from: 'eng_hydraulic', to: 'cto', what: 'Measured flow, head and efficiency of a new impeller against the design target, before the drawings are released.' },
               { doc: 'Engineering bill of materials', from: 'eng_design', to: 'eng_doc', what: 'Every part and quantity in the pump as designed, for release to the ERP.' },
               { doc: 'Released drawing', from: 'eng_doc', to: 'sc_buyer_sr', what: 'The approved drawing a supplier quotes and manufactures to.' },
               { doc: 'Technical file for type approval', from: 'eng_mgr', to: 'sh_auditor', what: 'Design calculations and test results behind an explosion safety approval.' }
@@ -872,6 +962,7 @@
               { doc: 'Request for quotation', from: 'sc_buyer', to: 'sh_supplier', what: 'Drawing, quantity and delivery date a supplier is asked to price.' },
               { doc: 'Supplier quote', from: 'sh_supplier', to: 'sc_buyer', what: 'Unit price, tooling cost, lead time and validity of the offer.' },
               { doc: 'Quote comparison', from: 'sc_buyer', to: 'sc_buyer_sr', what: 'The offers side by side with a recommended supplier.' },
+              { doc: 'New supplier approval', from: 'sc_mgr', to: 'sc_buyer', what: 'Confirms that a supplier may get a first order, after the quality, finance and contract checks.' },
               { doc: 'Purchase order approval', from: 'sc_buyer', to: 'sc_head', what: 'An order above the buyer limit, with the comparison attached.' },
               { doc: 'Purchase order', from: 'sc_buyer', to: 'sh_supplier', what: 'The binding order: part, drawing revision, quantity, price and delivery date.' }
             ]
@@ -885,7 +976,7 @@
                 'Open each supplier email or PDF and find the matching purchase order line',
                 'Type the confirmed date, quantity and price into the ERP',
                 'Run the list of unconfirmed and overdue lines and email reminders',
-                'Phone suppliers about late deliveries and ask for a new date',
+                'Phone suppliers about late deliveries and escalate those that threaten a customer order',
                 'Tell planners which production orders are at risk'
               ],
               time: { value: 12, unit: 'min', per: 'order line' },
@@ -907,8 +998,10 @@
             basis: 'Estimate. Microsoft describes its agent reading supplier emails, updating purchase orders and mapping downstream impact; parts are still labeled preview and no times are published. Assumes most lines need no buyer action.',
             flows: [
               { doc: 'Order confirmation', from: 'sh_supplier', to: 'sc_buyer', what: 'The supplier accepts the order and commits to a date, quantity and price.' },
+              { doc: 'Open confirmations list', from: 'sc_intern', to: 'sc_buyer', what: 'Order lines without a confirmed date, by supplier and age, so the buyer knows whom to chase first.' },
               { doc: 'Delivery reminder', from: 'sc_buyer', to: 'sh_supplier', what: 'Asks for a confirmation or a new date on an overdue order line.' },
               { doc: 'Late delivery notice', from: 'sc_buyer', to: 'prod_planner', what: 'A part that will arrive late and the production orders it affects.' },
+              { doc: 'Supplier delay escalation', from: 'sc_buyer', to: 'sc_mgr', what: 'A late casting that threatens a customer order, with the answers so far, for the manager to call the foundry.' },
               { doc: 'Updated delivery schedule', from: 'sc_buyer', to: 'sc_material', what: 'New confirmed dates for open purchase order lines.' },
               { doc: 'Expected receipts list', from: 'sc_material', to: 'wh_receiver', what: 'What should arrive at the dock this week, by supplier and order.' }
             ]
@@ -1041,7 +1134,7 @@
                 { by: 'ai', text: 'Valid pump, material, seal and drive options are proposed within the product rules' },
                 { by: 'ai', text: 'Price, datasheet, curve and quotation document are generated' },
                 { by: 'human', text: 'Application engineer checks the selection and judges special requirements' },
-                { by: 'human', text: 'Sales manager approves discounts and the commercial terms' }
+                { by: 'human', text: 'Sales manager approves discounts and terms; frame agreements go up to the commercial officer' }
               ],
               time: { value: 1.25, unit: 'h', per: 'quote' }
             },
@@ -1053,6 +1146,7 @@
               { doc: 'Special design request', from: 'sales_app', to: 'eng_hydraulic', what: 'Asks whether a duty or material outside the standard range can be built.' },
               { doc: 'Discount approval request', from: 'sales_app', to: 'sales_mgr', what: 'A price below the standard discount, with the margin and the reason.' },
               { doc: 'Large quote approval', from: 'sales_mgr', to: 'sales_head', what: 'A quote above the regional limit, with margin, risks and delivery commitments.' },
+              { doc: 'Frame agreement approval', from: 'cco', to: 'sales_head', what: 'Confirms the discount and terms the company accepts on a multi-year agreement with a water utility.' },
               { doc: 'Quotation', from: 'sales_app', to: 'sh_customer', what: 'Selected pump and drive, price, delivery time, datasheet and deviations.' }
             ]
           },
@@ -1066,7 +1160,7 @@
                 'Find the customer and the matching quote in the ERP',
                 'Retype part numbers, options, quantities, prices and delivery terms',
                 'Check every line against the quote and the price list',
-                'Ask Production for a ship date and send the order acknowledgment'
+                'Ask Production for a ship date, send the acknowledgment and book the start-up on site'
               ],
               time: { value: 25, unit: 'min', per: 'order' },
               pain: 'Rekeying errors on options and prices surface weeks later, as the wrong pump on the test bench.'
@@ -1091,7 +1185,8 @@
               { doc: 'Technical order check', from: 'sales_inside', to: 'sales_app', what: 'Asks an engineer to confirm that the ordered configuration matches the quote.' },
               { doc: 'Credit check request', from: 'sales_inside', to: 'fin_ar', what: 'Asks whether a new or overdue customer may be supplied on open terms.' },
               { doc: 'Sales order', from: 'sales_inside', to: 'prod_planner', what: 'What to build, for whom and by when: the trigger for planning and purchasing.' },
-              { doc: 'Order acknowledgment', from: 'sales_inside', to: 'sh_customer', what: 'Confirms items, price and the promised ship week.' }
+              { doc: 'Order acknowledgment', from: 'sales_inside', to: 'sh_customer', what: 'Confirms items, price and the promised ship week.' },
+              { doc: 'Commissioning schedule', from: 'sales_service_mgr', to: 'sales_fst', what: 'Which technician starts up which new pump on site, with the ship week and the customer contact.' }
             ]
           },
           {
@@ -1226,6 +1321,7 @@
             saving: { pct: 75, perWeek: 'about 12 hours per accounts payable specialist' },
             basis: 'Estimate. Assumes about 70% of invoices match the order and receipt within tolerance and post untouched, a common target for accounts payable automation. No vendor figure is used. Exceptions keep most of their manual time.',
             flows: [
+              { doc: 'Supplier record update', from: 'sc_intern', to: 'fin_ap', what: 'New address and contact details of a supplier, to confirm before its next invoice is paid.' },
               { doc: 'Supplier invoice', from: 'sh_supplier', to: 'fin_ap', what: 'The supplier\'s bill for delivered parts, quoting the purchase order number.' },
               { doc: 'Goods receipt note', from: 'wh_receiver', to: 'fin_ap', what: 'Confirms what was actually received, so the supplier invoice can be matched.' },
               { doc: 'Price variance query', from: 'fin_ap', to: 'sc_buyer', what: 'An invoice price that differs from the purchase order, for the buyer to clear.' },
@@ -1240,7 +1336,7 @@
             manual: {
               steps: [
                 'Reconcile bank, supplier and customer accounts in spreadsheets',
-                'Value stock and work in progress and accrue goods received but not invoiced',
+                'Value stock and work in progress, post payroll and accrue goods received but not invoiced',
                 'Calculate purchase price and production variances against standard cost',
                 'Investigate large variances order by order with Production and Purchasing',
                 'Write the variance commentary and assemble the management accounts'
@@ -1264,9 +1360,11 @@
             basis: 'Estimate. No vendor figure is used, because close results depend heavily on ledger quality. Only the matching, accrual and first-draft commentary steps are counted as saved; investigation and sign-off keep their full time.',
             flows: [
               { doc: 'Bank statement', from: 'sh_bank', to: 'fin_ar', what: 'Daily movements on the accounts, used to match customer payments and reconcile cash.' },
+              { doc: 'Payroll journal', from: 'fin_payroll', to: 'fin_cost', what: 'Wages, overtime, night premiums and social charges by cost center, to post before the books close.' },
               { doc: 'Inventory valuation report', from: 'fin_cost', to: 'fin_head', what: 'Stock and work in progress at standard cost, with slow-moving items marked.' },
               { doc: 'Production variance report', from: 'fin_cost', to: 'prod_head', what: 'Where material, labor and scrap cost more than standard last month, by order.' },
-              { doc: 'Monthly management accounts', from: 'fin_head', to: 'cfo', what: 'Profit and loss, margin by product family, cash and the variance commentary.' }
+              { doc: 'Monthly management accounts', from: 'fin_head', to: 'cfo', what: 'Profit and loss, margin by product family, cash and the variance commentary.' },
+              { doc: 'Margin by product family', from: 'fin_cost', to: 'cco', what: 'What each pump range and the spare parts earned last month after real costs, to decide on prices.' }
             ]
           },
           {
@@ -1279,7 +1377,7 @@
                 'Read every application and phone candidates to screen them',
                 'Trade emails to schedule interviews and trial shifts around the shift plan',
                 'Collect interview feedback from the supervisor',
-                'Prepare the offer, the contract and the first-day safety training plan'
+                'Prepare the offer, the contract, the payroll form and the first-day safety training plan'
               ],
               time: { value: 9, unit: 'h', per: 'hire' },
               pain: 'Good hourly candidates take another job within days while HR is still scheduling interviews.'
@@ -1302,6 +1400,7 @@
               { doc: 'Hiring requisition', from: 'prod_supervisor', to: 'fin_hr', what: 'The role, shift, skills and start date a supervisor needs filled.' },
               { doc: 'Candidate shortlist', from: 'fin_hr', to: 'prod_supervisor', what: 'Screened candidates with licenses, experience and availability.' },
               { doc: 'Offer approval', from: 'fin_hr', to: 'fin_hr_mgr', what: 'Proposed pay grade and start date for the chosen candidate.' },
+              { doc: 'New starter payroll form', from: 'fin_hr', to: 'fin_payroll', what: 'Pay grade, shift pattern, bank details and start date of a new hire, so the first wage is right.' },
               { doc: 'Safety induction plan', from: 'fin_hr', to: 'exec_ehs', what: 'New starters and the safety training each needs before working on the floor.' }
             ]
           }
@@ -1359,7 +1458,7 @@
             trigger: 'The month closes and leadership meets to review delivery, quality, cost and safety.',
             manual: {
               steps: [
-                'Ask each department for its numbers and comments by email',
+                'Ask each department for its numbers and comments by email and remind the late ones',
                 'Pull output, scrap, delivery and downtime figures from the ERP and spreadsheets',
                 'Fix figures that disagree between departments',
                 'Build the charts and write the commentary slide by slide',
@@ -1385,7 +1484,9 @@
             flows: [
               { doc: 'Performance data request', from: 'exec_strategy', to: 'prod_head', what: 'Asks for last month\'s output, scrap, downtime and delivery figures with comments.' },
               { doc: 'Plant performance report', from: 'prod_head', to: 'exec_strategy', what: 'Output, scrap, equipment effectiveness and late orders for the month.' },
+              { doc: 'Missing figures reminder', from: 'exec_ea', to: 'qa_head', what: 'Lists the department figures still missing for the review pack and the day they are needed.' },
               { doc: 'Quality scorecard', from: 'qa_head', to: 'exec_strategy', what: 'Defect rates, customer complaints and open corrective actions.' },
+              { doc: 'Improvement savings tracker', from: 'exec_ci', to: 'exec_cos', what: 'Savings booked and still expected from each open improvement project, for the monthly review.' },
               { doc: 'Draft operations review pack', from: 'exec_strategy', to: 'exec_cos', what: 'The assembled pack with commentary, for editing.' },
               { doc: 'Operations review pack', from: 'exec_cos', to: 'ceo', what: 'The final pack leadership uses to decide the actions for the month.' }
             ]
@@ -1397,7 +1498,7 @@
             manual: {
               steps: [
                 'Fill in the request form with the need and a rough cost',
-                'Collect machine quotes and compare specifications and delivery times',
+                'Write the specification, collect quotes and compare price, performance and delivery',
                 'Estimate savings, capacity gain and payback in a spreadsheet',
                 'Write the business case and answer rounds of questions from Finance',
                 'Present to the investment committee and record the decision'
@@ -1421,8 +1522,10 @@
             basis: 'Estimate. No vendor or study figure was found for this process. Based on the steps automated: reading quotes, modeling payback and drafting. Challenge, site visits and the decision keep their full time.',
             flows: [
               { doc: 'Capital expenditure request', from: 'prod_head', to: 'exec_strategy', what: 'The machine wanted, why it is needed and a first cost estimate.' },
+              { doc: 'Test loop specification', from: 'cto', to: 'sc_buyer_sr', what: 'Flow, pressure and accuracy a new test loop must reach, so every supplier quotes the same thing.' },
               { doc: 'Machine quote summary', from: 'sc_buyer_sr', to: 'exec_strategy', what: 'Three supplier offers compared on price, delivery and specification.' },
               { doc: 'Investment business case', from: 'exec_strategy', to: 'cfo', what: 'Cost, savings, payback and risks of the proposed investment.' },
+              { doc: 'Investment committee agenda', from: 'exec_ea', to: 'ceo', what: 'Investment cases up for decision, the time for each one and the papers to read beforehand.' },
               { doc: 'Capital approval', from: 'ceo', to: 'prod_head', what: 'The signed decision to buy, with the approved budget.' },
               { doc: 'Loan drawdown request', from: 'cfo', to: 'sh_bank', what: 'Asks the bank to release part of the equipment credit line for the purchase.' }
             ]

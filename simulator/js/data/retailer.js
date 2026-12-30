@@ -559,7 +559,7 @@
                 'Write the title, description and bullet points in the brand voice',
                 'Fill in 30 or more attributes and pick the category by hand',
                 'Crop, retouch and upload the photos and write alt text',
-                'Publish to the online store and rebuild the feeds for marketplaces and ads'
+                'Publish the page, rebuild the feeds for marketplaces and ads and fix rejected items'
               ],
               time: { value: 45, unit: 'min', per: 'product' },
               pain: 'New items reach the warehouse before their pages are live, so inventory sits unsold for weeks.'
@@ -582,7 +582,9 @@
               { doc: 'Product data sheet', from: 'sh_supplier', to: 'merch_asst_buyer', what: 'Sizes, materials, care instructions, barcodes and photos for each new item.' },
               { doc: 'New item setup form', from: 'merch_asst_buyer', to: 'ecom_content', what: 'The approved item with cost, price, launch date and supplier data, ready for a listing.' },
               { doc: 'Product photo request', from: 'ecom_content', to: 'mkt_designer', what: 'Asks for lifestyle and detail shots where supplier photos are not good enough.' },
+              { doc: 'Alt text batch', from: 'ecom_intern', to: 'ecom_content', what: 'One-line descriptions of the new product photos for shoppers who use a screen reader, to check before they go live.' },
               { doc: 'Draft listing', from: 'ecom_content', to: 'ecom_site_merch', what: 'Title, description, attributes and images for approval before going live.' },
+              { doc: 'Feed disapproval list', from: 'mkt_perf', to: 'ecom_content', what: 'Products the ad platforms rejected, with the missing or wrong attribute to fix in each listing.' },
               { doc: 'Listing correction', from: 'ecom_care_sr', to: 'ecom_content', what: 'A product page that customers say is wrong, for example a size or a material.' }
             ]
           },
@@ -697,7 +699,7 @@
                 'Review competitor assortments, trend reports and customer feedback',
                 'Decide which items to keep, drop and add at each price point',
                 'Work out buy quantities by store cluster inside the open-to-buy budget',
-                'Build the assortment boards and present the plan for sign-off'
+                'Build the assortment boards, review them with the division and present the plan for sign-off'
               ],
               time: { value: 60, unit: 'h', per: 'category assortment plan' },
               pain: 'Weeks go into spreadsheets, so there is little time to look at product, and last year gets repeated.'
@@ -720,6 +722,7 @@
               { doc: 'Open-to-buy budget', from: 'fin_fpa', to: 'merch_planner', what: 'How much inventory each category may buy this season, at cost, by month.' },
               { doc: 'Sales and sell-through report', from: 'merch_planner', to: 'merch_buyer', what: 'What sold, at what margin and how much was left, by item and store cluster.' },
               { doc: 'Supplier quote', from: 'sh_supplier', to: 'merch_buyer', what: 'Cost price, minimum order quantity and lead time for a sampled product.' },
+              { doc: 'Line review notes', from: 'merch_dmm', to: 'merch_buyer', what: 'Samples to drop, price points to fill and cost targets to reach before the plan goes to the director.' },
               { doc: 'Assortment plan', from: 'merch_buyer', to: 'merch_head', what: 'Proposed items, price points, quantities and margin for the season, for sign-off.' },
               { doc: 'Season buy summary', from: 'merch_head', to: 'cmo', what: 'Total buy, margin and open-to-buy position for the season, for final sign-off.' },
               { doc: 'Approved assortment plan', from: 'merch_head', to: 'supply_planner', what: 'Final items, launch dates and quantities to forecast and order.' }
@@ -875,7 +878,7 @@
                 'Agree items, offer type and discount depth with each buyer',
                 'Guess the sales uplift and the margin cost of each offer',
                 'Ask Supply Chain whether inventory can cover the extra demand',
-                'Brief stores, the online team and the creative team on the final calendar',
+                'Split the media budget and brief stores, the online team and the creative team',
                 'Add up what the promotion really earned after it ends'
               ],
               time: { value: 16, unit: 'h', per: 'promotion' },
@@ -899,6 +902,7 @@
               { doc: 'Promotion proposal', from: 'mkt_campaign_mgr', to: 'merch_buyer', what: 'Suggested items, offer type and dates for a promotion, for the buyer to agree.' },
               { doc: 'Promotional funding request', from: 'merch_buyer', to: 'sh_supplier', what: 'Asks the brand to fund part of the discount in return for display space.' },
               { doc: 'Funding agreement', from: 'sh_supplier', to: 'merch_buyer', what: 'The amount per unit the supplier will pay toward the promotion.' },
+              { doc: 'Paid media plan', from: 'mkt_perf', to: 'mkt_campaign_mgr', what: 'Budget by channel for the promotion, with the expected cost of each new customer.' },
               { doc: 'Promotions calendar', from: 'mkt_campaign_mgr', to: 'supply_planner', what: 'Agreed offers by week with expected uplift, so inventory is ordered in time.' },
               { doc: 'Store promotion brief', from: 'mkt_campaign_mgr', to: 'store_manager', what: 'What is on offer next week, where it goes in the store and the staffing peak to expect.' },
               { doc: 'Post-promotion review', from: 'mkt_campaign_mgr', to: 'mkt_head', what: 'Sales, margin and inventory left over against the forecast for each offer.' }
@@ -938,6 +942,7 @@
               { doc: 'Campaign brief', from: 'mkt_campaign_mgr', to: 'mkt_designer', what: 'Objective, audience, offer, channels, formats and deadline for the campaign.' },
               { doc: 'Copy deck', from: 'mkt_content', to: 'mkt_designer', what: 'Headlines and body copy for every channel and format.' },
               { doc: 'Creative proof', from: 'mkt_designer', to: 'mkt_head', what: 'The key visual and sample adaptations, for approval before rollout.' },
+              { doc: 'Ad asset pack', from: 'mkt_designer', to: 'mkt_perf', what: 'Approved ads in every size and length for search, shopping and social, with start and end dates.' },
               { doc: 'Web banner pack', from: 'mkt_designer', to: 'ecom_site_merch', what: 'Homepage and category banners in every size, with launch times.' },
               { doc: 'Store display guide', from: 'mkt_vm', to: 'store_supervisor', what: 'Photos and a layout plan showing how to build the window and promotion tables.' }
             ]
@@ -971,6 +976,7 @@
             saving: { pct: 63, perWeek: 'about 5 hours per CRM specialist' },
             basis: 'Estimate. Based on the share of steps automated: segmentation, build and reporting. Klaviyo describes its Composer agent as planning and launching campaigns with approval at each step; it publishes no time figure.',
             flows: [
+              { doc: 'No-review product list', from: 'ecom_intern', to: 'ecom_site_merch', what: 'Products that sell but have no reviews yet, to decide which ones the next email should ask members about.' },
               { doc: 'Featured product list', from: 'ecom_site_merch', to: 'mkt_crm', what: 'Products to push this week, chosen for inventory depth and margin.' },
               { doc: 'Email proof', from: 'mkt_crm', to: 'mkt_head', what: 'Test version of the email with audience size and offer, for approval.' },
               { doc: 'Offer code list', from: 'mkt_crm', to: 'ecom_care_mgr', what: 'Codes, terms and end dates so care can answer questions about the offer.' },
@@ -1074,6 +1080,7 @@
               { doc: 'Store delivery manifest', from: 'dc_shipping', to: 'store_stock', what: 'List of roll cages and pallets on the truck to the store.' },
               { doc: 'Shelf gap report', from: 'store_stock', to: 'supply_replen', what: 'Items that are empty on the shelf although the system shows inventory.' },
               { doc: 'Supplier order proposal', from: 'supply_replen', to: 'supply_po', what: 'Quantities to buy from each supplier to cover forecast demand and lead time.' },
+              { doc: 'Large order approval', from: 'supply_replen', to: 'supply_planning_mgr', what: 'An order proposal above the planner limit, with the forecast behind it and the budget it uses.' },
               { doc: 'Availability report', from: 'supply_planner', to: 'merch_planner', what: 'Items out of stock or at risk, with the sales being lost.' }
             ]
           },
@@ -1083,7 +1090,7 @@
             trigger: 'An order proposal is approved or a buyer commits to a new item.',
             manual: {
               steps: [
-                'Type the purchase order from the proposal: items, costs, quantities and ship date',
+                'Type the purchase order from the proposal and get it approved when it is above the buyer limit',
                 'Email it to the supplier and chase until a confirmation comes back',
                 'Compare the confirmation with the order line by line for price, quantity and date',
                 'Update the arrival date by hand each time the supplier or forwarder emails',
@@ -1107,12 +1114,52 @@
             saving: { pct: 70, perWeek: 'about 12 hours per purchase order coordinator' },
             basis: 'Estimate. Based on the share of steps automated (entry, chasing, comparing and date updates). project44 reports a 50% reduction in manual workflows with its AI agents (vendor-reported); clean orders need almost no touch.',
             flows: [
+              { doc: 'Purchase order approval', from: 'merch_buyer', to: 'merch_dmm', what: 'An order above the buyer limit, with cost, margin and what it leaves of the buying budget.' },
               { doc: 'Purchase order', from: 'supply_po', to: 'sh_supplier', what: 'Items, quantities, agreed cost, ship date and delivery terms: the binding order.' },
               { doc: 'Order confirmation', from: 'sh_supplier', to: 'supply_po', what: 'The supplier accepts the order or changes a price, quantity or date.' },
               { doc: 'Cost change request', from: 'supply_po', to: 'merch_buyer', what: 'The supplier confirmed a different cost price, so the buyer must accept or push back.' },
               { doc: 'Advance shipping notice', from: 'sh_supplier', to: 'supply_logistics', what: 'What was shipped, in which container or truck, and when it should arrive.' },
               { doc: 'Delay alert', from: 'supply_logistics', to: 'supply_planner', what: 'An order will arrive late, with the new date and the items affected.' },
               { doc: 'Supplier scorecard', from: 'supply_po', to: 'supply_head', what: 'On-time and in-full delivery by supplier for the quarter.' }
+            ]
+          },
+          {
+            id: 'inventory_planning',
+            name: 'Monthly sales and operations planning',
+            trigger: 'The month closes and sales, buying, the warehouse and finance must agree one inventory plan.',
+            manual: {
+              steps: [
+                'Compare the forecast with actual sales by category and list the big misses',
+                'Update the supplier lead time table and draw the weeks of supply chart by hand',
+                'Ask the warehouse how many pallets and hours it can take in each coming week',
+                'Set service levels and safety stock and work out the inventory each category needs',
+                'Build the slides, settle the trade-offs in the meeting and send out the new limits'
+              ],
+              time: { value: 20, unit: 'h', per: 'monthly cycle' },
+              pain: 'Each team brings its own numbers, so the meeting argues about last month and the peak buy is settled late.'
+            },
+            ai: {
+              summary: 'Accuracy, lead times and weeks of supply refresh on their own and scenarios are ready before the meeting. Leaders decide.',
+              tools: ['RELEX forecasting and replenishment agents', 'Pigment', 'Microsoft 365 Copilot'],
+              steps: [
+                { by: 'ai', text: 'Forecast accuracy and weeks of supply are calculated by category every night' },
+                { by: 'ai', text: 'Supplier lead times are updated from the actual receipts' },
+                { by: 'ai', text: 'Scenarios for demand, inventory and warehouse space are simulated with their cost' },
+                { by: 'human', text: 'Planning manager sets service levels and safety stock and explains the exceptions' },
+                { by: 'human', text: 'Supply, buying, stores and finance leaders agree one plan in the meeting' }
+              ],
+              time: { value: 9, unit: 'h', per: 'monthly cycle' }
+            },
+            saving: { pct: 55, perWeek: 'about 2.5 hours across the planning team, averaged over the month' },
+            basis: 'Estimate. Based on the share of steps automated: accuracy, lead times, charts and scenarios. Setting the rules, the meeting and the decisions keep their full time. No vendor figure is cited.',
+            flows: [
+              { doc: 'Supplier lead time table', from: 'supply_intern', to: 'supply_replen', what: 'Actual days from order to delivery for each supplier, updated from the latest receipts.' },
+              { doc: 'Weeks of supply chart', from: 'supply_intern', to: 'supply_planner', what: 'Inventory on hand in weeks of expected sales, by category, with the highest and lowest marked.' },
+              { doc: 'Forecast accuracy report', from: 'supply_planner', to: 'supply_planning_mgr', what: 'Forecast against actual sales by category, with the misses that are worth a conversation.' },
+              { doc: 'Warehouse capacity check', from: 'dc_head', to: 'supply_planning_mgr', what: 'Pallet spaces and labor hours the warehouse can offer in each week of the coming peak.' },
+              { doc: 'Safety stock rules', from: 'supply_planning_mgr', to: 'supply_replen', what: 'Service level and minimum stock by category and store group, to use from the next ordering cycle.' },
+              { doc: 'Inventory plan', from: 'supply_planning_mgr', to: 'supply_head', what: 'Planned inventory, service levels and order budget by category for the next three months.' },
+              { doc: 'Sales and operations plan', from: 'supply_head', to: 'coo', what: 'The one plan all teams agreed, with the decisions that still need an executive.' }
             ]
           }
         ]
@@ -1188,7 +1235,7 @@
                 'Find the purchase order and the goods received note',
                 'Compare price and quantity on every line of the three documents',
                 'Email the buyer or the warehouse about each difference and wait',
-                'Code the invoice, get it approved and add it to the payment run'
+                'Code the invoice, get it approved, add it to the payment run and check the run for duplicates'
               ],
               time: { value: 14, unit: 'min', per: 'invoice' },
               pain: 'A third of invoices have a price or quantity difference, and each one stalls in an inbox for days.'
@@ -1212,6 +1259,7 @@
               { doc: 'Price difference query', from: 'fin_ap', to: 'merch_buyer', what: 'The invoice price is not the purchase order price; asks which is right.' },
               { doc: 'Debit memo', from: 'fin_ap', to: 'sh_supplier', what: 'Claims back the value of goods that were short, damaged or overcharged.' },
               { doc: 'Payment run proposal', from: 'fin_ap', to: 'fin_head', what: 'Invoices due this week, by supplier, for approval before the bank file is sent.' },
+              { doc: 'Payment run check', from: 'fin_mgr', to: 'fin_head', what: 'Duplicate invoices, changed bank details and unusual amounts found in the payment run before it is approved.' },
               { doc: 'Remittance advice', from: 'fin_ap', to: 'sh_supplier', what: 'Tells the supplier which invoices were paid and what was deducted.' },
               { doc: 'Rent invoice', from: 'sh_landlord', to: 'fin_ap', what: 'Monthly rent and common area charges for a store, checked against the lease.' }
             ]
@@ -1251,6 +1299,7 @@
               { doc: 'End-of-day register report', from: 'store_cashier', to: 'fin_sales_audit', what: 'Sales, refunds and payment totals per register, with the cash count.' },
               { doc: 'Card settlement file', from: 'sh_payment', to: 'fin_sales_audit', what: 'Card and wallet payments being paid out, minus fees and chargebacks.' },
               { doc: 'Cash difference query', from: 'fin_sales_audit', to: 'store_manager', what: 'A register or deposit that does not match the recorded sales.' },
+              { doc: 'Store cash difference summary', from: 'fin_sales_audit', to: 'fin_mgr', what: 'Stores with repeated shortages or missing deposits last week and what each one explained.' },
               { doc: 'Daily sales journal', from: 'fin_sales_audit', to: 'fin_accountant', what: 'Sales, tax and payment totals by store and channel, ready to post.' }
             ]
           }
@@ -1323,7 +1372,7 @@
                 'Read the ticket or take the call and ask what was tried',
                 'Search old tickets and the wiki for the fix',
                 'Connect remotely, reset the account or restart the device',
-                'Order a replacement or book a visit when it is hardware',
+                'Order a replacement or book a visit when it is hardware, then log what came back',
                 'Write up the fix and close the ticket'
               ],
               time: { value: 20, unit: 'min', per: 'ticket' },
@@ -1346,7 +1395,10 @@
             flows: [
               { doc: 'IT support ticket', from: 'store_cashier', to: 'it_support', what: 'A register, scanner or login fault, with the store, device and error shown.' },
               { doc: 'Hardware replacement order', from: 'it_support', to: 'it_head', what: 'Asks to buy or ship a replacement for a device that cannot be fixed remotely.' },
+              { doc: 'Returned hardware log', from: 'it_intern', to: 'it_support', what: 'Devices sent back by stores with serial number, fault and whether they can be repaired and reused.' },
+              { doc: 'Asset list update', from: 'it_intern', to: 'it_support', what: 'Registers and scanners installed or removed on a store visit, by serial number and location.' },
               { doc: 'Access request', from: 'it_support', to: 'it_head', what: 'A colleague needs rights to a finance, payment or admin system.' },
+              { doc: 'Payment security audit findings', from: 'it_head', to: 'cio', what: 'Gaps found in how card data and payment devices are protected, with an owner and a date for each fix.' },
               { doc: 'Major incident report', from: 'it_head', to: 'coo', what: 'What failed, how many stores and orders were hit and what prevents a repeat.' }
             ]
           },
@@ -1356,7 +1408,7 @@
             trigger: 'The business asks for a change to the online store, an integration or a report.',
             manual: {
               steps: [
-                'Clarify the request and write the ticket with acceptance criteria',
+                'Clarify the request, write the ticket with acceptance criteria and estimate the work',
                 'Read the existing code and work out where the change goes',
                 'Write the code and the tests',
                 'Review the pull request and fix the comments',
@@ -1381,7 +1433,10 @@
             basis: 'Estimate. Based on the share of steps automated (reading code, writing and testing), with clarifying, review and release kept manual. Reported gains from coding agents vary widely by task and codebase.',
             flows: [
               { doc: 'Change request', from: 'ecom_site_merch', to: 'it_dev', what: 'What the online store should do differently and why, with a deadline.' },
+              { doc: 'Effort estimate', from: 'it_eng_mgr', to: 'ecom_site_merch', what: 'Days of work, risks and the earliest release date for a requested change.' },
+              { doc: 'Sprint plan', from: 'it_eng_mgr', to: 'it_dev', what: 'The changes chosen for the next two weeks, who takes each one and what has to wait.' },
               { doc: 'Pull request', from: 'it_dev', to: 'it_sr_dev', what: 'The code change with tests, waiting for review before it can merge.' },
+              { doc: 'Peak freeze calendar', from: 'cio', to: 'it_eng_mgr', what: 'Dates around the holiday peak when nothing may change in the registers, online store or warehouse system.' },
               { doc: 'Release approval', from: 'it_sr_dev', to: 'it_head', what: 'Tested changes proposed for the next release window.' },
               { doc: 'Release note', from: 'it_sr_dev', to: 'ecom_care_mgr', what: 'What changed in the online store today, so care can answer questions.' }
             ]
@@ -1484,7 +1539,7 @@
                 'Build comparisons with last year and with plan in spreadsheets',
                 'Ask each department for commentary and chase late replies',
                 'Fix numbers that do not agree between Finance and Merchandising',
-                'Paste tables and charts into the pack and send it out'
+                'Paste tables and charts into the pack, send it out and chase the actions agreed on Monday'
               ],
               time: { value: 12, unit: 'h', per: 'weekly pack' },
               pain: 'The pack lands minutes before the meeting, so the hour goes to arguing about numbers instead of actions.'
@@ -1504,11 +1559,13 @@
             saving: { pct: 67, perWeek: 'about 8 hours per strategy analyst' },
             basis: 'Estimate. Based on the share of steps automated: data pulls, comparisons and first-draft commentary. Checking the numbers and deciding what they mean stay with people. No vendor figure is cited.',
             flows: [
+              { doc: 'Store sales table', from: 'exec_intern', to: 'exec_strategy', what: 'Weekly sales by store pulled into the pack template, with late or odd figures marked for a check.' },
               { doc: 'Weekly sales and margin report', from: 'fin_fpa', to: 'exec_strategy', what: 'Sales, margin and markdowns by category and channel against plan and last year.' },
               { doc: 'Category commentary', from: 'merch_head', to: 'exec_strategy', what: 'Why each category was up or down and what Merchandising will do about it.' },
               { doc: 'Store sales notes', from: 'store_head', to: 'exec_strategy', what: 'Traffic, conversion, staffing and local events behind the store numbers.' },
               { doc: 'Online sales notes', from: 'ecom_head', to: 'exec_strategy', what: 'Traffic, conversion and service levels behind the online numbers.' },
-              { doc: 'Weekly business review pack', from: 'exec_strategy', to: 'ceo', what: 'One view of the week: sales, margin, inventory, service and the decisions needed.' }
+              { doc: 'Weekly business review pack', from: 'exec_strategy', to: 'ceo', what: 'One view of the week: sales, margin, inventory, service and the decisions needed.' },
+              { doc: 'Open actions list', from: 'exec_cos', to: 'exec_ea', what: 'Actions agreed on Monday, who owes each one and when, for the assistants to chase before Friday.' }
             ]
           },
           {
@@ -1521,7 +1578,7 @@
                 'Read 80 pages for rent, renewal options, termination rights and repair duties',
                 'Type the key terms into the lease register spreadsheet',
                 'Compare rent and common area charges with the sales and profit of the store',
-                'Write the recommendation to renew, renegotiate or exit'
+                'Write the recommendation to renew, renegotiate or exit and prepare the committee papers'
               ],
               time: { value: 10, unit: 'h', per: 'lease' },
               pain: 'A missed notice date can lock a loss-making store in for another five years.'
@@ -1542,8 +1599,10 @@
             basis: 'Estimate. Based on the share of steps automated: finding, reading and abstracting the documents. Negotiation and the decision stay manual. No vendor figure is cited.',
             flows: [
               { doc: 'Lease renewal proposal', from: 'sh_landlord', to: 'exec_realestate', what: 'The landlord proposes the rent and term for the next lease period.' },
+              { doc: 'Three-year store plan', from: 'exec_cos', to: 'exec_realestate', what: 'Which stores the company means to keep, move or close, so the lease talks aim for the right term.' },
               { doc: 'Store profitability report', from: 'fin_fpa', to: 'exec_realestate', what: 'Sales, margin, rent and profit for the store over the last three years.' },
               { doc: 'Lease review memo', from: 'exec_realestate', to: 'cfo', what: 'Key terms, critical dates and a recommendation to renew, renegotiate or exit.' },
+              { doc: 'Real estate committee papers', from: 'exec_ea', to: 'cfo', what: 'Review memos and store figures for the leases up for decision, in agenda order.' },
               { doc: 'Renewal decision', from: 'cfo', to: 'ceo', what: 'The proposed terms and the case for keeping or closing the store, for approval.' },
               { doc: 'Counteroffer', from: 'exec_realestate', to: 'sh_landlord', what: 'The rent, term and termination option the company is willing to sign.' }
             ]

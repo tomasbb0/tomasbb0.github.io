@@ -154,7 +154,7 @@
             manual: {
               steps: [
                 'Read the email or take the call and find the purchase order or load number',
-                'Check the dock calendar spreadsheet for a free door and a slot long enough to unload',
+                'Check the dock calendar and the door plan for a free door and a slot long enough to unload',
                 'Check that the stock is expected or the order is picked and that labor is on shift',
                 'Reply with the slot and reference number, then wait for the carrier to confirm',
                 'Rebook by hand when the truck runs late or the load changes'
@@ -176,6 +176,8 @@
             saving: { pct: 75, perWeek: 'about 12 hours per shipping and receiving clerk' },
             basis: 'Estimate. Based on Qued, which reports an average of 22 hours saved per person per week on freight appointment scheduling (vendor-reported), and on FourKites and Oracle agents that book and reslot from live shipment status.',
             flows: [
+              { doc: 'Eight-week inbound forecast', from: 'sol_analyst', to: 'dock_head', what: 'Pallets and containers expected per week for each customer, to plan doors and weekend shifts before the peak.' },
+              { doc: 'Door allocation plan', from: 'dock_head', to: 'dock_clerk', what: 'Which doors and hours each customer gets in the coming weeks, so slots are booked against it.' },
               { doc: 'Dock appointment request', from: 'sh_carrier', to: 'dock_clerk', what: 'The carrier asks for a slot and gives the load number, pallet count and preferred time.' },
               { doc: 'Dock appointment confirmation', from: 'dock_clerk', to: 'sh_carrier', what: 'Date, time window, door and the reference number the driver must quote at the gate.' },
               { doc: 'Daily dock schedule', from: 'dock_clerk', to: 'dock_supervisor', what: 'Every booked arrival and departure by door and hour for the next shift.' },
@@ -194,7 +196,7 @@
                 'Radio the yard marshal to find a free door or parking slot',
                 'Walk the yard twice a shift to record where every trailer is',
                 'Chase trailers that have waited too long before detention charges start',
-                'Log the departure time and outbound seal number at the gate'
+                'Log departure time and outbound seal, then work out turnaround and disputed waiting time'
               ],
               time: { value: 10, unit: 'min', per: 'truck visit' },
               pain: 'Nobody knows exactly what is in the yard, so drivers queue at the gate and detention bills arrive weeks later.'
@@ -218,7 +220,9 @@
               { doc: 'Gate pass', from: 'dock_gate', to: 'sh_driver', what: 'Tells the driver which door or parking slot to go to and records the time in.' },
               { doc: 'Yard move request', from: 'dock_supervisor', to: 'dock_marshal', what: 'Asks for a trailer to be pulled from parking onto a named door, or an empty one taken away.' },
               { doc: 'Yard check report', from: 'dock_marshal', to: 'dock_supervisor', what: 'Every trailer on site with its slot, status, seal number and hours waited.' },
-              { doc: 'Detention notice', from: 'dock_supervisor', to: 'ctl_dispatcher', what: 'A trailer has waited past its free time and the carrier will start charging by the hour.' }
+              { doc: 'Detention notice', from: 'dock_supervisor', to: 'ctl_dispatcher', what: 'A trailer has waited past its free time and the carrier will start charging by the hour.' },
+              { doc: 'Detention charge decision', from: 'dock_head', to: 'fin_audit', what: 'Whether a waiting charge claimed by a carrier is accepted or refused, with the gate and door times as evidence.' },
+              { doc: 'Truck turnaround report', from: 'dock_supervisor', to: 'dock_head', what: 'Time from gate in to gate out for every visit against the 45-minute target, with the longest waits explained.' }
             ]
           },
           {
@@ -564,7 +568,7 @@
                 { by: 'ai', text: 'Voice and chat agents make the check calls and chase drivers who have gone quiet' },
                 { by: 'ai', text: 'Late loads are flagged with a new arrival time, a reason code and a proposed fix' },
                 { by: 'ai', text: 'Customer and consignee are told and a new delivery appointment is requested' },
-                { by: 'human', text: 'Coordinator chooses the recovery: expedite, swap carrier or split the load' }
+                { by: 'human', text: 'Coordinator proposes a recovery: expedite, swap or split. The manager approves the extra cost' }
               ],
               time: { value: 7, unit: 'min', per: 'late load' }
             },
@@ -572,9 +576,11 @@
             basis: 'Estimate. Based on Descartes MacroPoint OpsForce (3.49 million automated calls and about 33,600 labor hours saved in about a year) and FourKites Tracy (carrier updates at one shipper cut from 90 minutes to seconds), both vendor-reported.',
             flows: [
               { doc: 'Shipment status update', from: 'sh_carrier', to: 'ctl_tracker', what: 'Position, milestone and expected arrival of a load, by data feed, portal, email or phone.' },
+              { doc: 'Late delivery list', from: 'ctl_tracker', to: 'ctl_mgr', what: 'Every load behind schedule with its new arrival time, for the stand-up that picks a recovery for each one.' },
               { doc: 'Delay alert', from: 'ctl_tracker', to: 'cs_rep', what: 'A load will miss its window: new arrival time, the reason and what is being done.' },
               { doc: 'Delivery appointment request', from: 'ctl_tracker', to: 'sh_consignee', what: 'Asks the receiving site for a new unloading slot after a delay.' },
               { doc: 'Recovery plan', from: 'ctl_tracker', to: 'ctl_planner', what: 'Options to save a late delivery, such as a relay or a second truck, with the extra cost.' },
+              { doc: 'Recovery cost approval', from: 'ctl_mgr', to: 'ctl_planner', what: 'Authorizes a second truck or a relay for a late load and says who pays the extra cost.' },
               { doc: 'Carrier scorecard', from: 'ctl_tracker', to: 'ctl_head', what: 'On-time pickup and delivery, tracking compliance and tender acceptance for each carrier.' }
             ]
           },
@@ -611,6 +617,8 @@
               { doc: 'Carrier setup pack', from: 'ctl_buyer', to: 'sh_carrier', what: 'Carrier agreement, payment terms and the list of documents Tidewell needs before a first load.' },
               { doc: 'Insurance certificate', from: 'sh_carrier', to: 'ctl_buyer', what: 'Proof of cargo and liability cover with limits and expiry date.' },
               { doc: 'Carrier approval request', from: 'ctl_buyer', to: 'ctl_head', what: 'Vetting results and any risk flags for a new carrier, for sign-off.' },
+              { doc: 'Carrier contact sheet', from: 'ctl_buyer', to: 'ctl_trainee', what: 'Lanes, equipment and day and night contacts of an approved carrier, to key into the transport system.' },
+              { doc: 'New carrier record', from: 'ctl_trainee', to: 'ctl_planner', what: 'The carrier as keyed in the system, for a planner to check before it is offered a first load.' },
               { doc: 'Carrier bank details form', from: 'ctl_buyer', to: 'fin_ap', what: 'Verified company and bank details so the first invoice can be paid.' }
             ]
           }
@@ -722,7 +730,7 @@
             trigger: 'The ocean carrier sends an arrival notice a few days before the vessel docks.',
             manual: {
               steps: [
-                'Retype vessel, container numbers and local charges from the arrival notice',
+                'Retype vessel, containers and local charges from the arrival notice and chase missing documents',
                 'Check container status on carrier and terminal websites several times a day',
                 'Approve the local charges and obtain the release from the carrier',
                 'Confirm customs release, then book a trucker and a terminal pickup slot',
@@ -746,6 +754,8 @@
             basis: 'Estimate. Based on the share of steps automated: rekeying, status checks and free-day tracking go away, charge approval and trucker booking stay. project44 reports up to 90% faster issue resolution with agents (vendor-reported).',
             flows: [
               { doc: 'Arrival notice', from: 'sh_ocean', to: 'fwd_ocean', what: 'Vessel arrival date, container numbers, local charges due and the last free day.' },
+              { doc: 'Missing documents list', from: 'fwd_trainee', to: 'fwd_mgr', what: 'Import files that still lack a bill of lading, invoice or packing list, found while filing the morning mail.' },
+              { doc: 'Container tracking list', from: 'fwd_trainee', to: 'fwd_ocean', what: 'Vessel, terminal status and expected arrival of every open container, looked up on the carrier websites.' },
               { doc: 'Carrier release', from: 'sh_ocean', to: 'fwd_ocean', what: 'The release reference that lets a trucker collect the container once charges are settled.' },
               { doc: 'Delivery order', from: 'fwd_ocean', to: 'sh_carrier', what: 'Instructs the trucker to collect a named container at the terminal and deliver it to the hub.' },
               { doc: 'Container arrival plan', from: 'fwd_ocean', to: 'dock_clerk', what: 'Which containers reach the hub on which day, so doors and unloading labor can be booked.' },
@@ -761,7 +771,7 @@
                 'Read the request and work out mode, volume, chargeable weight and Incoterms',
                 'Look up contract rates in spreadsheets and ask carriers and agents for spot rates',
                 'Add origin, destination, customs and trucking charges and the margin',
-                'Type the quote, send it and chase the customer for a decision'
+                'Type the quote, send it, chase the customer and hand a won job to the booking desk'
               ],
               time: { value: 40, unit: 'min', per: 'quote' },
               pain: 'The first forwarder to answer usually wins, and a manual quote takes hours to come back.'
@@ -785,7 +795,8 @@
               { doc: 'Carrier rate offer', from: 'sh_ocean', to: 'fwd_pricing', what: 'Freight rate, surcharges, transit time and how long the offer is valid.' },
               { doc: 'Air freight option', from: 'fwd_air', to: 'fwd_pricing', what: 'Chargeable weight, flight options and cost for when ocean freight would arrive too late.' },
               { doc: 'Trucking rate check', from: 'fwd_pricing', to: 'ctl_buyer', what: 'Asks the control tower what the trucking leg from port to door will cost.' },
-              { doc: 'Freight quotation', from: 'fwd_pricing', to: 'sh_shipper', what: 'All-in price by charge line with transit time, validity and terms.' }
+              { doc: 'Freight quotation', from: 'fwd_pricing', to: 'sh_shipper', what: 'All-in price by charge line with transit time, validity and terms.' },
+              { doc: 'Accepted quote handover', from: 'fwd_pricing', to: 'fwd_mgr', what: 'A won quote with its routing, carrier rate and ready date, so the manager can assign a coordinator to book it.' }
             ]
           }
         ]
@@ -867,7 +878,7 @@
                 { by: 'ai', text: 'A code is proposed with a confidence score, ranked alternatives and cited reasoning' },
                 { by: 'ai', text: 'Duty rate, trade measures and license needs for the code are attached' },
                 { by: 'human', text: 'Specialist approves each code and fully reviews low-confidence and high-duty goods' },
-                { by: 'human', text: 'Ruling requests and disputes with customs stay with the specialist' }
+                { by: 'human', text: 'Rulings and disputes stay with the specialist; the head of customs signs any disclosure' }
               ],
               time: { value: 5, unit: 'min', per: 'product' }
             },
@@ -878,7 +889,9 @@
               { doc: 'Classification query', from: 'cus_classifier', to: 'sh_shipper', what: 'Asks what a product is made of and how it works when the description is too thin.' },
               { doc: 'Classification decision', from: 'cus_classifier', to: 'cus_declarant', what: 'The tariff code, duty rate and written reasoning to use on every declaration for the product.' },
               { doc: 'Binding ruling application', from: 'cus_classifier', to: 'sh_customs', what: 'Asks the authority to fix the tariff code of a product in advance, with the reasoning.' },
-              { doc: 'Landed cost estimate', from: 'cus_classifier', to: 'cs_acct', what: 'The duty and tax per product the shipper should expect under the new codes.' }
+              { doc: 'Voluntary disclosure', from: 'cus_head', to: 'sh_customs', what: 'Declares a wrong tariff code found after clearance, the entries it affects and the duty still owed.' },
+              { doc: 'Landed cost estimate', from: 'cus_classifier', to: 'cs_acct', what: 'The duty and tax per product the shipper should expect under the new codes.' },
+              { doc: 'Tariff change briefing', from: 'cus_head', to: 'cs_acct', what: 'Which codes and duty rates change next month, and which customers and products are affected.' }
             ]
           },
           {
@@ -912,6 +925,7 @@
             basis: 'Estimate. Based on Digicust (70 to 90% automation; one customer went from 3 to 4 hours to 10 to 15 minutes per declaration) and Raft (10 times faster clearance), both vendor-reported, applied to a typical 45-minute entry.',
             flows: [
               { doc: 'Commercial invoice', from: 'sh_shipper', to: 'cus_declarant', what: 'Seller, buyer, goods, quantities, prices and Incoterms: the basis for the customs value.' },
+              { doc: 'Entry document pack', from: 'cus_trainee', to: 'cus_declarant', what: 'Invoice, packing list, bill of lading and certificates for one entry, collected from the shared inbox.' },
               { doc: 'Missing document request', from: 'cus_declarant', to: 'sh_shipper', what: 'Asks for a certificate of origin or license number needed before the entry can be lodged.' },
               { doc: 'Customs declaration', from: 'cus_declarant', to: 'sh_customs', what: 'Declares the goods, tariff codes, value and origin and the duty and tax owed.' },
               { doc: 'Customs release note', from: 'sh_customs', to: 'cus_declarant', what: 'The authority releases the goods or selects them for a document or physical inspection.' },
@@ -941,7 +955,7 @@
                 { by: 'ai', text: 'Every party on every shipment is screened continuously as the lists change' },
                 { by: 'ai', text: 'Likely false matches are cleared with the reasoning and evidence recorded' },
                 { by: 'ai', text: 'Goods descriptions are checked against dual-use and embargo rules' },
-                { by: 'human', text: 'Analyst decides every possible true match and whether to stop the shipment' },
+                { by: 'human', text: 'Analyst reviews every possible true match; the head of customs decides on a stopped shipment' },
                 { by: 'human', text: 'License applications and reports to the authorities stay with the compliance team' }
               ],
               time: { value: 6, unit: 'min', per: 'screening alert' }
@@ -949,9 +963,11 @@
             saving: { pct: 60, perWeek: 'about 6 hours per trade compliance analyst' },
             basis: 'Estimate. Based on Descartes, which reports 60% fewer screening false positives with AI Assist for Trade Compliance (vendor-reported), applied to the alerts an analyst would otherwise clear by hand.',
             flows: [
+              { doc: 'Draft export declaration', from: 'cus_trainee', to: 'cus_declarant', what: 'A simple export entry with the parties, goods and codes filled in, to review and screen before it is lodged.' },
               { doc: 'Screening alert', from: 'cus_declarant', to: 'cus_compliance', what: 'A party or product on a shipment that matched a sanctions or control list.' },
               { doc: 'End-use statement request', from: 'cus_compliance', to: 'sh_shipper', what: 'Asks who will finally use the goods and for what purpose.' },
               { doc: 'Shipment hold notice', from: 'cus_compliance', to: 'fwd_ocean', what: 'Stops a booking until a possible sanctions or export control match is resolved.' },
+              { doc: 'Possible match escalation', from: 'cus_compliance', to: 'cus_head', what: 'A match that could not be ruled out, with the evidence, to decide whether the shipment is stopped and reported.' },
               { doc: 'Compliance clearance', from: 'cus_compliance', to: 'cus_mgr', what: 'The recorded decision that a shipment may proceed, with the evidence reviewed.' }
             ]
           }
@@ -1027,7 +1043,7 @@
               steps: [
                 'Open the email and attachment and identify the customer account and order type',
                 'Retype consignee, address, items, quantities and delivery date into the system',
-                'Check stock and the delivery window and flag anything that cannot ship',
+                'Check stock, the delivery window and any new delivery site, and flag what cannot ship',
                 'Email an order confirmation and answer the follow-up questions',
                 'Correct keying errors when the warehouse or the carrier finds them'
               ],
@@ -1053,7 +1069,8 @@
               { doc: 'Stock availability query', from: 'cs_order', to: 'wh_inventory', what: 'Asks whether an item is really in stock and unreserved before a date is promised.' },
               { doc: 'Order confirmation', from: 'cs_order', to: 'sh_shipper', what: 'Confirms the order was accepted, the stock is allocated and the planned ship date.' },
               { doc: 'Outbound order', from: 'cs_order', to: 'wh_supervisor', what: 'The keyed order released to the warehouse for picking, with its carrier cut-off.' },
-              { doc: 'Transport order', from: 'cs_order', to: 'ctl_planner', what: 'What has to move: origin, destination, pallets, weight and delivery window.' }
+              { doc: 'Transport order', from: 'cs_order', to: 'ctl_planner', what: 'What has to move: origin, destination, pallets, weight and delivery window.' },
+              { doc: 'Delivery site check', from: 'ctl_trainee', to: 'ctl_planner', what: 'Address, opening hours, vehicle limits and booking contact of a new consignee, confirmed by phone.' }
             ]
           },
           {
@@ -1090,6 +1107,7 @@
               { doc: 'Trace result', from: 'ctl_tracker', to: 'cs_rep', what: 'Where the load is, why it is late and the new delivery estimate.' },
               { doc: 'Status reply', from: 'cs_rep', to: 'sh_consignee', what: 'Current status and expected delivery time, or the signed proof of delivery once delivered.' },
               { doc: 'Service complaint', from: 'cs_rep', to: 'cs_lead', what: 'A missed promise the customer wants explained, with the order history attached.' },
+              { doc: 'Complaint log', from: 'cs_lead', to: 'cs_head', what: 'Open complaints by account with cause and age, to pick the cases that need a recovery plan and not just a reply.' },
               { doc: 'Weekly service report', from: 'cs_acct', to: 'sh_shipper', what: 'On-time dispatch and delivery, order accuracy and open issues for the account.' }
             ]
           },
@@ -1230,6 +1248,7 @@
               { doc: 'Solution design', from: 'sol_design', to: 'wh_head', what: 'Layout, equipment, headcount and shift model for operations to challenge before pricing.' },
               { doc: 'Cost model', from: 'sol_design', to: 'cfo', what: 'Cost per pallet, per order line and per load with the proposed margin, for approval.' },
               { doc: 'Rate card', from: 'sol_design', to: 'cs_bdm', what: 'Approved prices per pallet stored, per line picked and per load, ready for the proposal.' },
+              { doc: 'Bid approval', from: 'cco', to: 'cs_bdm', what: 'Price, margin and service commitments cleared for submission, with the limits for the negotiation.' },
               { doc: 'Proposal', from: 'cs_bdm', to: 'sh_shipper', what: 'The written answer to the tender: solution, prices, implementation plan and terms.' }
             ]
           },
@@ -1268,7 +1287,8 @@
               { doc: 'Item master file', from: 'sol_impl', to: 'wh_inventory', what: 'Every product with its dimensions, weight, units of measure, lot rules and storage needs.' },
               { doc: 'Test results report', from: 'sol_integration', to: 'sh_shipper', what: 'Which test orders, receipts and stock messages passed and which need a fix on either side.' },
               { doc: 'Standard operating procedure', from: 'sol_impl', to: 'wh_supervisor', what: 'Step-by-step work instructions for receiving, picking and packing the goods of the new customer.' },
-              { doc: 'Go-live checklist', from: 'sol_impl', to: 'cs_acct', what: 'Systems, stock, labor and training items that must be green before the first live order.' }
+              { doc: 'Go-live checklist', from: 'sol_impl', to: 'cs_acct', what: 'Systems, stock, labor and training items that must be green before the first live order.' },
+              { doc: 'Integration roadmap', from: 'sol_head', to: 'cio', what: 'Customer integrations in order of start date, the developers each one needs and those running late.' }
             ]
           },
           {
@@ -1277,7 +1297,7 @@
             trigger: 'Order patterns shift with the season, or a customer adds a new product range.',
             manual: {
               steps: [
-                'Export three months of order lines and item dimensions from the warehouse system',
+                'Export and clean three months of order lines and measure items with missing dimensions',
                 'Rank items by picks and cube in a spreadsheet',
                 'Decide which items move to the fast pick zone and at what shelf height',
                 'Write the list of moves and schedule them around the shifts',
@@ -1301,9 +1321,12 @@
             basis: 'Estimate. Based on the share of steps automated: analysis and the move list come from the system and the engineer reviews them. Lucas Systems and Manhattan sell this as dynamic slotting; no audited time figure was found.',
             flows: [
               { doc: 'Velocity report', from: 'wh_inventory', to: 'sol_ci', what: 'Picks per item and per location for the last 13 weeks, with empty and overfull pick faces.' },
+              { doc: 'Cleaned order history', from: 'sol_analyst', to: 'sol_ci', what: 'Order lines by item, week and season with duplicates and test orders removed, to rank items by picks.' },
+              { doc: 'Carton measurement sheet', from: 'sol_grad', to: 'sol_ci', what: 'Size and weight of items with missing or doubtful dimensions, measured by hand on the floor.' },
               { doc: 'Slotting proposal', from: 'sol_ci', to: 'wh_head', what: 'Which items should move to which pick faces, the travel saved and the labor needed.' },
               { doc: 'Slotting move list', from: 'sol_ci', to: 'wh_supervisor', what: 'Approved location changes to carry out in quiet hours, in sequence.' },
-              { doc: 'Replenishment settings', from: 'sol_ci', to: 'wh_inventory', what: 'New minimum and maximum quantities for each pick face after the moves.' }
+              { doc: 'Replenishment settings', from: 'sol_ci', to: 'wh_inventory', what: 'New minimum and maximum quantities for each pick face after the moves.' },
+              { doc: 'Improvement results summary', from: 'sol_ci', to: 'sol_head', what: 'Walking distance and pick hours saved since the moves, against what the slotting proposal promised.' }
             ]
           }
         ]
@@ -1380,7 +1403,7 @@
                 'Check linehaul, fuel surcharge, waiting time and other extras against the contract',
                 'Read the proof of delivery for date, signature and damage notes',
                 'Dispute overcharges by email and wait for a corrected invoice',
-                'Approve the invoice for the payment run and post the cost to the load'
+                'Approve the invoice for payment, post the cost and accrue loads not yet invoiced'
               ],
               time: { value: 14, unit: 'min', per: 'carrier invoice' },
               pain: 'Too many invoices to check line by line, so overcharges and duplicate bills get paid.'
@@ -1405,6 +1428,7 @@
               { doc: 'Accessorial query', from: 'fin_audit', to: 'ctl_dispatcher', what: 'Asks whether waiting time or a redelivery on the invoice really happened and was approved.' },
               { doc: 'Invoice dispute', from: 'fin_audit', to: 'sh_carrier', what: 'Rejects an overcharge with the agreed rate and evidence and asks for a corrected invoice.' },
               { doc: 'Payment approval', from: 'fin_audit', to: 'fin_ap', what: 'Audited invoices cleared for the next carrier payment run.' },
+              { doc: 'Carrier accrual schedule', from: 'fin_audit', to: 'fin_head', what: 'Delivered loads with no carrier invoice yet, priced from the rate confirmation, to book as cost at month end.' },
               { doc: 'Remittance advice', from: 'fin_ap', to: 'sh_carrier', what: 'Tells the carrier which invoices were paid, the amounts and any deductions.' }
             ]
           },
@@ -1526,6 +1550,8 @@
               { doc: 'KPI data request', from: 'exec_analyst', to: 'wh_head', what: 'Asks for the monthly volumes, productivity, accuracy and safety figures with commentary.' },
               { doc: 'Operations KPI report', from: 'wh_head', to: 'exec_analyst', what: 'Lines picked per hour, pick accuracy, dock-to-stock time and incidents for the month.' },
               { doc: 'Margin by account report', from: 'fin_billing_lead', to: 'exec_analyst', what: 'Revenue, cost and margin for each customer account.' },
+              { doc: 'Month-end close summary', from: 'fin_head', to: 'cfo', what: 'Revenue, carrier accruals, gross margin and overdue debt for the month, signed off before the pack is built.' },
+              { doc: 'Margin variance commentary', from: 'fin_fpa', to: 'exec_analyst', what: 'Why storage or freight margin moved against budget, by customer and by lane, ready to go into the pack.' },
               { doc: 'Draft performance pack', from: 'exec_analyst', to: 'coo', what: 'The assembled pack with draft commentary, for the executives to edit.' },
               { doc: 'Monthly performance pack', from: 'exec_analyst', to: 'ceo', what: 'The approved pack that goes to the board and the bank.' }
             ]
@@ -1563,7 +1589,48 @@
               { doc: 'Peak labor requisition', from: 'wh_head', to: 'exec_people', what: 'How many pickers, packers and forklift operators are needed, for which shifts and weeks.' },
               { doc: 'Candidate shortlist', from: 'exec_people', to: 'wh_supervisor', what: 'Screened applicants with shift availability and forklift licenses checked.' },
               { doc: 'Induction training plan', from: 'exec_people', to: 'exec_hse', what: 'New starters by day, so safety induction and equipment training can be booked.' },
+              { doc: 'Peak hiring tracker', from: 'exec_people', to: 'exec_cos', what: 'Starters booked against the peak labor plan by week and shift, with the gaps left for the agencies to fill.' },
               { doc: 'Labor cost report', from: 'exec_people', to: 'cfo', what: 'Starters, leavers, agency hours and overtime against the peak budget.' }
+            ]
+          },
+          {
+            id: 'account_review',
+            name: 'Key account review and renewal',
+            trigger: 'A key customer is due its quarterly business review, or its contract ends within six months.',
+            manual: {
+              steps: [
+                'Pull service figures, complaints, claims and disputed invoices from four systems',
+                'Work out what the account earned after labor, space and freight',
+                'Build the review slides and write a briefing note for the executive who attends',
+                'Settle the date, the travel and the hub tour in a chain of emails with the visitors',
+                'Hold the review, agree the rate change or renewal terms and write the letter',
+                'Send the minutes and chase every action owner until the next review'
+              ],
+              time: { value: 14, unit: 'h', per: 'account review' },
+              pain: 'Complaints, late loads and invoice disputes sit in separate places, so an unhappy customer only surfaces in the meeting.'
+            },
+            ai: {
+              summary: 'Service, claims, billing and margin data are joined per account and the review is drafted. People set the price and hold the meeting.',
+              tools: ['Salesforce Agentforce', 'Copilot in Power BI', 'Microsoft 365 Copilot'],
+              steps: [
+                { by: 'ai', text: 'On-time delivery, complaints, claims and disputed invoices are joined per account every week' },
+                { by: 'ai', text: 'Review slides and a briefing note are drafted, with the source behind every figure' },
+                { by: 'ai', text: 'Dates, travel and tour times are proposed from the calendars and confirmed with the visitors' },
+                { by: 'human', text: 'Commercial officer decides the rate change and the terms of the renewal' },
+                { by: 'human', text: 'Account manager and executive hold the meeting and own every promise made in it' }
+              ],
+              time: { value: 6, unit: 'h', per: 'account review' }
+            },
+            saving: { pct: 57, perWeek: 'about 4 hours per key account manager in review season' },
+            basis: 'Estimate. Collecting figures, building slides and arranging the visit are about two thirds of the manual hours; pricing and the meeting itself are not shortened. No vendor or study figure is used.',
+            flows: [
+              { doc: 'Account service summary', from: 'cs_acct', to: 'cs_head', what: 'On-time delivery, order accuracy, complaints and claims of one account for the quarter, with the causes.' },
+              { doc: 'Customer profitability report', from: 'fin_fpa', to: 'cco', what: 'Profit of each account after labor, space and freight, with those below the target margin marked.' },
+              { doc: 'Quarterly business review deck', from: 'cs_head', to: 'cco', what: 'Service results, open issues and proposed improvements, for the commercial officer to present to the customer.' },
+              { doc: 'Renewal briefing note', from: 'exec_cos', to: 'ceo', what: 'Service history, margin, open disputes and what the customer is likely to ask at the renewal meeting.' },
+              { doc: 'Site visit itinerary', from: 'exec_ea', to: 'sh_shipper', what: 'Date, agenda, travel details and hub tour times for the people the customer is sending.' },
+              { doc: 'Visitor access list', from: 'exec_ea', to: 'dock_gate', what: 'Names, arrival time and safety gear for the visitors, so the gatehouse expects them.' },
+              { doc: 'Rate increase letter', from: 'cco', to: 'sh_shipper', what: 'New storage, handling and freight rates for an account below target margin, the reason and the start date.' }
             ]
           }
         ]

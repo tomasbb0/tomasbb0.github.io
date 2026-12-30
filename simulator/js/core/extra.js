@@ -13,6 +13,23 @@
   };
   var WEEKS = 46, WEEK_HOURS = 40, EMPLOYER_LOAD = 1.2375;   // working weeks a year, hours a week, employer social security in Portugal
 
+  /* Blue or white collar. Blue: work done mainly with the hands or with equipment, on the floor, at a machine, in a vehicle.
+     White: office, professional and clinical work, and whoever plans or leads. null for private people from outside
+     (a patient, a shopper), who are not here for a job. By job title, because the departments mix both. */
+  var BLUE = new RegExp('\\b(driver|forklift|picker|packer|crater|dock worker|sorter|yard marshal|machinist|assembler|assembly team lead|electrician|mechanic|'
+    + 'automotive technician|maintenance technician|field service technician|quality inspection technician|metrology technician|quality trainee|apprentice|'
+    + 'patient transporter|nursing assistant|check-in agent|fleet service agent|vehicle preparation agent|exit gate agent|sales associate|cashier|stockroom|'
+    + 'department supervisor|loss prevention|returns processor|receiving clerk|cleaner|porter|courier|welder|washer|repair shop|body shop|ambulance crew)\\b', 'i');
+  var NOT_BLUE = /\b(shipping and receiving clerk|freight forwarding apprentice)\b/i;                 // office work in spite of the word
+  var PRIVATE = /^(policyholder|personal customer|patient|inpatient|family member|shopper|online customer|renter|returning renter|candidate)$/i;
+  OS.collarOf = function (p) {
+    if (!p) return null;
+    var t = String(p.title || '').trim();
+    if (p.outside && PRIVATE.test(t)) return null;
+    if (!p.outside && p.levelIdx <= 2 && !/team lead/i.test(t)) return 'white';      // executives, directors and managers
+    return BLUE.test(t) && !NOT_BLUE.test(t) ? 'blue' : 'white';
+  };
+
   OS.applyExtras = function () {
     var D = root.ORGSIM_DATA || {}, X = root.ORGSIM_EXTRA || {};
     Object.keys(D).forEach(function (id) {

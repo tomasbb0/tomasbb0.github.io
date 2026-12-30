@@ -193,6 +193,7 @@
             manual: {
               steps: [
                 'Read the RFP and list every question, form and deadline',
+                'Ask the conflicts team whether the firm may bid for this company at all',
                 'Search past proposals and ask partners by email for relevant experience',
                 'Collect biographies, rates and staffing from three systems',
                 'Write the answers and tailor the credentials to the sector the client works in',
@@ -217,6 +218,7 @@
             basis: 'Estimate. No audited figure for law firm proposals was found. Based on the share of steps automated: search, assembly and first drafts are machine work, while strategy, pricing and client confidentiality checks stay manual.',
             flows: [
               { doc: 'Request for proposal', from: 'sh_client', to: 'intake_head', what: 'The questions, forms and deadline for law firms bidding to join the panel of approved firms.' },
+              { doc: 'Pitch conflict clearance', from: 'intake_conflicts_mgr', to: 'intake_bd_mgr', what: 'Whether the firm may bid at all, which current clients stand on the other side and who must stay off the team.' },
               { doc: 'Pitch strategy brief', from: 'intake_bd_mgr', to: 'intake_proposal', what: 'The win themes, the team to field and the questions that matter most to this client.' },
               { doc: 'Experience request', from: 'intake_proposal', to: 'corp_partner', what: 'Asks which recent deals match the RFP and whether the clients may be named.' },
               { doc: 'Fee proposal', from: 'fin_pricing', to: 'intake_proposal', what: 'Hourly rates, volume discounts and a capped fee option modeled for this client.' },
@@ -256,8 +258,11 @@
             basis: 'Estimate. Intapp says its Celeste agents read guidelines, match them to the client and record the key terms (August 2026) but published no time figures. Based on the share of reading and data entry automated; negotiation stays manual.',
             flows: [
               { doc: 'Outside counsel guidelines', from: 'sh_client', to: 'intake_specialist', what: 'Rules the client sets on rates, staffing, expenses, data security and how invoices are submitted.' },
+              { doc: 'Client affiliate list', from: 'intake_specialist', to: 'intake_conflicts_mgr', what: 'Every subsidiary the client wants treated as the same client, to load into the conflicts database.' },
               { doc: 'Guideline exception memo', from: 'intake_specialist', to: 'gc', what: 'Terms that depart from firm policy, such as indemnities, audit rights or limits on AI use.' },
+              { doc: 'AI restriction notice', from: 'intake_specialist', to: 'cko', what: 'The exact words with which a client limits or forbids AI on its matters, so the tools can be switched off there.' },
               { doc: 'Accepted terms summary', from: 'gc', to: 'corp_partner', what: 'Which client terms the firm accepts and which the partner must renegotiate.' },
+              { doc: 'Rates and terms letter', from: 'mp', to: 'sh_client', what: 'Which billing rules the firm accepts, which ones it asks to change and the hourly rates for next year.' },
               { doc: 'Billing rules sheet', from: 'intake_specialist', to: 'fin_billing_mgr', what: 'Rate caps, banned charges, task codes and invoice format to enforce for this client.' }
             ]
           }
@@ -375,6 +380,7 @@
                 'Type each fact, date, source and witness into a chronology table',
                 'Link every entry to its document number and quote',
                 'Mark which facts help or hurt each claim and defense',
+                'Get a ruling on privileged or doubtful entries before the table is shared',
                 'Update the table by hand as new productions and transcripts arrive'
               ],
               time: { value: 40, unit: 'h', per: 'chronology' },
@@ -396,8 +402,10 @@
             basis: 'Estimate. Relativity says early users of aiR for Case Strategy pulled facts together up to 70% faster (vendor-reported; generally available since January 2026). Discounted here for attorney verification of every key fact.',
             flows: [
               { doc: 'Hot documents set', from: 'disc_reviewer', to: 'lit_assoc', what: 'The few hundred documents tagged as key during review, with coding notes.' },
+              { doc: 'Privilege ruling', from: 'lit_counsel', to: 'lit_assoc', what: 'Which of the key documents are privileged and must stay out of anything an expert or a witness will read.' },
               { doc: 'Witness interview memo', from: 'lit_sr_assoc', to: 'lit_assoc', what: 'What a client employee said in an interview, to be added to the chronology.' },
               { doc: 'Case chronology', from: 'lit_assoc', to: 'lit_sr_assoc', what: 'Dated facts with sources, each marked as helping or hurting the defense.' },
+              { doc: 'Admissibility memo', from: 'lit_counsel', to: 'lit_partner', what: 'Which facts in the chronology rest on hearsay or weak sources and could be kept out at trial.' },
               { doc: 'Case theory memo', from: 'lit_sr_assoc', to: 'lit_partner', what: 'The story the evidence supports, the gaps and the witnesses needed to fill them.' },
               { doc: 'Case assessment letter', from: 'lit_partner', to: 'sh_client', what: 'An early view of strengths, risks, likely cost and a settlement range.' }
             ]
@@ -434,6 +442,7 @@
             basis: 'Estimate. Based on the witness kits, outlines and transcript summaries now built into Relativity, Everlaw and CoCounsel, and on bar guidance that a lawyer still checks each summary against the transcript. No independent time study was found.',
             flows: [
               { doc: 'Deposition notice', from: 'lit_sr_assoc', to: 'sh_opposing', what: 'Formal notice of who will be deposed, when and where, served on the other side.' },
+              { doc: 'Hearing room request', from: 'lit_secretary', to: 'it_office_mgr', what: 'Conference rooms, screens and a separate room for the witness, with the dates and the number of people.' },
               { doc: 'Witness kit', from: 'disc_paralegal', to: 'lit_sr_assoc', what: 'Key documents, prior testimony and background on the witness, tabbed in order.' },
               { doc: 'Deposition outline', from: 'lit_sr_assoc', to: 'lit_partner', what: 'Topics, questions and exhibits in the order the lawyer plans to use them.' },
               { doc: 'Deposition transcript', from: 'sh_reporter', to: 'lit_assoc', what: 'The certified word-for-word record of the testimony, delivered days after the deposition.' },
@@ -578,6 +587,7 @@
               { doc: 'First draft purchase agreement', from: 'corp_sr_assoc', to: 'corp_partner', what: 'Full draft built from the letter of intent, for partner review before it goes out.' },
               { doc: 'Draft purchase agreement', from: 'corp_partner', to: 'sh_opposing', what: 'The buyer draft sent to counsel for the seller to start the negotiation.' },
               { doc: 'Seller markup', from: 'sh_opposing', to: 'corp_sr_assoc', what: 'The redline from the other side, pushing back on warranties, caps and conditions.' },
+              { doc: 'Disclosure schedule gaps', from: 'corp_mng_assoc', to: 'corp_partner', what: 'Contracts found in the data room but missing from the schedules the seller attached, to raise before signing.' },
               { doc: 'Issues list', from: 'corp_sr_assoc', to: 'corp_partner', what: 'Open points from the latest markup with a recommended position on each.' }
             ]
           },
@@ -716,6 +726,7 @@
               { doc: 'Leases and amendments', from: 'sh_client', to: 're_paralegal', what: 'Signed leases, amendments and side letters for every tenant in the portfolio.' },
               { doc: 'Rent roll', from: 'sh_client', to: 're_assoc', what: 'The list of tenants, rents and lease dates kept by the owner, to be checked against the leases.' },
               { doc: 'Abstraction template', from: 'know_engineer', to: 're_assoc', what: 'The tested AI extraction template with the 40 fields this client wants in each abstract.' },
+              { doc: 'Lease date check', from: 're_clerk', to: 're_assoc', what: 'Start, end and option dates of each lease compared with the rent roll, with the mismatches marked.' },
               { doc: 'Lease abstract', from: 're_assoc', to: 're_sr_assoc', what: 'Two-page summary of one lease: rent, term, options, expenses and restrictions.' },
               { doc: 'Lease discrepancy list', from: 're_sr_assoc', to: 're_partner', what: 'Where leases, rent roll and estoppels disagree, with the money at stake.' },
               { doc: 'Lease abstract schedule', from: 're_sr_assoc', to: 'corp_sr_assoc', what: 'Abstracts of every lease the target company holds, for the due diligence report.' }
@@ -753,6 +764,7 @@
             flows: [
               { doc: 'Title commitment', from: 'sh_title', to: 're_paralegal', what: 'The offer by the title company to insure the property, listing every exception found in the records.' },
               { doc: 'Exception documents', from: 're_paralegal', to: 're_sr_assoc', what: 'Copies of each recorded easement, covenant and lien behind the exceptions.' },
+              { doc: 'Legal description check', from: 're_clerk', to: 're_sr_assoc', what: 'The property description in the deed read against the survey line by line, with every difference marked.' },
               { doc: 'Title and survey summary', from: 're_sr_assoc', to: 're_partner', what: 'What each exception means for access, use and value, with a recommendation.' },
               { doc: 'Title objection letter', from: 're_partner', to: 'sh_opposing', what: 'Tells counsel for the seller which title defects must be cured before closing.' },
               { doc: 'Endorsement request', from: 're_sr_assoc', to: 'sh_title', what: 'Asks the title company to add coverage, such as access and zoning endorsements.' }
@@ -793,6 +805,7 @@
               { doc: 'Draft loan documents', from: 're_sr_assoc', to: 're_partner', what: 'Loan agreement, note, mortgage and guaranty populated from the term sheet.' },
               { doc: 'Borrower comments', from: 'sh_opposing', to: 're_sr_assoc', what: 'The markup from counsel for the borrower on covenants, cure periods and carve-outs.' },
               { doc: 'Lien search report', from: 're_paralegal', to: 're_sr_assoc', what: 'Existing liens and judgments against the borrower and the property.' },
+              { doc: 'Borrower authority and lien review', from: 're_counsel', to: 're_partner', what: 'Who may sign for the borrower, which resolutions are missing and which liens must be released before funding.' },
               { doc: 'Mortgage for recording', from: 're_paralegal', to: 'sh_title', what: 'The signed mortgage sent to the title company to record and insure.' },
               { doc: 'Closing cost invoice', from: 're_paralegal', to: 'fin_ap', what: 'Recording fees and search charges to be paid and billed to the matter.' }
             ]
@@ -933,6 +946,8 @@
               { doc: 'Scheduling order', from: 'sh_court', to: 'disc_docket', what: 'The judge sets dates for discovery, motions and trial that drive every later deadline.' },
               { doc: 'Deadline confirmation request', from: 'disc_docket', to: 'lit_assoc', what: 'Calculated dates and the rule behind each, for the attorney to confirm.' },
               { doc: 'Weekly docket report', from: 'disc_docket', to: 'lit_partner', what: 'Every deadline in the next 30 days on cases the partner supervises, with the responsible lawyer.' },
+              { doc: 'Filing and trial calendar', from: 'disc_docket', to: 'disc_paralegal_mgr', what: 'Filings and trials due in the next six weeks, so paralegals and overtime can be planned.' },
+              { doc: 'Paralegal assignment sheet', from: 'disc_paralegal_mgr', to: 'disc_paralegal', what: 'Who covers which filing and which trial team, with the overtime already approved.' },
               { doc: 'Notice of electronic filing', from: 'sh_court', to: 'disc_docket', what: 'Court receipt showing a filing was accepted, with the time stamp and docket number.' },
               { doc: 'Unconfirmed deadline alert', from: 'disc_docket', to: 'lit_head', what: 'A deadline within three days that no attorney has acknowledged.' }
             ]
@@ -1107,9 +1122,11 @@
             flows: [
               { doc: 'Model form priorities', from: 'know_head', to: 'corp_head', what: 'The standard documents due for an update this quarter, for the practice head to rank.' },
               { doc: 'Closed deal documents', from: 'corp_paralegal', to: 'know_km_attorney', what: 'Final signed agreements from a completed deal, offered for the precedent bank.' },
+              { doc: 'Anonymized precedent', from: 'know_analyst', to: 'know_km_attorney', what: 'A closed-deal agreement with client names, prices and signatures removed, ready to compare with the model form.' },
               { doc: 'Clause comparison', from: 'know_km_attorney', to: 'corp_partner', what: 'How recent deals departed from the model form, with a proposed new standard.' },
               { doc: 'Model form approval', from: 'corp_head', to: 'know_km_attorney', what: 'The practice head signs off on the updated model purchase agreement.' },
-              { doc: 'Model form update notice', from: 'know_km_attorney', to: 'corp_sr_assoc', what: 'Tells the group what changed in the standard document and why.' }
+              { doc: 'Model form update notice', from: 'know_km_attorney', to: 'corp_sr_assoc', what: 'Tells the group what changed in the standard document and why.' },
+              { doc: 'Experience database update', from: 'know_analyst', to: 'intake_proposal', what: 'Deals closed last month with value, industry and lead partner, for the pitch team to search.' }
             ]
           },
           {
@@ -1121,7 +1138,7 @@
                 'Scan court, agency and legislative feeds each morning',
                 'Read the new decision or statute in full',
                 'Decide which clients and industries are affected',
-                'Write a two-page alert and get a partner to review it',
+                'Write a two-page alert, check every citation and get a partner to review it',
                 'Build the mailing list by hand and send the alert'
               ],
               time: { value: 7, unit: 'h', per: 'client alert' },
@@ -1143,6 +1160,8 @@
             basis: 'Estimate. Based on the share of steps automated by the monitoring and drafting features of legal AI platforms (Harvey, Legora, Lexis+ with Protégé). No independent time study was found; a partner always approves the legal position.',
             flows: [
               { doc: 'New decision notice', from: 'know_librarian', to: 'know_km_attorney', what: 'A court ruling or new rule that may affect clients, with the full text.' },
+              { doc: 'Citation check list', from: 'know_intern', to: 'know_librarian', what: 'Every case cited in the alert looked up in the database, with the ones that do not match marked.' },
+              { doc: 'Verified authorities note', from: 'know_research_mgr', to: 'know_km_attorney', what: 'Confirms that every case in the alert says what the draft claims and is still good law.' },
               { doc: 'Draft client alert', from: 'know_km_attorney', to: 're_head', what: 'Two-page summary of the change and what clients should do, for approval by the practice head.' },
               { doc: 'Alert recipient list', from: 'know_km_attorney', to: 'intake_proposal', what: 'Clients and contacts who should receive the alert, to be loaded for mailing.' },
               { doc: 'Client alert', from: 'intake_proposal', to: 'sh_client', what: 'A short summary of a legal change and what the client should do about it.' }
@@ -1243,7 +1262,8 @@
               { doc: 'Handwritten time notes', from: 'lit_partner', to: 'lit_secretary', what: 'A week of time scribbled on paper by a partner, for the secretary to enter.' },
               { doc: 'Daily time entries', from: 'lit_assoc', to: 'fin_billing', what: 'Hours by client matter in six-minute units, each with a narrative and task code.' },
               { doc: 'Time entry correction request', from: 'fin_billing', to: 'lit_assoc', what: 'Entries that break client rules: block billing, a vague narrative or a wrong code.' },
-              { doc: 'Missing time report', from: 'fin_billing_mgr', to: 'lit_head', what: 'Lawyers with unrecorded days this month, sent before the billing run.' }
+              { doc: 'Missing time report', from: 'fin_billing_mgr', to: 'lit_head', what: 'Lawyers with unrecorded days this month, sent before the billing run.' },
+              { doc: 'Unbilled time report', from: 'fin_head', to: 'cfo', what: 'Recorded time still not billed after 90 days, by partner, with the reason for each hold.' }
             ]
           },
           {
@@ -1320,6 +1340,7 @@
               { doc: 'Court reporter invoice', from: 'sh_reporter', to: 'fin_ap', what: 'Charges for attendance and the certified transcript of a deposition.' },
               { doc: 'Cost approval request', from: 'fin_ap', to: 'lit_sr_assoc', what: 'Asks the lawyer to confirm the work was done and which matter it belongs to.' },
               { doc: 'Trust disbursement request', from: 'fin_ap', to: 'fin_trust', what: 'Asks to pay an expert from the cost deposit the client placed in the trust account.' },
+              { doc: 'Research charges report', from: 'know_research_mgr', to: 'fin_ap', what: 'Database charges of the month matched to client matters, so they can be billed on instead of absorbed.' },
               { doc: 'Disbursement posting', from: 'fin_ap', to: 'fin_billing', what: 'Approved costs added to the matter so they appear on the next pre-bill.' }
             ]
           }
@@ -1415,7 +1436,9 @@
               { doc: 'Support ticket', from: 'corp_assoc', to: 'it_helpdesk', what: 'A lawyer cannot open the data room export an hour before a client call.' },
               { doc: 'Matter access request', from: 'it_helpdesk', to: 'corp_partner', what: 'Asks the matter partner to approve adding a lawyer to a restricted workspace.' },
               { doc: 'Access approval', from: 'corp_partner', to: 'it_helpdesk', what: 'The partner confirms the lawyer may see the restricted matter files.' },
-              { doc: 'Escalated incident', from: 'it_helpdesk', to: 'it_engineer', what: 'A problem the desk cannot fix, with logs and the steps already tried.' }
+              { doc: 'Escalated incident', from: 'it_helpdesk', to: 'it_engineer', what: 'A problem the desk cannot fix, with logs and the steps already tried.' },
+              { doc: 'Breached ticket list', from: 'it_helpdesk', to: 'it_service_mgr', what: 'Tickets that passed the four-hour response target, with the cause and the lawyer who was waiting.' },
+              { doc: 'Weekend support plan', from: 'it_service_mgr', to: 'lit_partner', what: 'Who is on call for a trial team working the weekend, at which hours and on which number.' }
             ]
           },
           {
@@ -1450,6 +1473,8 @@
             flows: [
               { doc: 'Security questionnaire', from: 'sh_client', to: 'it_security', what: 'Hundreds of questions on encryption, access, incidents and how the firm uses AI.' },
               { doc: 'Evidence request', from: 'it_security', to: 'it_engineer', what: 'Asks for backup test results and access logs to attach as proof.' },
+              { doc: 'AI use statement', from: 'cko', to: 'it_security', what: 'Which AI tools may touch client documents, what the vendors keep and how lawyers check the answers.' },
+              { doc: 'Records retention statement', from: 'it_office_mgr', to: 'it_security', what: 'How long closed files are kept, where the boxes are stored and how they are destroyed, to attach as proof.' },
               { doc: 'Security commitment review', from: 'it_security', to: 'gc', what: 'Answers that would promise more than firm policy, such as breach notice in 24 hours.' },
               { doc: 'Questionnaire sign-off', from: 'it_security', to: 'it_head', what: 'The completed answers and open risks, for the director to approve.' },
               { doc: 'Completed security questionnaire', from: 'it_head', to: 'sh_client', what: 'Signed answers with policies and audit reports attached as evidence.' }
@@ -1578,6 +1603,7 @@
               { doc: 'Practice report request', from: 'exec_ea', to: 'lit_head', what: 'Asks for the monthly commentary on pipeline, staffing and client issues.' },
               { doc: 'Practice group report', from: 'lit_head', to: 'exec_analyst', what: 'Pipeline, staffing and client issues in the practice this month.' },
               { doc: 'Monthly financial report', from: 'fin_head', to: 'exec_analyst', what: 'Hours, realization, collections and unbilled time by practice and partner.' },
+              { doc: 'Cash collection forecast', from: 'cfo', to: 'exec_analyst', what: 'Expected collections to year end and what they leave for the quarterly partner distribution.' },
               { doc: 'Operations report', from: 'coo', to: 'exec_analyst', what: 'Intake times, utilization and project status for the committee pack.' },
               { doc: 'Draft committee pack', from: 'exec_analyst', to: 'exec_cos', what: 'Figures, charts and commentary assembled for editing.' },
               { doc: 'Management committee pack', from: 'exec_cos', to: 'mp', what: 'The approved monthly pack that goes to the committee members.' }
@@ -1614,10 +1640,51 @@
             basis: 'Estimate. No published figures exist for this process. Based on the share of steps automated: extraction, conflict searches and record checks are machine work, while references, interviews and the vote stay human.',
             flows: [
               { doc: 'Lateral partner questionnaire', from: 'exec_talent', to: 'intake_conflicts_analyst', what: 'Clients, matters, billings and history listed by the candidate, sent for conflict searches.' },
+              { doc: 'Conflict disclosure form', from: 'exec_recruit', to: 'intake_conflicts_mgr', what: 'Past clients and matters of an associate who would move with the partner, collected for the conflicts team.' },
               { doc: 'Lateral conflict report', from: 'intake_conflicts_analyst', to: 'gc', what: 'Conflicts between clients the candidate would bring and existing clients, with possible fixes.' },
               { doc: 'Ethics clearance note', from: 'exec_risk', to: 'gc', what: 'Bar standing, discipline history and any open claims against the candidate.' },
               { doc: 'Book of business analysis', from: 'exec_analyst', to: 'exec_talent', what: 'Likely fees, rates and collections if the clients follow the candidate to the firm.' },
               { doc: 'Lateral hire recommendation', from: 'exec_talent', to: 'mp', what: 'Findings on conflicts, finances and references, for the partnership vote.' }
+            ]
+          },
+          {
+            id: 'summer_recruiting',
+            name: 'Summer associate recruiting',
+            trigger: 'Law schools open the campus interview season and the firm has to choose its next summer class.',
+            manual: {
+              steps: [
+                'Ask each practice how many summer associates it can train and supervise',
+                'Book interview slots with the law schools and match them to partner calendars by email',
+                'Send resumes and transcripts to the interviewers and chase them for evaluation forms',
+                'Rank the students in a spreadsheet and agree on the offers with the partners',
+                'Write the offer letters one by one and track who has accepted',
+                'Assign mentors and plan the welcome week'
+              ],
+              time: { value: 24, unit: 'h', per: 'summer associate hired' },
+              pain: 'Every slot takes a chain of emails, and good students accept elsewhere while evaluation forms are missing.'
+            },
+            ai: {
+              summary: 'Scheduling, reminders and offer letters run from the candidate record. Partners interview the students and decide on every offer.',
+              tools: ['Flo (formerly Flo Recruit)', 'Workday Recruiting agents (HiredScore, Paradox)', 'Microsoft 365 Copilot'],
+              steps: [
+                { by: 'ai', text: 'Interview slots are matched to partner calendars and rebooked when a hearing moves' },
+                { by: 'ai', text: 'Evaluation forms are requested after each interview and chased until they arrive' },
+                { by: 'ai', text: 'Offer letters are drafted from the approved list and acceptances are tracked' },
+                { by: 'human', text: 'Partners interview the students and write their own evaluations' },
+                { by: 'human', text: 'Talent manager and partners decide every offer, and no student is ranked by a model' }
+              ],
+              time: { value: 12, unit: 'h', per: 'summer associate hired' }
+            },
+            saving: { pct: 50, perWeek: 'about 6 hours per recruiting coordinator during interview season' },
+            basis: 'Estimate. No published law firm figure was used. Based on the steps automated: booking interviews, chasing forms and writing letters are about half of the hands-on hours. Interviews, decisions and the welcome week keep their full time.',
+            flows: [
+              { doc: 'Summer class request', from: 'lit_head', to: 'exec_talent', what: 'How many summer associates the practice can train next year and which seniors will supervise them.' },
+              { doc: 'Summer hiring plan', from: 'exec_talent', to: 'mp', what: 'Number of offers, weekly salary and the law schools to visit, for the managing partner to approve.' },
+              { doc: 'Campus interview schedule', from: 'exec_recruit', to: 'lit_partner', what: 'The students a partner meets on campus, with times, resumes and transcripts.' },
+              { doc: 'Interview evaluation form', from: 'lit_partner', to: 'exec_recruit', what: 'Scores and comments on each student, due the same day so that second interviews can be booked.' },
+              { doc: 'Offer recommendation list', from: 'exec_recruit', to: 'exec_talent', what: 'Students the interviewers want to hire, their evaluations side by side and the forms still missing.' },
+              { doc: 'Welcome week schedule', from: 'exec_recruit', to: 'lit_summer', what: 'First-week program for a new summer associate: badge, training sessions, mentor and first assignment.' },
+              { doc: 'Summer associate review', from: 'lit_sr_assoc', to: 'exec_talent', what: 'What the summer associate wrote and learned, and whether to offer a permanent position.' }
             ]
           }
         ]

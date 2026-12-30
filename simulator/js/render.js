@@ -1040,9 +1040,13 @@
     }
     cands.length = 0;
   }
+  /* where the titles of the people who matter right now are on screen: the names on the lines keep clear of them */
+  var named = [], namedAt = { x: 0, y: 0, d: 0 };
+  R.namedRects = function () { return named; };
   function personLabels(time) {
     var S = OS.Sim, ents = S.ents, n = ents.length, cam = camera.position, sid = sel.id, hov = sel.hover;
     var walk = mode === 'walk', map = mode === 'map', stack = mode === 'stack';
+    named.length = 0;
     var selP = sid != null ? world.people[sid] : null;
     for (var i = 0; i < n; i++) {
       var e = ents[i]; if (!e.vis) continue;
@@ -1059,6 +1063,7 @@
       if (walk && !near) a *= OS.clamp((30 - dist) / 8, 0, 1);
       if (a <= 0.02 || (!inv && stacked() && underSlab(e.wx, e.wy + 1, e.wz))) { e.lv = 0; continue; }
       var sc = near ? 1.08 : OS.clamp(ppm / 26, 0.72, 1);
+      if (near && p._cell && a > 0.3 && R.project(e.wx, e.wy + top, e.wz, namedAt)) named.push({ x0: namedAt.x - p._cell.w * sc / 2 - 3, x1: namedAt.x + p._cell.w * sc / 2 + 3, y0: namedAt.y - 5 - p._cell.h * sc - 2, y1: namedAt.y - 3 });
       want(e, p._cell, e.wx, e.wy + top, e.wz, sc, a, i === sid ? 100 : i === hov ? 95 : near ? 80 : 50 - p.levelIdx * 5 - dist * 0.01);
       if (p.isYou && p._youCell) (walk && lab2.pos ? R.labelBehind : R.label)(p._youCell, e.wx, e.wy + top, e.wz, 1, Math.max(a, OS.clamp((ppm * 1.7 - 6) / 8, 0, 1)), 30);
     }
@@ -1137,7 +1142,9 @@
     mats.label.uniforms.uView.value.set(size.w, size.h);
     if (labelMesh0) { labelMesh0.geometry.instanceCount = labelN0; lab0.pos.needsUpdate = true; lab0.uv.needsUpdate = true; lab0.dim.needsUpdate = true; mats.label0.uniforms.uView.value.set(size.w, size.h); }
     if (labelMesh2) { labelMesh2.geometry.instanceCount = labelN2; lab2.pos.needsUpdate = true; lab2.uv.needsUpdate = true; lab2.dim.needsUpdate = true; mats.label2.uniforms.uView.value.set(size.w, size.h); }
-    var fogFar = flatLay(mode) ? 2600 : 900 + camera.position.y * 3;
+    var hiY = Math.max(0, camera.position.y), fogFar = Math.max(flatLay(mode) ? 2600 : 900 + hiY * 3, hiY * 4);
+    ground.scale.setScalar(Math.max(1, hiY / 250));                  // from very high up the ground still reaches the horizon
+    mats.grid.transparent = true; mats.grid.opacity = OS.clamp(1.25 - hiY / 900, 0, 1); gridLines.visible = mats.grid.opacity > 0.01;      // the drafting grid ends somewhere: it fades before its edge shows
     scene.fog.near = fogFar * 0.45; scene.fog.far = fogFar;
     if (!R.noDraw) renderer.render(scene, camera);
     return moved;

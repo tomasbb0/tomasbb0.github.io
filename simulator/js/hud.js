@@ -373,12 +373,33 @@
       + (n > 6 ? '<button type="button" class="btn btn--sm hud-all" data-hud="reports-all" aria-expanded="' + (S.showAll ? 'true' : 'false') + '">' + (S.showAll ? 'Show the first six' : 'Show all ' + n) + ico(S.showAll ? 'chevUp' : 'chevDown', 13) + '</button>' : '')
       + '</div>';
   }
+  /* blue collar: work done mainly with the hands or with equipment. White collar: office, professional or clinical work */
+  function collarTag(p) {
+    var c = OS.collarOf ? OS.collarOf(p) : null; if (!c) return '';
+    return '<span class="hud-collar" data-collar="' + c + '" title="' + (c === 'blue' ? 'Blue collar: work done mainly with the hands or with equipment' : 'White collar: office, professional or clinical work') + '">'
+      + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 9L6 4L3 9l5 8l4-8zM12 9l6-5l3 5l-5 8l-4-8z"/></svg>'
+      + (c === 'blue' ? 'Blue collar' : 'White collar') + '</span>';
+  }
+  /* the name of the line or the document under the cursor: what it is, from whom to whom, in which workflow */
+  Hud.flowTip = function (flow, x, y) {
+    var t = R.tip; if (!t) return;
+    if (!flow || S.menu || doc.body.classList.contains('is-shadowing')) { if (!t.hidden) t.hidden = true; S.tipId = null; return; }
+    if (S.tipId !== flow.id) {
+      var w = world(), a = w.people[flow.fromId], b = w.people[flow.toId], e = w.workflows[flow.wfId];
+      S.tipId = flow.id;
+      t.innerHTML = '<b>' + esc(flow.doc) + '</b><span>' + esc(a ? a.title : 'Somebody') + ' to ' + esc(b ? b.title : 'somebody') + '</span>' + (e ? '<i>' + esc(e.wf.name) + '</i>' : '');
+    }
+    t.hidden = false;
+    var W = R.root.clientWidth, H = R.root.clientHeight, tw = t.offsetWidth, th = t.offsetHeight;
+    t.style.left = Math.round(Math.max(8, Math.min(W - tw - 8, x + 16 + tw > W - 8 ? x - tw - 12 : x + 16))) + 'px';
+    t.style.top = Math.round(Math.max(8, Math.min(H - th - 8, y + 18 + th > H - 8 ? y - th - 12 : y + 18))) + 'px';
+  };
   function staffHtml(p, apart) {
     var w = world(), d = w.deptById[p.deptId], mgr = p.managerId != null ? w.people[p.managerId] : null, f = w.floors[p.floor];
     var role = p.id === w.topId ? 'Employee · top executive' : p.isExec ? 'Employee · executive' : p.isHead ? 'Employee · head of department' : p.isLead ? 'Employee · team lead' : 'Employee';
     var h = '<div class="hud-sec hud-id">'
       + '<div class="hud-id__fig">' + figure(p.level, 28) + '</div>'
-      + '<div class="hud-id__main"><div class="kicker">' + role + '</div><h2 class="hud-title">' + esc(p.name) + '</h2><div class="hud-sub">' + esc(p.title) + '</div></div>'
+      + '<div class="hud-id__main"><div class="kicker">' + role + '</div><h2 class="hud-title">' + esc(p.name) + '</h2><div class="hud-sub">' + esc(p.title) + '</div>' + collarTag(p) + '</div>'
       + closeBtn() + '</div>'
       + '<dl class="hud-facts">' + fact('Level', '<i class="lvdot lv-' + esc(p.level) + '"></i>' + esc(OS.level(p.level).name))
       + (d ? fact('Department', deptLink(d), true) : '') + (f ? fact('Floor', esc(floorShort(f))) : '') + '</dl>';
@@ -408,7 +429,7 @@
     var visiting = !p.atSite && !!d;
     var h = '<div class="hud-sec hud-id">'
       + '<div class="hud-id__fig">' + figure('outside', 28) + '</div>'
-      + '<div class="hud-id__main"><div class="kicker">' + esc(OS.OUTSIDE.name) + ' · not an employee</div><h2 class="hud-title">' + esc(p.name) + '</h2><div class="hud-sub">' + esc(sh ? sh.name : p.title) + '</div></div>'
+      + '<div class="hud-id__main"><div class="kicker">' + esc(OS.OUTSIDE.name) + ' · not an employee</div><h2 class="hud-title">' + esc(p.name) + '</h2><div class="hud-sub">' + esc(sh ? sh.name : p.title) + '</div>' + collarTag(p) + '</div>'
       + closeBtn() + '</div>'
       + '<dl class="hud-facts">' + (kind ? fact('Kind', esc(kind)) : '')
       + (visiting ? fact('Visiting', deptLink(d), true) + fact('Floor', esc(floorShort(f)))
@@ -527,6 +548,11 @@
     if (f.none) { o.kind = 'None'; o.label = 'No workflows'; o.n = 0; o.sub = 'no lines, no documents'; o.kicker = 'Workflows hidden'; }
     else if (f.all) { o.kind = 'All'; o.label = 'workflows'; }
     else if (f.flowId != null && w.flows[f.flowId]) { var fl0 = w.flows[f.flowId], pa0 = w.people[fl0.fromId], pb0 = w.people[fl0.toId]; o.kind = 'Document'; o.label = fl0.doc; o.n = 1; o.sub = (pa0 ? pa0.title : 'Somebody') + ' to ' + (pb0 ? pb0.title : 'somebody'); }
+    else if (f.doc != null) {
+      var df = w.flows.filter(function (x) { return x.doc === f.doc; }), d0 = df[0], dA = d0 && w.people[d0.fromId], dB = d0 && w.people[d0.toId];
+      o.kind = 'Document'; o.label = f.doc; o.n = df.length; o.sub = df.length === 1 ? (dA ? dA.title : 'Somebody') + ' to ' + (dB ? dB.title : 'somebody') : OS.plural(df.length, 'hand-off');
+    }
+    else if (f.find != null) { o.kind = 'Search'; o.kicker = 'Everything called'; o.label = '\u201C' + f.find + '\u201D'; o.n = w.flows.filter(function (x) { return OS.Sat.finds(x, f.find); }).length; }
     else if (f.stage) { o.kind = 'Stage'; o.label = ((OS.Sat.STAGES || []).filter(function (x) { return x.id === f.stage; })[0] || { name: f.stage }).name; o.n = w.flows.filter(function (x) { return x.stage === f.stage; }).length; }
     else if (f.level) { o.kind = 'Level'; o.label = OS.level(f.level).name; o.n = w.flows.filter(function (x) { var a = w.people[x.fromId], b = w.people[x.toId]; return (a && !a.outside && a.level === f.level) || (b && !b.outside && b.level === f.level); }).length; }
     else if (f.shId) { var sh0 = (w.stakeholders || []).filter(function (x) { return x.id === f.shId; })[0]; o.kind = 'Stakeholder'; o.label = sh0 ? sh0.name : f.shId; o.n = w.flows.filter(function (x) { return x.fromRef === f.shId || x.toRef === f.shId; }).length; }
@@ -650,12 +676,15 @@
     function rank(text) { var t = String(text || '').toLowerCase(), i = t.indexOf(words[0]); return i === 0 ? 0 : i > 0 && /\s/.test(t.charAt(i - 1)) ? 0.5 : 1; }
     function docs(n) { return OS.plural(n, 'document'); }
     w.depts.forEach(function (d) { d.workflows.forEach(function (wf) { var e = w.workflows[wf.id]; if (e && e.flows.length && hit(wf.name)) out.push({ k: 'Workflow', v: 'wf:' + wf.id, t: wf.name, s: d.name + ' · ' + docs(e.flows.length), r: rank(wf.name) }); }); });
-    var seen = {};
-    w.flows.forEach(function (f) {
-      var key = f.doc + '|' + f.wfId; if (seen[key] || !hit(f.doc)) return; seen[key] = 1;
-      var a = w.people[f.fromId], b = w.people[f.toId];
-      out.push({ k: 'Document', v: 'flow:' + f.id, t: f.doc, s: (a ? a.title : 'Somebody') + ' to ' + (b ? b.title : 'somebody'), r: rank(f.doc) + 2 });
+    // one row per document name: it stands for every hand-off of that document, not only the first one
+    var seen = {}, names = [];
+    w.flows.forEach(function (f) { if (!hit(f.doc)) return; if (!seen[f.doc]) { seen[f.doc] = []; names.push(f.doc); } seen[f.doc].push(f); });
+    names.forEach(function (d) {
+      var fs = seen[d], a = w.people[fs[0].fromId], b = w.people[fs[0].toId];
+      out.push({ k: 'Document', v: 'doc:' + d, t: d, s: fs.length > 1 ? OS.plural(fs.length, 'hand-off') : (a ? a.title : 'Somebody') + ' to ' + (b ? b.title : 'somebody'), r: rank(d) + 2 });
     });
+    var called = q.trim().replace(/\s+/g, ' '), nWf = out.filter(function (o) { return o.k === 'Workflow'; }).length, nAll = w.flows.filter(function (f) { return OS.Sat.finds(f, called); }).length;
+    if (nWf + names.length > 1) out.push({ k: 'All', v: 'find:' + called, t: 'All that match \u201C' + called + '\u201D', s: (nWf ? OS.plural(nWf, 'workflow') + ', ' : '') + docs(nAll), r: -1 });
     w.depts.forEach(function (d) { var n = w.flows.filter(function (x) { return x.deptId === d.id; }).length; if (n && hit(d.name)) out.push({ k: 'Department', v: 'dept:' + d.id, t: d.name, s: docs(n), r: rank(d.name) + 4 }); });
     (w.stakeholders || []).forEach(function (x) { var n = w.flows.filter(function (f) { return f.fromRef === x.id || f.toRef === x.id; }).length; if (n && hit(x.name)) out.push({ k: 'Stakeholder', v: 'sh:' + x.id, t: x.name, s: docs(n) + ' in and out', r: rank(x.name) + 4 }); });
     w.people.forEach(function (p) {
@@ -901,15 +930,21 @@
     // the top bar: one row when the four clusters fit, otherwise two; then tighten step by step
     var top = R.top, avail, need, kids = top.children;
     top.setAttribute('data-tight', '0');
-    if (sz === 'narrow') top.setAttribute('data-rows', '2');
+    top.style.removeProperty('--hud-brand-max');
+    if (sz === 'narrow') top.setAttribute('data-rows', rowWidth(['hud-top__tools']) + 8 + 168 > top.clientWidth ? '3' : '2');      // a phone with the Share button in the tools: logo and company above, tools below
     else {
       top.setAttribute('data-rows', '1');
       avail = top.clientWidth; need = (kids.length - 1) * 8;
       Array.prototype.forEach.call(kids, function (k) { need += natural(k); });
       if (need > avail) {
         top.setAttribute('data-rows', '2');
-        var tight = 0;
-        while (tight < 3 && (rowWidth(['hud-top__brand', 'hud-top__tools']) > avail || rowWidth(['hud-top__view', 'hud-top__size']) > avail)) top.setAttribute('data-tight', String(++tight));
+        var tight = 0, one = function () { return rowWidth(['hud-top__brand', 'hud-top__tools']) > avail; };
+        while (tight < 3 && (one() || rowWidth(['hud-top__view', 'hud-top__size']) > avail)) top.setAttribute('data-tight', String(++tight));
+        if (one() || rowWidth(['hud-top__view', 'hud-top__size']) > avail) {      // still too wide: the sizes get a row of their own, and the labels come back as far as they fit
+          top.setAttribute('data-rows', '3');
+          for (tight = 0; tight <= 3; tight++) { top.setAttribute('data-tight', String(tight)); if (!one() && rowWidth(['hud-top__view']) <= avail && rowWidth(['hud-top__size']) <= avail) break; }
+          if (tight > 3) { top.setAttribute('data-tight', '3'); if (one()) top.style.setProperty('--hud-brand-max', Math.max(120, Math.floor(avail - rowWidth(['hud-top__tools']) - 8)) + 'px'); }      // the company's name is cut short rather than running into the tools
+        }
       }
     }
     if (sz === 'narrow') {
@@ -929,8 +964,8 @@
   /* the width a top bar cluster wants, even while the grid is squeezing it */
   function natural(el) {
     if (!el || el.offsetParent === null) return 0;
-    var w = Math.max(el.offsetWidth, el.scrollWidth);
-    for (var i = 0; i < el.children.length; i++) { var c = el.children[i]; if (c.offsetParent !== null) w = Math.max(w, c.scrollWidth, c.offsetWidth); }
+    var w = R.filter && el.contains(R.filter) ? 0 : Math.max(el.offsetWidth, el.scrollWidth);
+    for (var i = 0; i < el.children.length; i++) { var c = el.children[i]; if (c !== R.filter && c.offsetParent !== null) w = Math.max(w, c.scrollWidth, c.offsetWidth); }      // the Workflows bar hangs below, it takes no room in the row
     return w;
   }
   function rowWidth(classes) {
@@ -1094,7 +1129,7 @@
         if (OS.setWalkFlows) {
           var st2 = state();
           OS.setWalkFlows(v === 'nothing' ? { none: true } : v === 'all' ? { all: true } : v === 'floor' ? { floor: st2.floor } : v === 'person' ? (st2.selectedId != null ? { personId: st2.selectedId } : null)
-            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('sh:') === 0 ? { shId: v.slice(3) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : v.indexOf('flow:') === 0 ? { flowId: +v.slice(5) } : v.indexOf('person:') === 0 ? { personId: +v.slice(7) } : null);
+            : v.indexOf('dept:') === 0 ? { deptId: v.slice(5) } : v.indexOf('sh:') === 0 ? { shId: v.slice(3) } : v.indexOf('level:') === 0 ? { level: v.slice(6) } : v.indexOf('stage:') === 0 ? { stage: v.slice(6) } : v.indexOf('wf:') === 0 ? { wfId: v.slice(3) } : v.indexOf('doc:') === 0 ? { doc: v.slice(4) } : v.indexOf('find:') === 0 ? { find: v.slice(5) } : v.indexOf('flow:') === 0 ? { flowId: +v.slice(5) } : v.indexOf('person:') === 0 ? { personId: +v.slice(7) } : null);
           S.flowsFind = '';
         }
         closeMenu(true); break;
@@ -1243,10 +1278,11 @@
     root.setAttribute('data-size', 'wide'); root.setAttribute('data-sheet', 'peek'); root.setAttribute('data-start', '0'); root.setAttribute('data-sel', 'none');
     root.setAttribute('data-fold', '0'); root.setAttribute('data-card', 'org'); root.setAttribute('data-pin-floors', '0'); root.setAttribute('data-pin-card', '0');
     R.root = root;
+    R.tip = doc.createElement('div'); R.tip.className = 'hud-tip panel'; R.tip.hidden = true; R.tip.setAttribute('role', 'tooltip');
     S.hintOff = OS.store.get('hud.hints', {}) || {};
     S.fold = OS.store.get('hud.walkfold', true) !== false;
     S.pins = OS.store.get('hud.pins', null) || {};
-    build();
+    build(); root.appendChild(R.tip);
     bind();
     S.ready = true;
     syncTheme();

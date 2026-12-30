@@ -46,9 +46,22 @@
 .hud-top__view { grid-area: view; justify-self: center; position: relative; }
 .hud-top__tools { grid-area: tools; justify-self: end; }
 .hud-top > * { width: max-content; max-width: 100%; }
-.hud-top[data-rows="2"] { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand tools" "view size"; }
-.hud-top[data-rows="2"] .hud-top__view { justify-self: start; }
-.hud-top[data-rows="2"] .hud-top__size { justify-self: end; }
+/* Two or three rows. Every row is laid out on its own: all four clusters share one full-width column, at its left or right
+   end, so a wide cluster in one row never squeezes a bar in another (the white frame used to be cut where the tools of the
+   row above began, with its buttons sticking out). layout() in js/hud.js makes sure that the two ends of a row never meet. */
+.hud:not([data-size="narrow"]) .hud-top:not([data-rows="1"]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
+.hud:not([data-size="narrow"]) .hud-top:not([data-rows="1"]) .hud-top__brand { grid-area: 1 / 1; justify-self: start; }
+.hud:not([data-size="narrow"]) .hud-top:not([data-rows="1"]) .hud-top__tools { grid-area: 1 / 1; justify-self: end; }
+.hud:not([data-size="narrow"]) .hud-top:not([data-rows="1"]) .hud-top__view { grid-area: 2 / 1; justify-self: start; }
+.hud:not([data-size="narrow"]) .hud-top:not([data-rows="1"]) .hud-top__size { grid-area: 2 / 1; justify-self: end; }
+.hud:not([data-size="narrow"]) .hud-top[data-rows="3"] .hud-top__size { justify-self: start; }
+.hud:not([data-size="narrow"]) .hud-top[data-rows="3"] .hud-top__view { grid-area: 3 / 1; }      /* last, because the Workflows bar hangs under it */
+.hud-top__view > .hud-bar { width: max-content; }
+.hud-top > .hud-top__brand { max-width: min(100%, var(--hud-brand-max, 100%)); }
+.hud .hud-org { min-width: 0; }
+.hud .hud-top[data-tight="3"] .hud-org__text, .hud[data-size="narrow"] .hud-org__text { min-width: 0; }
+.hud[data-size="narrow"] .hud-top[data-rows="3"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "tools" "view"; }
+.hud[data-size="narrow"] .hud-top[data-rows="3"] .hud-top__tools { justify-self: start; }
 
 .hud-bar { display: flex; align-items: center; gap: 4px; height: 44px; padding: 5px; }
 .hud-bar__sep { width: 1px; height: 22px; margin: 0 4px; background: var(--rule); flex: none; }
@@ -101,6 +114,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-top[data-tight="1"] .hud-tool--chart, .hud-top[data-tight="2"] .hud-tool--chart, .hud-top[data-tight="3"] .hud-tool--chart { width: 34px; padding: 0; }
 .hud-top[data-tight="2"] .hud-size__n, .hud-top[data-tight="3"] .hud-size__n { display: none; }
 .hud-top[data-tight="3"] .hud-word__text { display: none; }
+.hud-top[data-tight="3"] .gm-badge__txt { display: none; }      /* the ring alone; its title says the rank */
 .hud-top[data-tight="3"] .hud-modes > button[aria-pressed="false"] > span { display: none; }
 
 /* ---------- satellite filter: hangs under the view switch ---------- */
@@ -109,7 +123,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
   display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(560px, calc(100vw - 16px));
   min-height: 40px; padding: 4px 5px 4px 12px;
 }
-.hud-top[data-rows="2"] .hud-filter { left: 0; transform: none; }
+.hud-top:not([data-rows="1"]) .hud-filter { left: 0; transform: none; }
 .hud-filter__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .hud-filter__what b { font: 600 13px/1.2 var(--font-body); overflow-wrap: anywhere; }
 .hud-filter__n { font: 500 10.5px/1 var(--font-mono); color: var(--ink-3); white-space: nowrap; }
@@ -501,7 +515,6 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-shadow__btn { width: 100%; height: 38px; font-size: 14px; }
 .hud-shadow__hl { width: 100%; height: 34px; justify-content: center; gap: 8px; font-size: 13px; }
 .hud-shadow__hl[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.hud[data-mode="map"] .hud-shadow__hl { display: none; }      /* on the satellite map a click on a person already lights up their lines */
 .hud-shadow__note { color: var(--ink-2); font-size: var(--fs-small); line-height: 1.4; }
 .hud-walk { grid-area: view; align-self: end; display: none; flex-direction: column; gap: 2px; padding: 4px; }
 .hud[data-mode="walk"] .hud-walk { display: flex; }
@@ -524,7 +537,7 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
 
 /* The company chip keeps a readable width: with the map, ranking and music controls in the bar it used to be squeezed
    to two letters before the bar tightened. With a floor under it, the tightening steps (data-tight) take over instead. */
-.hud:not([data-size="narrow"]) .hud-org__text { min-width: 118px; }
+.hud:not([data-size="narrow"]) .hud-top:not([data-tight="3"]) .hud-org__text { min-width: 118px; }
 
 /* mouse look and mouse capture need a mouse */
 .hud[data-touch="1"] .hud-walk [data-hud="walk-look"], .hud[data-touch="1"] .hud-walk [data-hud="walk-lock"] { display: none; }
@@ -664,3 +677,13 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 .hud-menu__found[hidden], .hud-menu__list[hidden] { display: none; }
 .hud-menu__found .hud-none { margin: 4px 8px 8px; }
 .hud-menu__kind { display: inline-block; margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--panel-2); color: var(--ink-2); font: 500 9.5px/1.4 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; font-style: normal; }
+
+/* ---------- blue or white collar, under the job title on a person's card ---------- */
+.hud-collar { display: inline-flex; align-items: center; gap: 5px; height: 22px; margin-top: 8px; padding: 0 9px 0 7px; border: 1px solid var(--rule); border-radius: 999px; font: 600 11.5px/1 var(--font-body); white-space: nowrap; }
+.hud-collar[data-collar="white"] { background: #FFFFFF; border-color: #A9B7C4; color: #12222F; }
+.hud-collar[data-collar="blue"] { background: #1F5FA8; border-color: #1F5FA8; color: #FFFFFF; }
+
+/* ---------- the name of a line or document under the cursor ---------- */
+.hud .hud-tip { position: absolute; z-index: 46; left: 0; top: 0; display: grid; gap: 2px; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 8px 11px 9px; pointer-events: none; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.hud-tip b { font: 600 13.5px/1.3 var(--font-body); color: var(--ink); }
+.hud-tip i { font: 500 10.5px/1.3 var(--font-mono); color: var(--ink-3); }
