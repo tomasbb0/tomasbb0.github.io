@@ -1,7 +1,7 @@
 /* Cutaway: the natural voices, made in the visitor's browser and away from the page's own thread (started by js/ui/voice-natural.js,
    never loaded by index.html). The speech model is Kokoro (Apache 2.0), run by onnxruntime-web on the graphics card; kokoro-js
    turns the words into sounds. Where the files come from is told by the page.
-     in:  { type: 'load', base: { hf, ort, lib }, keep, cast }          { type: 'say', id, text, voice, speed }
+     in:  { type: 'load', base: { hf, ort, lib, parts, size, wasm }, keep, cast }          { type: 'say', id, text, voice, speed }
      out: { type: 'progress', loaded, total, kept }   { type: 'starting' }   { type: 'ready', ms, T }
           { type: 'audio', id, pcm, ms }              { type: 'error', on, id, reason }                                             */
 'use strict';
@@ -15,20 +15,30 @@ async function bytes(url, onPart) {
   if (total && n < total) throw new Error('http: the download stopped early');
   const out = new Uint8Array(n); n = 0; for (const p of parts) { out.set(p, n); n += p.length; } return out;
 }
-/* the big file stays in the browser's own store for later visits; where there is none (a private window, a frame) it is loaded again */
+/* the big file stays in the browser's own store for later visits; where there is none (a private window) it is loaded again */
 async function kept(url, name, onPart) {
-  let c = null;
-  try { c = await caches.open(name); const r = await c.match(url); if (r) { post({ type: 'progress', loaded: 1, total: 1, kept: true }); return new Uint8Array(await r.arrayBuffer()); } } catch (e) { c = null; }
-  const b = await bytes(url, onPart);
+  let c = null, b = null;
+  try { c = await caches.open(name); const r = await c.match(url); if (r) b = new Uint8Array(await r.arrayBuffer()); } catch (e) { c = null; }
+  if (b) { onPart(b.length, b.length, true); return b; }
+  b = await bytes(url, onPart);
   if (c) try { await c.put(url, new Response(b, { headers: { 'content-type': 'application/octet-stream' } })); } catch (e) { /* no room */ }
   return b;
+}
+/* the big file: whole from its own place, or in pieces lying beside the page */
+async function model(m) {
+  const urls = m.base.parts || [m.base.hf + 'onnx/model_quantized.onnx'], n = urls.map(() => 0), had = new Set(); let whole = m.base.size || 0;
+  const got = await Promise.all(urls.map((u, i) => kept(u, m.keep, (k, total, own) => { n[i] = k; if (own) had.add(i); if (!m.base.size) whole = total; post({ type: 'progress', loaded: n.reduce((a, b) => a + b, 0), total: whole, kept: had.size === urls.length }); })));
+  try { const c = await caches.open(m.keep); for (const q of await c.keys()) if (urls.indexOf(q.url) < 0) await c.delete(q); } catch (e) { /* nothing kept, nothing to tidy */ }
+  if (got.length === 1) return got[0];
+  const out = new Uint8Array(got.reduce((a, p) => a + p.length, 0)); let at = 0; for (const p of got) { out.set(p, at); at += p.length; }
+  if (m.base.size && at !== m.base.size) throw new Error('http: a piece of the file is missing'); return out;
 }
 async function load(m) {
   const T = {}, t0 = performance.now(); let t = t0; const lap = n => { T[n] = Math.round(performance.now() - t); t = performance.now(); }; base = m.base;
   if (!self.navigator || !navigator.gpu || !(await navigator.gpu.requestAdapter())) throw new Error('WebGPU: no graphics card');
   const got = await Promise.all([import(base.ort + 'ort.webgpu.min.mjs'), import(base.lib), bytes(base.hf + 'tokenizer.json'),
-    kept(base.hf + 'onnx/model_quantized.onnx', m.keep, (loaded, total) => post({ type: 'progress', loaded, total }))].concat(m.cast.map(async v => { styles.set(v, new Float32Array((await bytes(base.hf + 'voices/' + v + '.bin')).buffer)); })));
-  ort = got[0]; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = base.ort; ort.env.logLevel = 'error'; lap('files'); post({ type: 'starting' });
+    model(m)].concat(m.cast.map(async v => { styles.set(v, new Float32Array((await bytes(base.hf + 'voices/' + v + '.bin')).buffer)); })));
+  ort = got[0]; ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = base.wasm ? { wasm: base.wasm, mjs: base.ort + 'ort-wasm-simd-threaded.asyncify.mjs' } : base.ort; ort.env.logLevel = 'error'; lap('files'); post({ type: 'starting' });
   const lib = got[1], vocab = JSON.parse(new TextDecoder().decode(got[2])).model.vocab; let r = convert(got[3]); got.length = 0; lap('convert');
   sess = await ort.InferenceSession.create(r.graph, { executionProviders: ['webgpu'], logSeverityLevel: 3, externalData: [{ path: 'w', data: r.data }] }); r = null; lap('session');
   const tok = s => { const ids = [0]; for (const c of s) if (vocab[c] !== undefined && ids.length < 511) ids.push(vocab[c]); ids.push(0); return { input_ids: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]) }; };

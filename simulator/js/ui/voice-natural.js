@@ -21,7 +21,7 @@
   var LEVEL = { af_heart: 1.07, am_michael: 1.28, bm_george: 0.9 };     // they were recorded at different levels
   function here(p) { return new root.URL(p, doc.baseURI).href; }
   /* the files, each at a fixed version. On this computer the checks take them from the folder voice-files, so that nothing is downloaded. */
-  var BASE = /^(localhost|127\.0\.0\.1)$/.test(root.location.hostname)
+  var local = /^(localhost|127\.0\.0\.1)$/.test(root.location.hostname), BASE = local
     ? { hf: here('voice-files/hf/'), ort: here('voice-files/ort/'), lib: here('voice-files/kokoro-js/kokoro.web.js') }
     : { hf: 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped/resolve/dd4401a9add81ac692d20e240d22ec9dda82cc29/', ort: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/', lib: 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js' };
 
@@ -42,10 +42,17 @@
   var choice = stored(), N = { state: 'off', progress: 0, reason: '', kept: false };
   /* inside another site's frame (an artifact on claude.ai) the files may not be loaded from elsewhere */
   var framed = root.origin === 'null'; try { framed = framed || (root.top !== root && !root.top.location.href); } catch (e) { framed = true; }
+  var beside = false;                                                    // unless copies of them lie beside the page: then those are taken, and only the two scripts come from outside
+  if (framed && root.fetch) root.fetch(here('voice-files/beside/list.json')).then(function (r) { return r.ok ? r.json() : null; }).then(function (l) {
+    if (!l || !l.parts) return;
+    var at = function (f) { return here('voice-files/beside/' + f); };
+    beside = true; BASE = { hf: at(''), parts: l.parts.map(at), size: l.size, wasm: at(l.wasm), ort: BASE.ort, lib: BASE.lib };
+    paint(); if (choice === 'neural' && N.state === 'off') start();
+  })['catch'](function () { /* none there: the note says so */ });
   /* what stands in the way, told without loading anything */
   function obstacle() {
     var n = root.navigator || {}, ua = String(n.userAgent || '');
-    if (framed) return 'frame';
+    if (framed && !beside) return 'frame';
     if (/Android|iPhone|iPad|iPod/.test(ua) || (n.maxTouchPoints > 1 && /Macintosh/.test(ua))) return 'phone';
     if (!n.gpu || !root.Worker || !AC) return 'browser';
     if (n.deviceMemory && n.deviceMemory < 4) return 'memory';
