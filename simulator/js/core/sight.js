@@ -9,10 +9,11 @@
   var OS = (root.OS = root.OS || {}), Sight = (OS.Sight = {}), PI = Math.PI, EYE = 1.6, FAR = 30;
 
   /* everything a look can end on: the floor's boxes without glass and without what lies flat on the floor */
+  function box(b) { var r = b[7] || 0; return { x: b[0], y: b[1], z: b[2], w: b[3] / 2, h: b[4] / 2, d: b[5] / 2, c: Math.cos(r), s: Math.sin(r) }; }
+  function clear(b) { return String(b[8] || '').indexOf('g') >= 0; }
   function solids(plan) {
     if (plan.solids) return plan.solids;
-    return (plan.solids = plan.batch.items.filter(function (b) { return String(b[8] || '').indexOf('g') < 0 && b[1] + b[4] / 2 > 0.3; })
-      .map(function (b) { var r = b[7] || 0; return { x: b[0], y: b[1], z: b[2], w: b[3] / 2, h: b[4] / 2, d: b[5] / 2, c: Math.cos(r), s: Math.sin(r) }; }));
+    return (plan.solids = plan.batch.items.filter(function (b) { return !clear(b) && b[1] + b[4] / 2 > 0.3; }).map(box));
   }
   /* the ones that can matter: those that reach the height y, or those within r of a spot */
   function tall(list, y) { return list.filter(function (b) { return b.y - b.h < y && b.y + b.h > y; }); }
@@ -36,6 +37,9 @@
   }
   function turn(a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
   Sight.free = function (plan, ax, ay, az, bx, by, bz) { return free(solids(plan), ax, ay, az, bx, by, bz); };
+/* the same past what hangs from the ceiling: lamps, sails and beams, without cables and thin frames. js/render.js names them when it draws them */
+  Sight.hang = function (plan, items) { plan.hung = items.filter(function (b) { return !clear(b) && b[1] + b[4] / 2 > 1.9 && [b[3], b[4], b[5]].sort(function (p, q) { return q - p; })[1] > 0.1; }).map(box); };
+  Sight.hung = function (plan, ax, ay, az, bx, by, bz) { return plan.hung ? free(plan.hung, ax, ay, az, bx, by, bz) : 1; };
   Sight.face = function (who) { return 1.575 + (who.pose === 'sit' ? (who.seatH || 0.46) - 0.74 : 0); };
 
   Sight.open = function (plan, x, z, people) {

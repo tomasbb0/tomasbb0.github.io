@@ -92,9 +92,9 @@
       var r = (S.root = OS.ui.el('div', { class: 'mc', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Map your own company', tabindex: '-1' }));
       r.innerHTML = '<header class="mc-top"><span class="mc-top__name">' + ico('building', 18) + '<b>Map your own company</b><span class="chip chip--accent">Beta</span></span><span class="mc-top__state" data-el="state" role="status"></span><span class="mc-top__tools" data-el="tools"></span></header>'
         + '<nav class="mc-rail" data-el="rail" aria-label="Steps"></nav><main class="mc-main scroll" data-el="main"></main><aside class="mc-side scroll" data-el="side" aria-label="Drawing"></aside><footer class="mc-foot" data-el="foot"></footer><input type="file" accept=".json,application/json,text/plain" data-el="file" hidden>';
-      D.body.appendChild(r); D.body.classList.add('is-mapping');
+      D.body.appendChild(r); D.body.classList.add('is-mapping'); if (OS.Glide) { r.hidden = true; OS.Glide.open(r, { fade: true }); }
       Array.prototype.forEach.call(r.querySelectorAll('[data-el]'), function (n) { S.el[n.getAttribute('data-el')] = n; });
-      r.addEventListener('click', onClick); r.addEventListener('input', onInput); r.addEventListener('change', onChange);
+      r.addEventListener('click', onFold); r.addEventListener('click', onClick); r.addEventListener('input', onInput); r.addEventListener('change', onChange);
       S.el.file.addEventListener('change', function () { var f = S.el.file.files[0]; S.el.file.value = ''; if (f) readFile(f); });
       r.addEventListener('dragover', function (e) { e.preventDefault(); }); r.addEventListener('drop', function (e) { e.preventDefault(); var f = e.dataTransfer && e.dataTransfer.files[0]; if (f) readFile(f); });
       try { root.sessionStorage.setItem(TAB, '1'); } catch (e) { /* a private window */ }
@@ -102,9 +102,10 @@
     if (o.step === 'start' || !S.c) { S.step = 'start'; if (!S.c) S.c = null; render(true); } else go(o.step || S.step, true);
     OS.bus.emit('mapco:opened', {});
   };
+  function leave(r) { if (!OS.Glide) { r.remove(); return; } r.inert = true; OS.Glide.shut(r, { fade: true, done: function () { r.remove(); } }); }
   M.close = function () {
     if (!S.open) return;
-    save(); if (S.look) { S.c = S.look.c; S.step = S.look.step; S.look = null; } S.open = false; S.root.remove(); S.root = null; S.el = {}; D.body.classList.remove('is-mapping');
+    save(); if (S.look) { S.c = S.look.c; S.step = S.look.step; S.look = null; } S.open = false; leave(S.root); S.root = null; S.el = {}; D.body.classList.remove('is-mapping');
     try { root.sessionStorage.removeItem(TAB); } catch (e) { /* a private window */ }
     if (S.before && D.contains(S.before)) try { S.before.focus({ preventScroll: true }); } catch (e) { /* gone */ }
     OS.bus.emit('mapco:closed', {});
@@ -117,11 +118,28 @@
   }
   M.go = go;
 
+  /* What folds on a page glides (OS.Glide). A summary opens and shuts its own box; a row with aria-expanded is written anew with
+     the whole page, so what is new in it grows out of the row, and what is gone shrinks into it as a copy. */
+  function onFold(e) {
+    var s = e.target.closest && e.target.closest('summary'), d = s && s.parentNode, on; if (!d || !OS.Glide) return;
+    e.preventDefault(); on = d.mcOn = !(d.mcOn == null ? d.open : d.mcOn);
+    OS.Glide.change(d, function () { d.open = on; }, { undo: on ? null : function () { d.open = true; } });
+  }
+  function rows(m, fn) { Array.prototype.forEach.call(m.querySelectorAll('li [data-k][aria-expanded]'), function (b) { var li = b.closest('li'); fn(b.getAttribute('data-mc') + ' ' + b.getAttribute('data-k'), b.getAttribute('aria-expanded') === 'true', li, li.lastElementChild); }); }
+  function unfolded(m) { var o = {}; rows(m, function (k, on, li, last) { if (on) o[k] = last; }); return o; }
+  function glideRows(m, was) {
+    rows(m, function (k, on, li, last) {
+      if (on && !was[k]) { last.hidden = true; OS.Glide.open(last); }
+      else if (!on && was[k]) { li.appendChild(was[k]); OS.Glide.leave(was[k]); was[k].remove(); }
+    });
+  }
+
   function render(top) {
     if (!S.open) return;
+    var open = top === true || !OS.Glide ? null : unfolded(S.el.main);
     var m = S.el.main, was = m.scrollTop, a = D.activeElement, f = a && m.contains(a) ? a.getAttribute('data-f') : null, page = M.pages[S.step];
     S.root.setAttribute('data-step', S.step); S.root.setAttribute('data-kind', S.c ? S.c.kind : 'none');
-    m.innerHTML = '<div class="mc-page">' + page.html(S.c) + '</div>';
+    m.innerHTML = '<div class="mc-page">' + page.html(S.c) + '</div>'; if (open) glideRows(m, open);
     m.scrollTop = top === true ? 0 : was; if (top === true) S.root.scrollTop = 0;
     rail(); side(); foot(); state();
     var next = S.focus ? m.querySelector(S.focus) : top === true ? (root.innerWidth > 900 && m.querySelector('[data-first]')) || m.querySelector('.mc-h') : f ? m.querySelector('[data-f="' + f + '"]') : null;

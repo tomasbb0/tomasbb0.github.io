@@ -118,7 +118,7 @@
       setSub: function (t) { sub.textContent = t; },
       close: function () {
         var i = open.indexOf(api); if (i < 0) return;
-        open.splice(i, 1); root.remove();
+        open.splice(i, 1); if (OS.Glide) OS.Glide.shut(root, { fade: true, done: function () { root.remove(); } }); else root.remove();
         if (o.onClose) o.onClose();
         if (prevFocus && prevFocus.focus) try { prevFocus.focus(); } catch (e) { /* gone */ }
         OS.bus.emit('overlay:closed', { id: o.id });

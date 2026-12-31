@@ -4,8 +4,10 @@
      wide   (1100 px and up)   one-row top bar, card 340 px on the right, hint bar bottom center
      mid    (640 to 1099 px)   two-row top bar, card 300 px on the right, hint above the quest tracker
      narrow (below 640 px)     the card splits: legend strip under the top bar, details in a bottom sheet
-   Motion is at the end of this file and only runs once the player has touched the page (.is-live),
-   so a page that has just loaded, or a screenshot, is always in its end state. */
+   A phone lying on its side (data-low="1") is a mid window with one short row at the top.
+   What opens, folds up or changes its height glides through js/ui/glide.js; the rest of the motion is at the end of this
+   file and only runs once the player has touched the page (.is-live), so a page that has just loaded, or a screenshot,
+   is always in its end state. */
 
 .hud {
   --hud-gap: 8px;
@@ -136,7 +138,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 /* ---------- floor picker: reads like a section through the building ---------- */
 .hud-floors { grid-area: floors; justify-self: start; display: flex; flex-direction: column; justify-content: center; min-height: 0; padding-top: var(--hud-bar-h, 0px); }
 .hud-floors__panel { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 5px; }
-.hud-floors__head { padding: 4px 4px 6px; }
+.hud-floors__foot { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 2px; margin-top: 3px; }
 .hud-floors__list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
 .hud-floor {
   display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 9px;
@@ -151,14 +153,20 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 }
 .hud-floor__name { display: flex; flex-direction: column; gap: 1px; max-width: 148px; }
 .hud-floor__n { font: 500 10.5px/1 var(--font-mono); color: var(--ink-3); min-width: 16px; text-align: right; }
+@media (max-height: 760px) {                              /* a low window on a computer: six floors still fit */
+  .hud[data-touch="0"] .hud-floors__list { gap: 1px; }
+  .hud[data-touch="0"] .hud-floor { min-height: 27px; padding-top: 1px; padding-bottom: 1px; }
+  .hud[data-touch="0"] .hud-floor__label { height: 25px; font-size: 16px; }
+}
 .hud-floor[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .hud-floor[aria-pressed="true"] .hud-floor__label { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 .hud-floor[aria-pressed="true"] .hud-floor__n { color: var(--ink); }
 
 /* ---------- the card ---------- */
 /* the grid item is the whole right column; the panel inside is as tall as its content and never taller than the column */
-.hud-card { grid-area: card; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.hud-card__panel { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; -webkit-user-select: text; user-select: text; }
+/* its ear stands outside, at the left edge, and moves with the panel; the column keeps the room (0 while the card is away) */
+.hud-card { grid-area: card; justify-self: end; display: flex; align-items: flex-start; width: max-content; min-height: 0; min-width: 0; }
+.hud-card__panel { display: flex; flex-direction: column; flex: none; width: 340px; max-height: 100%; min-height: 0; overflow: hidden; -webkit-user-select: text; user-select: text; }
 .hud-legend { flex: none; padding: 11px 14px 10px; }
 .hud-legend__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .hud-legend__total { font: 500 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
@@ -274,8 +282,11 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 
 /* ---------- bottom: quest tracker, hint bar, walk prompt, camera buttons ---------- */
 .hud-dock { display: contents; }
-.hud-tracker { grid-area: tracker; align-self: end; width: 300px; max-width: 100%; pointer-events: auto; }
+.hud-tracker { grid-area: tracker; align-self: end; display: flex; align-items: flex-start; width: max-content; max-width: 100%; pointer-events: auto; }
 .hud-tracker:empty { display: none; }
+.hud-tracker > .gm-tracker-host { flex: 0 1 300px; width: 300px; min-width: 0; }
+.hud .gm-tracker.is-collapsed .gm-tracker__title { white-space: normal; text-overflow: clip; text-wrap: wrap; }      /* folded to its next step: two lines rather than a cut one */
+.hud .gm-tracker.is-collapsed .gm-tracker__id { padding-top: 7px; padding-bottom: 7px; }
 .hud-hints { grid-area: hints; justify-self: center; align-self: end; display: flex; flex-direction: column; align-items: center; gap: var(--hud-gap); min-width: 0; max-width: 100%; }
 .hud-hint { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 4px 5px 4px 12px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
 .hud-hint__mode { flex: none; padding-right: 12px; border-right: 1px solid var(--rule); color: var(--ink); }
@@ -288,7 +299,6 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 
 .hud-view { grid-area: view; align-self: end; display: flex; flex-direction: column; gap: 2px; padding: 4px; }
 .hud-view .btn { width: 34px; height: 34px; }
-.hud[data-mode="walk"] .hud-view { display: none; }
 
 /* ---------- menus ---------- */
 .hud-menu {
@@ -381,23 +391,28 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-start__rank b { color: var(--ink); font-weight: 600; }
 .hud-enter { height: 52px; padding: 0 20px 0 24px; gap: 10px; font-size: 16px; border-radius: 8px; }
 
-.hud[data-start="1"] > :not(.hud-start) { visibility: hidden; }
+.hud[data-start="1"] > :not(.hud-start) { visibility: hidden; opacity: 0; }
+.hud.is-live > :not(.hud-start):not(.hud-card):not(.hud-doors) { transition: opacity 0.2s ease; }
+.hud.is-live[data-start="1"] > :not(.hud-start):not(.hud-doors) { transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
 
 /* ---------- mid: the 720 px pane ---------- */
-.hud[data-size="mid"] {
-  --hud-card-w: 300px;
+.hud[data-size="mid"] { --hud-card-w: 300px; --hud-card-pw: 300px; }
+.hud[data-slim="1"] { --hud-card-pw: clamp(270px, calc(100vw - 420px), 300px); --hud-card-w: var(--hud-card-pw); }      /* below 880 px the quest needs the room more */
+/* the hint above the quest: every mid window, and on foot a wide one below 1400 px */
+.hud[data-dock="1"] {
   grid-template-areas:
     "top    top  top  top"
     "floors .    view card"
     "dock   dock view card";
 }
-.hud[data-size="mid"] .hud-dock { grid-area: dock; display: flex; flex-direction: column; align-items: flex-start; gap: var(--hud-gap); min-width: 0; }
-.hud[data-size="mid"] .hud-hints { align-items: flex-start; }
-.hud[data-size="mid"] .hud-tracker, .hud[data-size="narrow"] .hud-tracker { align-self: flex-start; }
+.hud[data-dock="1"] .hud-dock { grid-area: dock; display: flex; flex-direction: column; align-items: flex-start; gap: var(--hud-gap); min-width: 0; }
+.hud[data-dock="1"] .hud-hints { align-self: flex-start; align-items: flex-start; }
+.hud[data-dock="1"] .hud-tracker, .hud[data-size="narrow"] .hud-tracker { align-self: flex-start; }
+.hud[data-size="mid"] .hud-card__panel { width: var(--hud-card-pw); }
 .hud[data-size="mid"] .hud-hint__mode { display: none; }
+@media (max-width: 1559px) { .hud-hint__mode { display: none; } }      /* the words need the room */
 .hud[data-size="mid"] .hud-floor, .hud[data-size="narrow"] .hud-floor { grid-template-columns: 30px auto; gap: 6px; padding-right: 6px; }
 .hud[data-size="mid"] .hud-floor__name, .hud[data-size="narrow"] .hud-floor__name { display: none; }
-.hud[data-size="mid"] .hud-floors__head, .hud[data-size="narrow"] .hud-floors__head { display: none; }
 .hud[data-size="mid"] .hud-start, .hud[data-size="narrow"] .hud-start { align-items: flex-end; padding: 0; }
 .hud[data-size="mid"] .hud-start__panel, .hud[data-size="narrow"] .hud-start__panel { width: 100%; max-height: 78%; border-radius: 16px 16px 0 0; border-width: 1px 0 0; }
 .hud[data-size="mid"] .hud-orgs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -417,7 +432,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
     "dock   dock   dock";
   padding-bottom: calc(var(--hud-peek-h) + 8px);
 }
-.hud[data-size="narrow"][data-sheet="half"] { padding-bottom: calc(var(--hud-sheet-h, 50vh) + 8px); }
+.hud[data-size="narrow"]:not([data-sheet="peek"]) { padding-bottom: calc(min(var(--hud-sheet-h, 50vh), max(260px, 50vh)) + 8px); }
 .hud[data-size="narrow"] .hud-top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand tools" "view view"; }
 .hud[data-size="narrow"] .hud-top > * { width: auto; }
 .hud[data-size="narrow"] .hud-top__size, .hud[data-size="narrow"] .hud-tool--chart, .hud[data-size="narrow"] #hud-quality, .hud[data-size="narrow"] #hud-theme, .hud[data-size="narrow"] #hud-help, .hud[data-size="narrow"] .hud-word__text, .hud[data-size="narrow"] .hud-org__co { display: none; }
@@ -431,8 +446,8 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud[data-size="narrow"] .hud-top__view { justify-self: stretch; min-width: 0; }
 .hud[data-size="narrow"] .hud-top__view > .hud-bar { width: 100%; }
 .hud[data-size="narrow"] .hud-modes { display: flex; width: 100%; }
-.hud[data-size="narrow"] .hud-modes > button { flex: 1 1 0; justify-content: center; padding: 0 4px; gap: 5px; min-width: 0; }
-.hud[data-size="narrow"] .hud-filter { position: static; transform: none; width: auto; max-width: none; margin-top: var(--hud-gap); }
+.hud[data-size="narrow"] .hud-modes > button { flex: 1 1 auto; justify-content: center; padding: 0 5px; gap: 5px; }      /* as wide as its name, and a share of what is left */
+.hud[data-size="narrow"] .hud-filter { position: relative; top: auto; left: auto; transform: none; width: auto; max-width: none; margin-top: var(--hud-gap); }
 .hud[data-size="narrow"] .hud-menu { width: auto; max-width: none; }
 .hud[data-size="narrow"] .hud-menu__size { display: flex; flex-wrap: wrap; }
 .hud[data-size="narrow"] .hud-menu__size .hud-size__n { display: none; }                 /* four sizes side by side on a phone: names only */
@@ -444,7 +459,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
   -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
   pointer-events: auto; -webkit-user-select: text; user-select: text;
 }
-.hud[data-size="narrow"] .hud-legend { grid-area: legend; padding: 6px 10px 7px; border-radius: var(--radius-lg); }
+.hud[data-size="narrow"] .hud-legend { grid-area: legend; position: relative; padding: 6px 10px 7px; border-radius: var(--radius-lg); }
 .hud[data-size="narrow"] .hud-legend__head, .hud[data-size="narrow"] .hud-legend__bar { display: none; }
 .hud[data-size="narrow"] .hud-legend__note { margin: 0 0 3px; font: 500 var(--fs-micro)/1.3 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
 .hud[data-size="narrow"] .hud-legend__list { grid-template-rows: none; grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); column-gap: 8px; }
@@ -466,9 +481,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-peek__t > span { font-size: 12px; line-height: 1.25; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-sheet__x { flex: none; padding-right: 10px; }
 .hud-sheet__x .hud-x { margin: 0; }
-.hud[data-size="narrow"]:not([data-sheet="peek"]) .hud-peek, .hud[data-size="narrow"]:not([data-sheet="peek"]) .hud-sheet__x { display: none; }
-.hud[data-size="narrow"][data-sheet="peek"] .hud-body { display: none; }
-.hud[data-size="narrow"]:not([data-sheet="peek"]) .hud-dock { display: none; }
+.hud[data-size="narrow"][data-sheet="peek"]:not(.is-lowering) .hud-body { display: none; }
 .hud[data-size="narrow"][data-sheet="full"] .hud-floors, .hud[data-size="narrow"][data-sheet="full"] .hud-view { visibility: hidden; }
 
 .hud[data-size="narrow"] .hud-dock { grid-area: dock; display: flex; flex-direction: column; align-items: flex-start; gap: var(--hud-gap); min-width: 0; }
@@ -493,18 +506,18 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 
 /* a touch player in walk mode needs both bottom corners for the joystick and the Use button */
 .hud[data-mode="walk"][data-touch="1"] .hud-tracker { margin-bottom: 154px; }
-.hud[data-mode="walk"][data-touch="1"][data-size="narrow"] { padding-bottom: 162px; }
-.hud[data-mode="walk"][data-touch="1"][data-size="narrow"][data-sheet="peek"] .hud-sheet { display: none; }
+.hud[data-mode="walk"][data-touch="1"][data-size="narrow"][data-sheet="peek"] { padding-bottom: 162px; }
 .hud[data-mode="walk"][data-touch="1"][data-size="narrow"] .hud-tracker { margin-bottom: 0; }
 
 /* ---------- motion: little, and only after the first touch ---------- */
-.hud.is-live .hud-menu { animation: hud-rise 0.16s ease-out; }
-.hud.is-live .hud-coach, .hud.is-live .hud-prompt { animation: hud-rise 0.22s ease-out; }
-.hud.is-live .hud-start__panel { animation: hud-rise 0.3s ease-out; }
 .hud.is-live .hud-now__task.is-new { animation: hud-rise 0.45s ease-out; }
 .hud.is-live .hud-ring { animation: hud-ping 1.8s ease-out infinite; }
 .hud.is-live .hud-pick { transition: border-color 0.15s, background-color 0.15s, color 0.15s; }
 .hud.is-live[data-size="narrow"]:not([data-sheet="drag"]) .hud-sheet { transition: height 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hud.is-live[data-size="narrow"]:not([data-sheet="drag"]) { transition: padding-bottom 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hud.is-live .hud-top__view { transition: margin-top 0.2s cubic-bezier(0.3, 0.6, 0.3, 1); }
+.hud.is-live[data-size="narrow"] .hud-tracker { transition: max-width 0.2s cubic-bezier(0.3, 0.6, 0.3, 1); }
+.hud.is-live .hud-ear .ico { transition: transform 0.2s ease; }
 @keyframes hud-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes hud-ping { 0% { transform: scale(0.5); opacity: 1; } 80%, 100% { transform: scale(1.5); opacity: 0; } }
 
@@ -521,8 +534,7 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-shadow__hl { width: 100%; height: 34px; justify-content: center; gap: 8px; font-size: 13px; }
 .hud-shadow__hl[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .hud-shadow__note { color: var(--ink-2); font-size: var(--fs-small); line-height: 1.4; }
-.hud-walk { grid-area: view; align-self: end; display: none; flex-direction: column; gap: 2px; padding: 4px; }
-.hud[data-mode="walk"] .hud-walk { display: flex; }
+.hud-walk { grid-area: view; align-self: end; justify-self: end; display: flex; flex-direction: column; gap: 2px; padding: 4px; }
 .hud-walk .btn { justify-content: flex-start; height: 32px; padding: 0 9px; font-size: 12px; }
 .hud-walk .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .hud-walk__k { margin-left: auto; padding-left: 16px; font: 500 11px/1 var(--font-body); color: var(--ink-2, inherit); white-space: nowrap; }
@@ -556,15 +568,10 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
 .hud[data-touch="1"] .hud-walk [data-hud="walk-lock"] { display: none; }
 
 /* ---------- walking with the side panels folded (data-fold="1" is only ever set in walk view) ----------
-   The scene gets the screen: a one-line hint, the floors as numbers, and no card while it would only hold the company
-   overview (data-card="org"); the quest folds to its next step in js/ui/game.js. The Panels button and H undo it. */
-.hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) { --hud-card-w: 0px; }
-.hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) .hud-card { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0s linear 0.26s; }
-/* the card keeps its width while its column closes or opens, so it slides rather than being squeezed (and what is asked for in it is where it will be) */
-.hud:not([data-size="narrow"]) { transition: grid-template-columns 0.26s ease; }
-.hud:not([data-size="narrow"]) .hud-card { transition: opacity 0.22s ease 0.06s, visibility 0s; }
-.hud[data-size="wide"][data-fold="1"] .hud-card__panel { width: 340px; }
-.hud[data-size="mid"][data-fold="1"] .hud-card__panel { width: 300px; }
+   The scene gets the screen: a one-line hint, the floors as numbers, and the company card as its tab; the quest folds
+   to its next step in js/ui/game.js. */
+.hud[data-cardaway="1"]:not([data-size="narrow"]) { --hud-card-w: 0px; }
+.hud:not([data-size="narrow"]) { transition: grid-template-columns 0.2s cubic-bezier(0.3, 0.6, 0.3, 1); }
 .hud[data-fold="1"][data-size="narrow"] .hud-legend { display: none; }
 
 /* ---------- the Workflows menu of the walk options: which documents fly between the desks ---------- */
@@ -578,8 +585,7 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
 .hud-menu__fold:hover, .hud-menu__fold:focus-visible { background: var(--panel-2); color: var(--ink); }
 .hud-menu__fold .kicker { flex: 1; }
 .hud-menu__foldn { font: 500 11px/1 var(--font-mono); color: var(--ink-3); }
-.hud-menu__group { display: flex; flex-direction: column; gap: 1px; flex: none; overflow: hidden; max-height: 0; opacity: 0; transition: max-height 0.28s ease, opacity 0.2s ease; }
-.hud-menu__fold[aria-expanded="true"] + .hud-menu__group { opacity: 1; }
+.hud-menu__group { display: flex; flex-direction: column; gap: 1px; flex: none; }
 .hud-menu__fold .ico { transition: transform 0.22s ease; }
 .hud-menu__fold[aria-expanded="true"] .ico { transform: rotate(180deg); }
 
@@ -591,7 +597,6 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
    are animated, nothing is switched off with display. The folded walk view keeps the floors short. */
 .hud-pin { width: 22px; height: 22px; color: var(--ink-3); transition: opacity 0.2s ease, color 0.2s ease; }
 .hud-pin[aria-pressed="true"] { color: var(--accent); }
-.hud-floors__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow: hidden; }
 .hud[data-touch="1"] .hud-pin, .hud[data-size="narrow"] .hud-pin { display: none; }
 
 .hud:not([data-size="narrow"])[data-touch="0"] .hud-floors { width: 68px; align-items: flex-start; overflow: visible; position: relative; z-index: 4; }
@@ -600,14 +605,11 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 /* one line per floor, so that a row is as tall open as it is closed and nothing jumps under the mouse */
 .hud:not([data-size="narrow"])[data-touch="0"] .hud-floor__name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; opacity: 0; transition: max-width 0.26s ease, opacity 0.2s ease; }
 .hud:not([data-size="narrow"])[data-touch="0"] .hud-floor__name > span + span::before { content: '\00b7'; margin: 0 5px; color: var(--ink-3); }
-.hud:not([data-size="narrow"])[data-touch="0"] .hud-floors__head { max-height: 0; max-width: 54px; opacity: 0; padding-top: 0; padding-bottom: 0; transition: max-height 0.26s ease, max-width 0.26s ease, opacity 0.2s ease, padding 0.26s ease; }
 /* open: under the mouse, or pinned (outside the folded walk view) */
 .hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:hover .hud-floor,
 .hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floor { gap: 9px; padding-right: 8px; }
 .hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:hover .hud-floor__name,
 .hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floor__name { max-width: 210px; opacity: 1; }
-.hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:hover .hud-floors__head,
-.hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floors__head { max-height: 32px; max-width: 330px; opacity: 1; padding-top: 4px; padding-bottom: 6px; }
 /* pinned: it takes its room in the layout, and the scene moves over */
 .hud:not([data-size="narrow"])[data-touch="0"][data-pin-floors="1"]:not([data-fold="1"]) .hud-floors { width: auto; }
 
@@ -617,7 +619,7 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 .hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card { z-index: 4; }
 /* the company card, unpinned: the legend and everything under the company's name unroll under the mouse */
 .hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-legend { overflow: hidden; max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; transition: max-height 0.3s ease, opacity 0.22s ease, padding 0.3s ease; }
-.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-body { max-height: 93px; overflow: hidden; transition: max-height 0.34s ease; }
+.hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-body { max-height: var(--hud-short-h, 93px); overflow: hidden; transition: max-height 0.34s ease; }
 .hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:hover .hud-legend { max-height: 190px; opacity: 1; padding-top: 11px; padding-bottom: 10px; }
 .hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:hover .hud-body { max-height: 720px; overflow-y: auto; }
 .hud:not([data-size="narrow"])[data-touch="0"][data-card="org"][data-pin-card="0"] .hud-card__panel:not(:hover) .hud-pin--card { opacity: 0.55; }
@@ -632,13 +634,12 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 .hud-flowkey__i i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud, .hud-card, .hud-floor, .hud-floor__name, .hud-floors__head, .hud-legend, .hud-body, .hud-menu__group, .hud-menu__fold .ico, .hud-pin { transition: none !important; }
+  .hud, .hud-floor, .hud-floor__name, .hud-legend, .hud-body, .hud-menu__fold .ico, .hud-pin { transition: none !important; }
 }
 
 /* ---------- the lift: the floor list while standing in it, and the doors that shut over the scene for the ride ---------- */
 .hud-lift { display: flex; flex-direction: column; width: 300px; max-width: 100%; max-height: min(52vh, 460px); padding: 6px; }
 .hud-lift[hidden] { display: none; }
-.hud-lift:not([hidden]) ~ .hud-prompt, .hud[data-riding="1"] .hud-prompt { display: none; }
 .hud-lift__head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 6px 6px; }
 .hud-lift__note { flex: 1; font-size: 12px; color: var(--ink-3); }
 .hud-lift__list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
@@ -654,9 +655,9 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 
 
 /* ---------- the Workflows bar under the view switch: just its button until some documents are singled out ---------- */
-.hud-filter[data-say="0"] { min-height: 0; padding: 4px; gap: 0; }
+.hud-filter[data-say="0"] { min-height: 0; padding: 4px; gap: 2px; }
 .hud[data-size="narrow"] .hud-filter[data-say="0"] { width: max-content; }
-.hud[data-size="mid"] .hud-filter { max-width: min(560px, calc(100vw - 336px)); }      /* clear of the card on the right */
+.hud[data-size="mid"] .hud-filter { max-width: min(560px, calc(100vw - 36px - var(--hud-card-pw))); }      /* clear of the card on the right */
 .hud-filter__pick { display: inline-flex; align-items: center; gap: 6px; }
 .hud-filter__pick > span { white-space: nowrap; }
 .hud-menu__tip { display: flex; align-items: flex-start; gap: 8px; margin: 0 2px 8px; padding: 8px 10px; flex: none; border-radius: var(--radius); background: var(--panel-2); font-size: 12px; line-height: 1.4; color: var(--ink-2); }
@@ -667,8 +668,9 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 /* the view switch: three layouts, a rule, and Walk, which is on or off in whichever layout shows */
 .hud-modes__sep { flex: none; width: 1px; align-self: stretch; margin: 5px 3px; background: var(--rule); }
 .hud-bar .seg > button.hud-modes__walk[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-/* the camera buttons lie in a row along the bottom (a column again on a phone, where width is short) */
-.hud:not([data-size="narrow"]) .hud-view { flex-direction: row; }
+/* the camera buttons lie in a row along the bottom, or in a column where width is short: js/hud.js layout() decides */
+.hud-view[data-cols="0"] { flex-direction: row; }
+.hud-view[data-cols="2"] { display: grid; grid-template-columns: 34px 34px; }
 /* type and find, at the top of the Workflows menu */
 .hud-menu__find { display: flex; align-items: center; gap: 8px; margin: 0 2px 8px; padding: 0 10px; flex: none; height: 36px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--panel); color: var(--ink-3); }
 .hud-menu__find:focus-within { border-color: var(--ink-2); color: var(--ink); }
@@ -689,3 +691,144 @@ body.is-shadowing .hud-walk [data-v="flows"] { display: none; }
 .hud .hud-tip { position: absolute; z-index: 46; left: 0; top: 0; display: grid; gap: 2px; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 8px 11px 9px; pointer-events: none; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 .hud-tip b { font: 600 13.5px/1.3 var(--font-body); color: var(--ink); }
 .hud-tip i { font: 500 10.5px/1.3 var(--font-mono); color: var(--ink-3); }
+
+/* ---------- putting a panel away (js/hud.js, "putting panels away") ----------
+   Every panel in the view has an ear: a small button that rolls it up until only the ear is left, now a tab with the
+   panel's sign on it. data-at is the edge the panel goes to; the arrow points there, and back once it is away. */
+.hud-in { display: contents; }
+.hud-ear {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; width: 24px; height: 34px; padding: 0;
+  border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-3); cursor: pointer; pointer-events: auto;
+}
+.hud-ear:hover { background: var(--panel-2); color: var(--ink); }
+.hud-ear__i, .hud-ear__n { display: none; }
+.hud-ear__n { font: 600 12px/1 var(--font-mono); }
+.hud-ear[data-at="left"] > .ico { transform: rotate(90deg); }
+.hud-ear[data-at="right"] > .ico { transform: rotate(-90deg); }
+.hud-ear[data-at="up"] > .ico { transform: rotate(180deg); }
+.hud-ear[aria-expanded="false"] { width: auto; min-width: 46px; padding: 0 7px 0 9px; color: var(--ink); }
+.hud-ear[aria-expanded="false"] .hud-ear__i { display: grid; place-items: center; min-width: 16px; }
+.hud-ear[aria-expanded="false"] .hud-ear__n:not(:empty) { display: block; }
+.hud-ear[aria-expanded="false"][data-at="left"] > .ico { transform: rotate(-90deg); }
+.hud-ear[aria-expanded="false"][data-at="right"] > .ico { transform: rotate(90deg); }
+.hud-ear[aria-expanded="false"][data-at="up"] > .ico { transform: none; }
+.hud-ear[aria-expanded="false"][data-at="down"] > .ico { transform: rotate(180deg); }
+/* inside a bar a hairline sets the ear apart from the buttons beside it */
+.hud-bar > .hud-ear, .hud-filter > .hud-ear, .hud-hint > .hud-ear, .hud-flowkey > .hud-ear, .hud-view > .hud-ear { position: relative; margin-left: 5px; }
+.hud-bar > .hud-ear::before, .hud-filter > .hud-ear::before, .hud-hint > .hud-ear::before, .hud-flowkey > .hud-ear::before, .hud-view > .hud-ear::before {
+  content: ''; position: absolute; left: -4px; top: 7px; bottom: 7px; width: 1px; background: var(--rule);
+}
+.hud-ear[aria-expanded="false"]::before { display: none; }
+/* the ear of the card and of the quest stands at the panel's side, like a handle, in a frame of its own */
+.hud-ear--side { width: 20px; height: 42px; margin-top: 10px; border: 1px solid var(--rule); background: var(--glass); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.hud-card > .hud-ear--side { margin-right: -1px; border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
+.hud-tracker > .hud-ear--side { margin-left: -1px; border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
+.hud-ear--side:hover { background: var(--panel); }
+.hud .hud-ear--side[aria-expanded="false"] { height: 36px; margin: 0; border-radius: var(--radius-lg); }
+
+/* away: only the ear is left of it */
+.hud .panel[data-away="1"], .hud .hud-legend[data-away="1"] { width: max-content; min-width: 0; min-height: 0; max-width: 100%; margin-left: 0; margin-right: 0; padding: 0; gap: 0; }
+.hud [data-away="1"] > .hud-in, .hud .hud-view[data-away="1"] > .btn, .hud .hud-walk[data-away="1"] > .btn, .hud .hud-walk[data-away="1"] > .hud-walk__who, .hud-floors__panel[data-away="1"] > .hud-floors__list, .hud-floors__panel[data-away="1"] > .hud-floors__foot > .hud-pin { display: none; }
+.hud [data-away="1"] > .hud-ear, .hud [data-away="1"] > .hud-floors__foot { margin: 0; }
+.hud-filter[data-away="1"][data-on="1"] > .hud-ear { color: var(--accent); }      /* some documents are singled out */
+.hud:not([data-size="narrow"])[data-touch="0"] .hud-floors:has(> [data-away="1"]) { width: auto; }
+/* the top bar: its tools shrink to the tab (a phone: the company's bar), and the Workflows bar moves up beside it */
+.hud-top__brand > .hud-ear { display: none; }
+.hud:not([data-size="narrow"]) .hud-top[data-away="1"] > .hud-top__tools > :not(.hud-ear):not(.is-ghost) { display: none; }
+.hud:not([data-size="narrow"]) .hud-top[data-away="1"] > .hud-top__tools, .hud[data-size="narrow"] .hud-top[data-away="1"] > .hud-top__brand { height: 36px; padding: 0; justify-self: end; }
+.hud-top[data-away="1"] > .hud-bar > .hud-ear { margin: 0; }
+.hud-top[data-away="1"] .hud-top__view { margin-top: -8px; }
+.hud-top[data-away="1"][data-rows="2"] .hud-top__view { margin-top: -52px; }
+.hud-top[data-away="1"][data-rows="3"] .hud-top__view { margin-top: -60px; }
+.hud .hud-top[data-away="1"] .hud-filter { max-width: calc(100vw - 80px); }
+.hud[data-size="narrow"] .hud-top__brand > .hud-ear { display: inline-flex; }
+.hud[data-size="narrow"] .hud-top__tools > .hud-ear { display: none; }
+.hud[data-size="narrow"] .hud-top[data-away="1"] > .hud-top__brand > :not(.hud-ear):not(.is-ghost) { display: none; }
+.hud[data-size="narrow"] .hud-top[data-away="1"] > .hud-top__brand { width: max-content; }
+
+/* the ears that stand below what they belong to */
+.hud-walk > .hud-ear { width: 100%; height: 24px; }
+.hud .hud-walk[data-away="1"] > .hud-ear { width: auto; height: 34px; }
+.hud-floors__foot > .hud-ear { width: 30px; height: 24px; }
+.hud-floors__panel[data-away="1"] > .hud-floors__foot > .hud-ear { width: auto; height: 34px; }
+.hud-card > .hud-ear--side { display: inline-flex; }
+.hud-legend > .hud-ear, .hud-sheet__bar > .hud-ear { display: none; }
+body.is-shadowing .hud-walk > .hud-ear, body.is-shadowing .hud-top__tools > .hud-ear, body.is-shadowing .hud-top__brand > .hud-ear { display: none; }
+
+/* a phone: the legend strip and the details sheet have ears of their own, big enough for a finger */
+.hud[data-size="narrow"] .hud-card > .hud-ear--side { display: none; }
+.hud[data-size="narrow"] .hud-legend > .hud-ear { display: inline-flex; position: absolute; top: 2px; right: 3px; width: 32px; height: 28px; }
+.hud[data-size="narrow"] .hud-legend[data-away="1"] { justify-self: start; }
+.hud[data-size="narrow"] .hud-legend[data-away="1"] > .hud-ear { position: static; width: auto; height: 34px; }
+.hud[data-size="narrow"] .hud-sheet__bar > .hud-ear { display: inline-flex; width: 38px; height: 38px; margin-right: 6px; }
+.hud-view:not([data-cols="0"]) > .hud-ear { width: 34px; height: 30px; margin: 0; }
+.hud-view:not([data-cols="0"]) > .hud-ear::before { display: none; }
+.hud .hud-view[data-away="1"] > .hud-ear { width: auto; height: 34px; }
+/* on foot in a slim window an open card leaves the walking menu its signs only */
+.hud[data-slim="1"] .hud-walk__k { display: none; }
+.hud[data-slim="1"] .hud-hint { padding-left: 10px; gap: 6px; font-size: 12px; line-height: 1.42; }
+.hud[data-slim="1"]:not([data-cardaway="1"]) .hud-walk .btn { width: 34px; padding: 0; justify-content: center; }
+.hud[data-slim="1"]:not([data-cardaway="1"]) .hud-walk .btn > span { display: none; }
+.hud[data-size="narrow"] .hud-view, .hud[data-size="narrow"] .hud-walk { justify-self: end; }
+.hud[data-size="narrow"][data-cardaway="1"][data-sheet="peek"] { padding-bottom: 8px; }
+.hud[data-size="narrow"][data-cardaway="1"] .hud-sheet:not(.is-ghost) {
+  left: calc(100% - 56px); right: auto; bottom: max(8px, env(safe-area-inset-bottom)); width: max-content; height: 36px; padding: 0; border-width: 1px; border-radius: var(--radius-lg);
+}
+.hud[data-size="narrow"][data-cardaway="1"] .hud-sheet:not(.is-ghost) > .hud-sheet__bar { height: 34px; touch-action: auto; cursor: pointer; }
+.hud[data-size="narrow"][data-cardaway="1"] .hud-sheet:not(.is-ghost) > .hud-sheet__bar > :not(.hud-ear), .hud[data-size="narrow"][data-cardaway="1"] .hud-sheet:not(.is-ghost) > .hud-body { display: none; }
+.hud[data-size="narrow"][data-cardaway="1"] .hud-sheet:not(.is-ghost) > .hud-sheet__bar > .hud-ear { width: auto; height: 34px; margin: 0; }
+.hud[data-size="narrow"][data-cardaway="1"] .hud-tracker { max-width: calc(100% - 56px); }
+/* on foot the card's tab stands between the stick and the Use button */
+.hud[data-mode="walk"][data-touch="1"][data-size="narrow"][data-cardaway="1"][data-sheet="peek"] { padding-bottom: 162px; }
+.hud[data-mode="walk"][data-touch="1"][data-size="narrow"][data-cardaway="1"] .hud-sheet { left: calc(50% - 13px); }
+.hud[data-mode="walk"][data-touch="1"][data-size="narrow"][data-cardaway="1"] .hud-tracker { max-width: 100%; }
+.hud.hud[data-fold="1"][data-size="narrow"] .hud-legend:not([hidden]) { display: block; }      /* on foot it is a tab, not gone */
+
+/* ---------- phones: names complete, nothing on top of anything ---------- */
+.hud[data-size="narrow"] .hud-top[data-bare="1"] .hud-modes > button > .ico, .hud[data-size="narrow"] .hud-top[data-bare="2"] .hud-modes > button > .ico { display: none; }
+.hud[data-size="narrow"] .hud-top[data-bare="2"] .hud-modes > button { padding: 0 2px; font-size: 12px; letter-spacing: -0.01em; }
+.hud[data-size="narrow"] .hud-top[data-bare="2"] .hud-modes__sep { margin: 5px 1px; }
+.hud[data-size="narrow"] .hud-hint__text { flex: 1; }
+.hud[data-size="narrow"] .hud-tracker > .gm-tracker-host, .hud[data-low="1"] .hud-tracker > .gm-tracker-host { flex-basis: 340px; width: 340px; }
+/* what is singled out takes a line of its own when the bar would otherwise squeeze it */
+.hud[data-size="narrow"] .hud-filter { flex-wrap: wrap; row-gap: 2px; }
+.hud[data-size="narrow"] .hud-filter__what { flex: 1 1 auto; }
+.hud[data-size="narrow"] .hud-filter__pick { margin-left: auto; }
+/* the cross that ends it stands at the end of its first line, however long the names below are */
+.hud[data-size="narrow"] .hud-filter[data-on="1"]:not([data-away="1"]) .hud-filter__what { flex-basis: 100%; }
+.hud[data-size="narrow"] .hud-filter[data-on="1"]:not([data-away="1"]) .hud-filter__what > .kicker, .hud[data-size="narrow"] .hud-filter[data-on="1"]:not([data-away="1"]) .hud-filter__name { margin-right: 32px; }
+.hud[data-size="narrow"] .hud-filter[data-on="1"]:not([data-away="1"]) [data-hud="filter-clear"] { position: absolute; top: 4px; right: 5px; }
+.hud[data-size="narrow"] .hud-legend__note { padding-right: 30px; }
+
+/* a phone lying on its side: one row at the top with the tools of a phone, the sizes in the company menu */
+.hud[data-low="1"] .hud-top__size, .hud[data-low="1"] .hud-tool--chart, .hud[data-low="1"] #hud-quality, .hud[data-low="1"] #hud-theme, .hud[data-low="1"] #hud-help, .hud[data-low="1"] .hud-word__text { display: none; }
+.hud[data-low="1"] .hud-tool--more { display: inline-flex; }
+.hud-top[data-more="1"] .hud-tool--chart, .hud-top[data-more="1"] #hud-quality, .hud-top[data-more="1"] #hud-theme, .hud-top[data-more="1"] #hud-help { display: none; }      /* no room for them (claude.ai puts its own buttons here) */
+.hud-top[data-more="1"] .hud-tool--more { display: inline-flex; }
+.hud[data-low="1"] .hud-menu__size { display: flex; }
+.hud[data-low="1"] .hud-top[data-rows="1"] { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand view tools"; }
+.hud[data-low="1"] .hud-top:not([data-tight="0"]) .hud-modes > button { padding: 0 9px; }
+.hud[data-low="1"] .hud-top:not([data-tight="0"]) .hud-modes > button > .ico { display: none; }
+.hud[data-low="1"] .hud-top[data-tight="3"] .hud-word, .hud[data-low="1"] .hud-top[data-tight="3"] .hud-top__brand > .hud-bar__sep { display: none; }
+.hud[data-low="1"] .hud-top[data-tight="3"] .hud-modes > button[aria-pressed="false"] > span { display: inline; }
+.hud[data-low="1"] .hud-top[data-tight="3"] .hud-modes > button { padding: 0 7px; }
+.hud[data-low="1"] .hud-top:not([data-bare="0"]) .hud-modes > button { padding: 0 6px; }
+.hud[data-low="1"] .hud-top:not([data-bare="0"]) .hud-modes > button[aria-pressed="false"] > span { display: none; }
+.hud[data-low="1"] .hud-top:not([data-bare="0"]) .hud-modes > button[aria-pressed="false"] > .ico { display: block; }
+.hud .hud-top[data-tour="0"] #hud-buddy { display: none; }
+/* the floors have the left side to themselves, the hint and the quest stand beside them */
+.hud[data-low="1"] { grid-template-areas: "top top top top" "floors . view card" "floors dock view card"; }
+.hud[data-low="1"] .hud-floors { justify-content: flex-start; }
+.hud[data-low="1"] .gm-tracker__body { max-height: calc(100vh - 250px); overflow-y: auto; }
+
+.hud[data-low="1"][data-touch="1"] .hud-walk { flex-direction: row; }
+.hud[data-low="1"][data-touch="1"] .hud-walk__who { flex-direction: row; margin: 0 2px 0 0; padding: 0 4px 0 0; border-width: 0 1px 0 0; }
+.hud[data-low="1"][data-touch="1"] .hud-walk:not([data-away="1"]) > .hud-ear { width: 26px; height: 32px; }
+
+/* a touch player on foot: the bottom belongs to the stick, the pad and Use; the walking menu ends above them */
+.hud[data-mode="walk"][data-touch="1"]:not([data-size="narrow"]) .hud-walk { grid-row: 2; }
+.hud[data-low="1"][data-mode="walk"][data-touch="1"] .hud-walk { grid-column: 2 / 4; }      /* above the hint and the quest, which then have the whole width below it */
+.hud[data-low="1"][data-mode="walk"][data-touch="1"] .hud-tracker { margin-bottom: 0; }
+body:not(.is-card-up) .hud[data-low="1"][data-mode="walk"][data-touch="1"] { grid-template-areas: "top top top top" "floors . view card" "dock dock view card"; }
+body:not(.is-card-up) .hud[data-low="1"][data-mode="walk"][data-touch="1"] .hud-dock { min-height: 144px; justify-content: flex-end; align-items: center; margin-left: 144px; margin-right: 184px; }
+body:not(.is-card-up) .hud[data-low="1"][data-mode="walk"][data-touch="1"] .hud-tracker, body:not(.is-card-up) .hud[data-low="1"][data-mode="walk"][data-touch="1"] .hud-hints { align-self: center; }

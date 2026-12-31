@@ -38,15 +38,23 @@
 #stage-load b { font: 900 56px/0.9 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 #stage-load span { font: 500 var(--fs-micro)/1.2 var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); }
 
-/* touch pad for walking: jump or rise, sink, change the view */
-.stage-pad { position: fixed; right: 14px; bottom: 150px; z-index: 6; display: grid; gap: 8px; }
+/* touch pad for walking: jump or rise, sink, change the view. A row above the Use button, beside the stick, so that the
+   three together stay in the strip at the bottom that js/hud.js keeps free of panels. */
+.stage-pad { position: fixed; right: 14px; bottom: 94px; z-index: 6; display: flex; gap: 8px; }
 .stage-pad[hidden] { display: none; }
 .stage-pad__btn {
   width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--rule); background: var(--glass); color: var(--ink);
   font: 600 11px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); touch-action: none; -webkit-user-select: none; user-select: none;
 }
+@media (max-width: 374px) { .stage-pad { right: 10px; gap: 5px; } .stage-pad__btn { width: 48px; height: 48px; font-size: 10px; } }
 .stage-pad__btn:active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* an open card on a wide touch screen: the buttons at the right move over and stand beside it. On a phone there is no room
+   for both, so the stick and its buttons wait until the card is down again (js/hud.js sets both). */
+.stage-pad, .stage-use { translate: calc(-1 * var(--hud-card-r, 0px)) 0; transition: translate 0.2s ease; }
+.stage-joy, .stage-pad, .stage-use { opacity: 1; }
+body.is-card-up .stage-joy, body.is-card-up .stage-pad, body.is-card-up .stage-use { opacity: 0; visibility: hidden; translate: 0 0; transition: opacity 0.18s ease, visibility 0s linear 0.18s; }
 
 /* the pointer of the captured mouse: a small ring with a dot, readable on light and dark floors; it swells over
    somebody or something that a click would pick */

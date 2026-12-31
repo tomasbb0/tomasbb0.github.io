@@ -7,6 +7,7 @@
 
 .bud { position: fixed; z-index: 45; left: 50%; bottom: 12px; width: min(1060px, calc(100% - 24px)); transform: translateX(-50%); transition: width 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); animation: bud-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bud[hidden] { display: none; }
+.bud.is-leaving { animation: none; }
 @keyframes bud-in { from { opacity: 0; transform: translate(-50%, 22px); } }
 .bud-panel { position: relative; padding: 12px 14px 10px; overflow: hidden; }
 
@@ -21,12 +22,18 @@
 .bud-who { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.25; }
 .bud-name { font: 700 14px/1.25 var(--font-body); white-space: nowrap; }
 .bud-role { color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.bud-sec { margin-left: auto; padding-left: 12px; white-space: nowrap; }
-.bud-line { margin: 5px 0 0; min-height: 2.8em; max-width: 92ch; font: 500 17px/1.4 var(--font-body); color: var(--ink); text-wrap: pretty; }
+.bud-sec { margin-left: auto; padding-left: 12px; max-width: 300px; overflow: hidden; white-space: nowrap; transition: opacity 0.2s ease, max-width 0.34s ease, padding-left 0.34s ease; }
+.bud-line { margin: 5px 0 0; min-height: 2.8em; max-width: 92ch; font: 500 17px/1.4 var(--font-body); color: var(--ink); text-wrap: pretty; transition: font-size 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), min-height 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), margin-top 0.34s ease; }
 .bud-rest { color: transparent; -webkit-user-select: none; user-select: none; }
 .bud-line.is-status { color: var(--ink-2); font-weight: 400; }
 .bud-more:empty { display: none; }
 .bud-more { margin: 5px 0 7px; }
+/* the question for the natural voices (js/ui/voice-natural.js), once, between the words and the buttons */
+.bud-panel .vo-bar .vo-more__in { margin-top: 0; border-top: 1px solid var(--rule); }
+.bud-panel .vo-bar.is-open { margin-top: 6px; }
+.bud-panel .vo-bar { transition: margin-top 0.32s cubic-bezier(0.22, 0.8, 0.3, 1); }
+.bud.is-min .vo-bar.is-open { margin-top: 0; pointer-events: none; }
+.bud.is-min .vo-bar.is-open .vo-more { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 0.32s cubic-bezier(0.22, 0.8, 0.3, 1), opacity 0.22s, visibility 0s linear 0.3s; }
 .bud:not([data-size="narrow"]) .bud-line.is-status + .bud-more { margin: -26px 0 0; }      /* a status is one line long: its button stands where the second one would be */
 .bud-corner { display: flex; gap: 2px; margin: -3px -5px 0 0; }
 .bud-q { display: none; }
@@ -58,14 +65,14 @@
 .is-min .bud-ctl { max-height: 0; margin-top: 0; padding-top: 0; padding-bottom: 0; opacity: 0; visibility: hidden; transition: max-height 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, margin-top 0.34s ease, visibility 0s linear 0.3s; }
 .is-min .bud-face { width: 42px; height: 42px; border-radius: 9px; }
 .is-min .bud-line { font-size: 14.5px; margin-top: 2px; }
-.is-min .bud-sec { display: none; }
-.is-min .bud-q { display: inline-flex; }
+.is-min .bud-sec { max-width: 0; padding-left: 0; opacity: 0; }
+.is-min .bud-q { display: inline-flex; animation: bud-back 0.3s ease; }
 
-/* the chapters, opening upward */
+/* the chapters, opening upward on the same curve as every other panel (js/ui/glide.js) */
 .bud-list { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transform: translateY(10px);
-  transition: grid-template-rows 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.34s; }
-.is-list .bud-list { grid-template-rows: 1fr; opacity: 1; visibility: visible; transform: none; transition: grid-template-rows 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
-.bud-list__in { min-height: 0; overflow: hidden; display: flex; flex-direction: column; max-height: min(62vh, 560px); }
+  transition: grid-template-rows 0.3s cubic-bezier(0.3, 0.6, 0.3, 1), opacity 0.2s ease, transform 0.3s cubic-bezier(0.3, 0.6, 0.3, 1), visibility 0s linear 0.3s; }
+.is-list .bud-list { grid-template-rows: 1fr; opacity: 1; visibility: visible; transform: none; transition: grid-template-rows 0.3s cubic-bezier(0.3, 0.6, 0.3, 1), opacity 0.2s ease, transform 0.3s cubic-bezier(0.3, 0.6, 0.3, 1), visibility 0s; }
+.bud-list__in { min-height: 0; overflow: hidden; display: flex; flex-direction: column; max-height: min(62vh, 560px, calc(100vh - var(--bud-h, 180px) - 18px)); }
 .bud:not(.is-list) .bud-list__in { border-width: 0; }
 .bud-list__head { display: flex; align-items: center; gap: 12px; padding: 12px 10px 8px 16px; flex: none; }
 .bud-list__head .display { font-size: 21px; }
@@ -109,7 +116,10 @@
 .bud[data-size="narrow"] .bud-panel { padding: 9px 9px 8px; }
 .bud[data-size="narrow"] .bud-say { gap: 10px; }
 .bud[data-size="narrow"] .bud-face { width: 44px; height: 44px; border-radius: 9px; }
-.bud[data-size="narrow"] .bud-who { flex-wrap: nowrap; }
+.bud[data-size="narrow"] .bud-who { flex-wrap: nowrap; padding-right: 32px; }
+.bud[data-size="narrow"].is-min .bud-who { padding-right: 96px; }
+.bud[data-size="narrow"] .bud-say { position: relative; }
+.bud[data-size="narrow"] .bud-corner { position: absolute; top: 0; right: 0; }      /* beside the name, so that the line has the whole width, folded too */
 .bud[data-size="narrow"] .bud-sec { display: none; }
 .bud[data-size="narrow"] .bud-line { font-size: 15px; min-height: 4.2em; margin-top: 3px; }
 .bud[data-size="narrow"].is-min .bud-line { font-size: 14px; min-height: 2.8em; }
@@ -121,18 +131,29 @@
 .bud[data-size="narrow"] .bud-chap > span, .bud[data-size="narrow"] .bud-chap > .ico:last-child, .bud[data-size="narrow"] .bud-opt > span, .bud[data-size="narrow"] .bud-end > span, .bud[data-size="narrow"] .bud-speed { display: none; }
 .bud[data-size="narrow"] .bud-ctl .bud-speed1 { display: inline-flex; }
 .bud[data-size="narrow"] .bud-grp__in { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-.bud[data-size="narrow"] .bud-list__in { max-height: min(58vh, 520px); }
+.bud[data-size="narrow"] .bud-list__in { max-height: min(58vh, 520px, calc(100vh - var(--bud-h, 240px) - 18px)); }
+.bud[data-size="narrow"] .bud-more .btn { height: auto; min-height: 30px; max-width: 100%; padding-top: 5px; padding-bottom: 5px; white-space: normal; text-align: left; line-height: 1.25; }
 .bud[data-size="narrow"] .bud-list__head { flex-wrap: wrap; gap: 2px 10px; }
 .bud[data-size="narrow"] .bud-list__sum { order: 3; flex-basis: 100%; }
 .bud[data-size="narrow"] .bud-list__head .btn { margin-left: auto; }
 
 /* the rest of the page makes room while the tour runs */
-body.is-buddy .hud[data-card="org"] .hud-card, body.is-buddy .hud[data-size="narrow"] .hud-card, body.is-buddy .hud-floors, body.is-buddy .hud-dock, body.is-buddy .hud-top__size, body.is-buddy .hud-badge, body.is-buddy .hud-coach, body.is-buddy .hud-ring, body.is-buddy .hud-view { display: none !important; }
+body.is-buddy:not(.bud-first) .hud[data-card="org"] .hud-card, body.is-buddy:not(.bud-first) .hud[data-size="narrow"] .hud-card, body.is-buddy:not(.bud-first) .hud-floors, body.is-buddy:not(.bud-first) .hud-dock, body.is-buddy:not(.bud-first) .hud-top__size, body.is-buddy:not(.bud-first) .hud-badge, body.is-buddy:not(.bud-first) .hud-coach, body.is-buddy:not(.bud-first) .hud-ring, body.is-buddy:not(.bud-first) .hud-view { display: none !important; }
+body.bud-first .hud[data-card="org"] .hud-card, body.bud-first .hud[data-size="narrow"] .hud-card, body.bud-first .hud-floors, body.bud-first .hud-dock, body.bud-first .hud-top__size, body.bud-first .hud-view { opacity: 0; pointer-events: none; transition: opacity 0.18s ease; }      /* the first moment: they fade, then they are gone */
+body.bud-first .hud[data-size="narrow"] .hud-card > *, body.bud-first .hud[data-size="narrow"] .hud-card__panel > * { opacity: 0; transition: opacity 0.18s ease; }
+body.bud-back .hud-card, body.bud-back .hud-floors, body.bud-back .hud-dock, body.bud-back .hud-top__size, body.bud-back .hud-view, body.bud-back .hud[data-size="narrow"] .hud-card__panel > * { animation: bud-back 0.24s ease; }
+@keyframes bud-back { from { opacity: 0; } }
 body.is-buddy-none .hud-filter { display: none; }                      /* people are being presented: no workflow is shown, so none is named */
 body.is-buddy .hud-walk { position: fixed; z-index: 44; left: 10px; bottom: calc(var(--bud-h, 0px) + 10px); transition: opacity 0.25s ease; }
 body.is-buddy-wide .hud-walk { bottom: 12px; }
 body.is-buddy .hud[data-size="narrow"] .hud-walk, body.is-buddy .hud[data-touch="1"] .hud-walk { bottom: auto; top: calc(var(--bud-top, 144px) + 8px); left: 8px; }
-body.is-buddy .hud-walk [data-hud="walk-panels"] { display: none; }
+body.is-buddy .hud[data-low="1"][data-touch="1"] .hud-walk { left: 152px; }      /* a phone on its side: beside the stick, not under it */
+@media (max-height: 760px) {      /* a short phone: the walking menu lies above the stick as a row */
+  body.is-buddy .hud[data-size="narrow"] .hud-walk { flex-direction: row; }
+  body.is-buddy .hud[data-size="narrow"] .hud-walk__who { flex-direction: row; margin: 0 2px 0 0; padding: 0 4px 0 0; border-width: 0 1px 0 0; }
+  body.is-buddy .hud[data-size="narrow"] .hud-walk:not([data-away="1"]) > .hud-ear { width: 26px; height: 32px; }
+}
+body.is-buddy .hud:not([data-size="narrow"]) .hud-card { padding-bottom: calc(var(--bud-h, 0px) + 2px); }      /* a person's card ends above the panel */
 body.is-buddy .stage-joy { bottom: calc(var(--bud-h, 0px) + 12px); }
 body.is-buddy .stage-use { bottom: calc(var(--bud-h, 0px) + 20px); }
 body.is-buddy .stage-pad { bottom: calc(var(--bud-h, 0px) + 12px); }
@@ -145,7 +166,7 @@ body.is-laptop .bud, body.is-laptop .bud-tag, body.is-atlas .bud, body.is-atlas 
 .hud-top[data-tight]:not([data-tight="0"]) .bud-open, .hud[data-size="narrow"] .bud-open { width: 34px; padding: 0; }
 .at-detail__buddy { width: 100%; }
 
-@media (prefers-reduced-motion: reduce) { .bud, .bud-list, .bud-ctl, .bud-face, .bud-prog > i { animation: none; transition-duration: 0.01s; } .bud-tag > i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bud, .bud-list, .bud-ctl, .bud-face, .bud-line, .bud-sec, .bud-q, .bud-panel .vo-bar, .bud.is-min .vo-bar.is-open .vo-more, .bud-prog > i { animation: none !important; transition-duration: 0.01s; } .bud-tag > i { animation: none; } }
 
 /* the chapter "What you can do here": the buttons a line is about glow meanwhile */
 .bud-mark { outline: 2px solid var(--bud-glow); outline-offset: 1px; animation: bud-mark 1.1s ease-in-out infinite alternate; }

@@ -177,7 +177,7 @@ body.is-shadowing .toast-stack { top: calc(var(--sh-head-b, 58px) + 8px); }
 .sh-ctl__min > span { display: inline-flex; align-items: center; }
 .sh-ctl__minlabel { display: none !important; font: 600 12px/1 var(--font-body); }
 .sh-root.is-min .sh-ctl__minlabel { display: inline-flex !important; }
-.sh-root.is-min .sh-kick, .sh-root.is-min .sh-line, .sh-root.is-min .sh-opts, .sh-root.is-min .sh-ask { display: none; }
+.sh-root.is-min .sh-kick, .sh-root.is-min .sh-line, .sh-root.is-min .sh-opts, .sh-root.is-min .sh-ask, .sh-root.is-min .vo-bar { display: none; }
 .sh-root.is-min .sh-head__facts, .sh-root.is-min .sh-head__worth, .sh-root.is-min .sh-head__who .kicker { display: none; }
 .sh-root.is-min .sh-ok > span:last-child, .sh-root.is-min .sh-stop > span { display: none; }
 .sh-root.is-min .sh-ok, .sh-root.is-min .sh-stop { width: 32px; height: 32px; padding: 0; justify-content: center; flex: none; }

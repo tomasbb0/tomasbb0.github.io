@@ -199,8 +199,9 @@ h1, h2, h3 { text-wrap: balance; }
 .overlay__panel {
   display: flex; flex-direction: column; width: min(980px, 100%); height: min(760px, 100%);
   background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow);
-  overflow: hidden; animation: rise-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden; animation: rise-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); transition: translate 0.17s ease-in;
 }
+.overlay[inert] .overlay__panel { translate: 0 10px; }      /* closing: it fades and sinks the way it came */
 .overlay--wide .overlay__panel { width: 100%; height: 100%; max-width: 1500px; }
 .overlay__head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--rule); flex: none; }
 .overlay__title { font: 800 22px/1 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
@@ -225,6 +226,16 @@ h1, h2, h3 { text-wrap: balance; }
 .scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 8px; }
+
+/* gliding (js/ui/glide.js): cut at the edge while the height runs, and measured without the transitions of its parts */
+.is-gliding { overflow: hidden !important; overflow: clip !important; }
+.is-gliding[inert] { pointer-events: none !important; }
+.is-still, .is-still * { transition: none !important; }
+.is-ghost {
+  position: absolute !important; z-index: 1; margin: 0 !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important; max-height: none !important; transform: none !important; translate: none !important;
+  border-color: transparent !important; background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; transition: none !important; pointer-events: none !important; overflow: hidden;
+}
+.mu-pop[hidden], .mu-scrim[hidden] { display: none; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }

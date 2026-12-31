@@ -1160,7 +1160,7 @@
     if (name === 'speed') { v = +v; if (SPEEDS.indexOf(v) < 0) return; if (S) { S.speed = v; hook('Voice', 'setRate', voiceRate()); } }
     else if (name === 'follow') { v = !!v; if (S) { S.follow = v; lead(); S.wait = 0; } }
     else if (name === 'gaze') { v = !!v; if (S) { S.gaze = v; if (!v && S.film) closeFilm(); S.ownZoom = false; S.zoom = null; } }
-    else if (name === 'voice') { v = !!v; if (S && S.voice !== v) { S.voice = v; if (!v) cutVoice(); else { hook('Voice', 'unlock'); if (S.phase === 'type' || S.phase === 'hold') S.vWant = true; } } }
+    else if (name === 'voice') { v = !!v; if (S && S.voice !== v) { S.voice = v; if (!v) cutVoice(); else { hook('Voice', 'unlock'); if (S.phase === 'type' || S.phase === 'hold') S.vWant = true; } OS.bus.emit('buddy:voice', { on: v }); } }
     else return;
     storeSet('buddy.' + name, name === 'speed' ? v : v ? 1 : 0); paintCtl();
   };
@@ -1284,8 +1284,15 @@
     paintLine(true);
   }
   /* the words not said yet keep their place, unseen, so that the line does not jump about while it grows */
+  /* the panel grows and shrinks with what it says instead of jumping; the next line goes on from where it is */
+  function grow(box, h0) {
+    if (ui.grows) { ui.grows.cancel(); ui.grows = null; }
+    var h1 = box.offsetHeight; if (!h0 || Math.abs(h1 - h0) < 2 || calm() || doc.hidden || !box.animate) return;
+    ui.grows = box.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 220, easing: 'cubic-bezier(0.3, 0.6, 0.3, 1)' });
+    ui.grows.onfinish = function () { ui.grows = null; layoutSoon(); };
+  }
   function paintLine(fresh) {
-    if (!ui || !S) return; var way = S.phase === 'way', done = S.phase === 'done', t = S.text, n = S.shown, b = '', where;
+    if (!ui || !S) return; var box = ui.line.parentNode, h0 = fresh ? box.offsetHeight : 0, way = S.phase === 'way', done = S.phase === 'done', t = S.text, n = S.shown, b = '', where;
     if (done) { text(ui.on, 'That was the whole tour. Pick a chapter to see it again, or end the tutorial and walk around on your own.'); text(ui.rest, ''); }
     else if (way && (S.way || S.waiting)) {
       where = S.place ? S.place.name : ''; var fl = S.place ? floorWords(S.place.tile) : '';
@@ -1302,6 +1309,7 @@
       if (ui.moreHtml !== b) { ui.moreHtml = b; ui.more.innerHTML = b; layoutSoon(); }
       ui.line.classList.toggle('is-status', done || (way && !!(S.way || S.waiting)));
       if (!way) text(ui.live, (personOf(S.step.who) ? personOf(S.step.who).name : 'Buddy') + ': ' + t);
+      grow(box, h0);
     }
   }
   function paintCtl() {
@@ -1337,7 +1345,7 @@
     b = ui.panel.getBoundingClientRect(); S.covers = b.height ? Math.round(H - b.top) : 0;
     var w = doc.querySelector('.hud-walk'), ww = w ? w.offsetWidth : 0; S.col = size === 'narrow' && ww ? w.getBoundingClientRect() : null; doc.body.classList.toggle('is-buddy-wide', ww > 0 && (W - Math.min(1060, W - 24)) / 2 > ww + 22);      // the moving options: beside the panel where there is room, over it where there is not
     doc.documentElement.style.setProperty('--bud-h', S.covers + 'px');
-    if (size === 'narrow' || W < 900) { var top = 0; Array.prototype.forEach.call(doc.querySelectorAll('.hud-top > *'), function (n) { var q = n.getBoundingClientRect(); if (q.height && q.bottom < H * 0.4) top = Math.max(top, q.bottom); }); doc.documentElement.style.setProperty('--bud-top', Math.round(top || 104) + 'px'); }
+    if (size === 'narrow' || W < 900) { var top = 0; Array.prototype.forEach.call(doc.querySelectorAll('.hud-top > *'), function (n) { var q = n.getBoundingClientRect(); if (q.height && q.bottom < H * 0.4) top = Math.max(top, q.bottom); }); doc.documentElement.style.setProperty('--bud-top', Math.round(top || 104) + 'px'); S.bars = top + 30; }
   }
   Buddy.insets = function () { return { top: 0, left: 0, right: 0, bottom: S && ui ? (S.covers || 0) + 6 : 0 }; };
   /* the tag over whoever speaks */
@@ -1348,6 +1356,7 @@
     if (ok) { tp.vis = true; ok = hook('Render', 'project', tw.x, tw.y + y, tw.z, tp) !== false && tp.vis !== false && isFinite(tp.x) && tp.y > 40 && tp.y < root.innerHeight - (S.covers || 0) - 4; }
     if (!ok) { if (!ui.tag.classList.contains('is-off')) ui.tag.classList.add('is-off'); return; }
     text(ui.tagName, p ? p.first || p.name : 'Buddy'); ui.tag.classList.remove('is-off'); ui.tag.classList.toggle('is-bot', !p);
+    if (S.bars && root.innerWidth < 900) tp.y = Math.max(tp.y, S.bars);      // under the bars of a small window, not over them
     if (S.col && tp.y > S.col.top && tp.y - 26 < S.col.bottom) tp.x = Math.max(tp.x, S.col.right + 8 + (ui.tagW = ui.tag.offsetWidth || ui.tagW || 70) / 2);      // beside the walking options, not over them
     ui.tag.style.transform = 'translate3d(' + Math.round(tp.x) + 'px,' + Math.round(tp.y) + 'px,0) translate(-50%,-100%)';
   }
@@ -1431,7 +1440,7 @@
       back: { mode: st.mode, floor: st.floor, layout: layoutNow(), goal: { tx: C.goal.tx, ty: C.goal.ty, tz: C.goal.tz, yaw: C.goal.yaw, pitch: C.goal.pitch, dist: C.goal.dist }, filter: st.flowFilter, picked: !!(OS.walkFlows && OS.walkFlows()), sel: st.selectedId } };
     if (SPEEDS.indexOf(S.speed) < 0) S.speed = 1;
     if (st.selectedId != null && OS.selectPerson) OS.selectPerson(null);
-    doc.body.classList.add('is-buddy'); ui.root.hidden = false; setFold(+storeGet('buddy.min', 0) === 1);
+    doc.body.classList.add('is-buddy'); softly('bud-first'); ui.root.hidden = false; setFold(+storeGet('buddy.min', 0) === 1);
     S.mine = true;
     try { if (st.mode !== 'walk') OS.setMode('walk'); if (layoutNow() !== S.layout && OS.setWalkLayout) OS.setWalkLayout(S.layout); } finally { S.mine = false; }
     if (!C.walkState().firstPerson) C.set({ pitch: 0.3, dist: 5.6 });
@@ -1441,7 +1450,7 @@
     if (o.chapter != null) { script.chapters.forEach(function (c, n) { if (c.id === o.chapter || n === o.chapter) k = n; }); i = clamp(o.step | 0, 0, script.chapters[k].steps.length - 1); S.resume = null; }
     hook('Voice', 'unlock');
     enter(k, i, true); paintCtl(); layout();
-    OS.bus.emit('buddy:started', { orgId: st.orgId, sizeIdx: st.sizeIdx });
+    OS.bus.emit('buddy:started', { orgId: st.orgId, sizeIdx: st.sizeIdx }); if (S && S.voice) OS.bus.emit('buddy:voice', { on: true });
     return true;
   };
   Buddy.open = function (orgId, size, o) {
@@ -1450,6 +1459,12 @@
     return Buddy.start(o);
   };
   Buddy.stop = function () { end(); };
+  /* the panels of the page that make room for the tour fade away, and back in when it is over (css/buddy.css) */
+  var soft = 0;
+  function softly(cls) {
+    clearTimeout(soft); doc.body.classList.remove('bud-first', 'bud-back'); if (calm() || doc.hidden) return;
+    doc.body.classList.add(cls); soft = setTimeout(function () { doc.body.classList.remove(cls); }, cls === 'bud-first' ? 190 : 260);
+  }
   /* o.gone: another company or size stands, its people are new. o.view false: somebody else has taken the view over (o.keep: whom they hold) */
   function end(o) {
     var s = S, st = OS.state, R = OS.Render, C = OS.Cam, b; if (!s) return; o = o || {}; b = s.back;
@@ -1462,7 +1477,8 @@
     if (bot) bot.group.visible = false;
     doc.body.classList.remove('is-buddy', 'is-buddy-wide', 'is-buddy-none'); doc.documentElement.style.removeProperty('--bud-h'); doc.documentElement.style.removeProperty('--bud-top');
     if (ui.root.contains(doc.activeElement)) { try { doc.activeElement.blur(); } catch (e) { /* ignore */ } }
-    ui.root.hidden = true; ui.tag.classList.add('is-off'); s.showing = null; paintBot();
+    if (OS.Glide) OS.Glide.leave(ui.root, { fade: true, fixed: true }); else ui.root.hidden = true;      // a copy of the panel fades, the panel itself is gone at once
+    softly('bud-back'); ui.tag.classList.add('is-off'); s.showing = null; paintBot();
     if (o.gone) { if (b.mode !== 'walk') setTimeout(function () { if (!S && st.mode === 'walk' && !(OS.Shadow && OS.Shadow.active && OS.Shadow.active())) OS.setMode(b.mode); }, 0); }
     else {
       if (b.picked) OS.setWalkFlows(b.filter); else if (OS.setFlowFilter) OS.setFlowFilter(b.filter);
@@ -1476,7 +1492,7 @@
         if (b.sel != null && OS.world.people[b.sel] && OS.selectPerson) OS.selectPerson(b.sel);
       }
     }
-    OS.bus.emit('buddy:ended', { gone: !!o.gone });
+    OS.bus.emit('buddy:ended', { gone: !!o.gone }); OS.bus.emit('buddy:voice', { on: false });
   }
   Buddy.script = function () { return S ? S.script : null; };          // as it is played, the chapter about the page included
   Buddy.state = function () {

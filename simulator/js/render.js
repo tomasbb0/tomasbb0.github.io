@@ -486,6 +486,7 @@
     t.innerOn = on; staleShadows();
     if (on) {
       var full = on > 1, H = L.floorH - 0.3, up = full ? OS.Building.uppers(t.plan, H) : new OS.Batch(), lamps = OS.Building.hang(t.lamps, full ? H : 2.9, full ? t.plan : null), light = theme === 'dark' ? t.light : null; t.inner = [];
+      OS.Sight.hang(t.plan, up.items.concat(lamps.items));               // a name of somebody outside that lies behind them does not show (outlook)
       if (full) OS.Building.dress(t.plan, pal).items.forEach(function (it) { if (it[4] === 1.15 && it[3] === 0.036) up.items.push([it[0], (1.15 + 2.9) / 2, it[2], it[3], 1.75, it[5], it[6], 0, '']); });
       up.items = up.items.concat(lamps.items);
       var b = up.bake(pal); shadeBox(b.opaque, light); under(b.opaque, up.items.filter(function (it) { return !/[eg]/.test(it[8]); }), H - 0.55);
@@ -1688,20 +1689,20 @@
     if (!t) return null;
     var hw = t.plan.W / 2 - 0.3, hd = t.plan.D / 2 - 0.3; if (Math.abs(x - t.x) < hw + 0.6 && Math.abs(z - t.z) < hd + 0.6) return null;
     camR2.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF2.setFromMatrixColumn(camera.matrixWorld, 2).negate();
-    var m = ((x - c.x) * camF2.x + (y - c.y) * camF2.y + (z - c.z) * camF2.z) / R.ppm(1), u = 1; if (m <= 0) return null;
-    var up2 = R.walls ? L.floorH - 0.5 : R.walkAll && t.plan.index < L.floors.length - 1 ? L.floorH * R.gap() - 0.5 : 1e9;      // the ceiling, or the slab of the next floor
+    var m = ((x - c.x) * camF2.x + (y - c.y) * camF2.y + (z - c.z) * camF2.z) / R.ppm(1), u = 1, lo = 1e9, hi = -1e9; if (m <= 0) return null;
+    var up2 = R.walls ? L.floorH - 0.92 : R.walkAll && t.plan.index < L.floors.length - 1 ? L.floorH * R.gap() - 0.5 : 1e9;      // the solid band over the windows, or the slab of the next floor
     for (k = 0; k < 4; k++) {
-      var ox = (k & 1 ? 1 : -1) * (w / 2 + 4) * m, oy = (k & 2 ? up + h + 3 : up - 3) * m, dx = x + camR2.x * ox + camU.x * oy - c.x, dy = y + camR2.y * ox + camU.y * oy - c.y, dz = z + camR2.z * ox + camU.z * oy - c.z;
+      var ox = (k & 1 ? 1 : -1) * (w / 2 + 4) * m, oy = (k & 2 ? up + h + 3 : up - 3) * m, dx = x + camR2.x * ox + camU.x * oy - c.x, dy = y + camR2.y * ox + camU.y * oy - c.y, dz = z + camR2.z * ox + camU.z * oy - c.z; lo = Math.min(lo, dy); hi = Math.max(hi, dy);
       if (Math.abs(dx) > 1e-9) u = Math.min(u, (t.x + (dx > 0 ? hw : -hw) - c.x) / dx);
       if (Math.abs(dz) > 1e-9) u = Math.min(u, (t.z + (dz > 0 ? hd : -hd) - c.z) / dz);
-      if (Math.abs(dy) > 1e-9) { var v = (dy > 0 ? t.y + up2 - c.y : t.y + 0.05 - c.y) / dy; if (v > 0 && v < u) return false; }      // it would lie in the ceiling or in the floor: no window there
     }
     if (u <= 0 || u >= 1) return null;
+    if (c.y + hi * u > t.y + up2 || c.y + lo * u < t.y + (R.walls ? 0.44 : 0.05)) return false;      // where it meets the outer wall there is no window: over the glass, or under it (also from the stairs, where the eye is higher than the window)
     spotAt.x = c.x + (x - c.x) * u; spotAt.y = c.y + (y - c.y) * u; spotAt.z = c.z + (z - c.z) * u;
     if (o.paneOn !== t || !(frameNo - o.paneAt < 20)) { o.paneOn = t; o.paneAt = frameNo; o.paneOk = true;
       for (k = -1; k <= 1 && o.paneOk; k++) {                          // its left end, its middle, its right end
         var sx = k * w / 2 * m * u, sy = (up + h / 2) * m * u;
-        o.paneOk = OS.Sight.free(t.plan, c.x - t.x, c.y - t.y, c.z - t.z, spotAt.x + camR2.x * sx + camU.x * sy - t.x, spotAt.y + camR2.y * sx + camU.y * sy - t.y, spotAt.z + camR2.z * sx + camU.z * sy - t.z) > 0.97;
+        var way = [t.plan, c.x - t.x, c.y - t.y, c.z - t.z, spotAt.x + camR2.x * sx + camU.x * sy - t.x, spotAt.y + camR2.y * sx + camU.y * sy - t.y, spotAt.z + camR2.z * sx + camU.z * sy - t.z]; o.paneOk = OS.Sight.free.apply(null, way) > 0.97 && OS.Sight.hung.apply(null, way) > 0.97;
       }
     }
     return o.paneOk ? spotAt : false;

@@ -8,7 +8,7 @@
      OS.Voice.neural()              { choice, state, progress, kept (not from the network), reason, note }: state 'off', 'loading', 'starting', 'ready', 'failed', 'impossible'
      OS.Voice.prepare(text, opts)   make the first sentence of a line that comes soon (opts as for speak)
      OS.Voice.chooser(el)           draws the choice between Simple and Natural into el and keeps it true
-   Emits 'voice:changed' like voice.js. The first shadowing asks once, in a bar inside its box. */
+   Emits 'voice:changed' like voice.js. The first shadowing asks once, in a bar inside its box; so does the tutorial, in Buddy's panel. */
 (function (root) {
   'use strict';
   var OS = root.OS, Voice = OS && OS.Voice, doc = root.document;
@@ -286,15 +286,20 @@
     if (bar && N.state === 'ready') shut(4500);
   }
   function shut(ms) { clearTimeout(barT); barT = setTimeout(function () { var b = bar; if (!b) return; bar = null; b.classList.remove('is-open'); setTimeout(function () { b.remove(); }, 400); }, ms); }
-  function offer() {
-    var box = doc.querySelector('.sh-dock__top'), on = !(OS.Shadow && OS.Shadow.voice) || OS.Shadow.voice();
+  function offer(box, on) {
+    if (bar && choice == null && box && !box.parentNode.contains(bar)) { clearTimeout(barT); bar.remove(); bar = null; }      // still in the panel that has just shut
     if (bar || choice != null || obstacle() || !box || !on) return;
     bar = doc.createElement('div'); bar.className = 'vo vo-bar'; bar.innerHTML = HTML; bar.addEventListener('click', press);
     box.parentNode.insertBefore(bar, box.nextSibling); paint(); void bar.offsetHeight; bar.classList.add('is-open');
   }
   if (OS.bus) {
-    OS.bus.on('shadow:started', function () { if (choice === 'neural' && !obstacle() && N.state === 'off') start(); else offer(); });
+    OS.bus.on('shadow:started', function () { if (choice === 'neural' && !obstacle() && N.state === 'off') start(); else offer(doc.querySelector('.sh-dock__top'), !(OS.Shadow && OS.Shadow.voice) || OS.Shadow.voice()); });
     OS.bus.on('shadow:ended', function () { if (bar && choice == null) shut(0); });
+    /* the tutorial (js/ui/buddy.js) says when Buddy begins to speak and when it falls silent */
+    OS.bus.on('buddy:voice', function (e) {
+      if (!e.on) { if (bar && choice == null && bar.closest('.bud')) shut(0); }
+      else if (choice === 'neural' && !obstacle() && N.state === 'off') start(); else offer(doc.querySelector('.bud-say'), true);
+    });
   }
   /* who said yes before finds the voices ready: they are taken from the browser's store once the building stands */
   if (choice === 'neural' && !obstacle()) root.addEventListener('load', function () { setTimeout(function () { if (choice === 'neural' && N.state === 'off') start(); }, 7000); });

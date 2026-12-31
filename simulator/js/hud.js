@@ -3,12 +3,13 @@
    hint bar, the view buttons, the satellite filter, the start screen and the onboarding.
    It reads OS.world and OS.state and calls actions. It never writes state and never touches the canvas.
 
-   Public: OS.Hud.init(), OS.Hud.insets(), OS.Hud.showStart(), OS.Hud.hideStart(), OS.Hud.refresh(). */
+   Public: OS.Hud.init(), OS.Hud.insets(), OS.Hud.showStart(), OS.Hud.hideStart(), OS.Hud.refresh(),
+   OS.Hud.panels(), OS.Hud.isAway(key), OS.Hud.putAway(key, on), OS.Hud.allAway(on): see "putting panels away". */
 (function () {
   'use strict';
   var OS = (window.OS = window.OS || {});
   var Hud = (OS.Hud = OS.Hud || {});
-  var ui = OS.ui, esc = OS.esc, bus = OS.bus, doc = document;
+  var ui = OS.ui, esc = OS.esc, bus = OS.bus, doc = document, glide = OS.Glide;      // js/ui/glide.js: opening, shutting and changing height
 
   /* ---------- words ---------- */
   var MODES = [
@@ -42,12 +43,27 @@
     { title: 'Follow the quest', text: 'The tracker in the bottom left walks you through one real process, one step at a time.' }
   ];
 
+  /* the panels that stand in the view. Each can be put away down to a small tab, its ear: 'at' is the edge it goes to */
+  var PANELS = {
+    top: { name: 'the top bar', icon: 'menu', at: 'up' },
+    flows: { name: 'the Workflows bar', icon: 'route', at: 'up' },
+    legend: { name: 'who is who', icon: 'users', at: 'up' },
+    card: { name: 'the card', icon: 'building', at: 'right' },
+    floors: { name: 'the floor list', icon: 'stack', at: 'left' },
+    quest: { name: 'the quest', icon: 'flag', at: 'left' },
+    hint: { name: 'the hint', icon: 'info', at: 'down' },
+    key: { name: 'the colours of the lines', icon: 'drops', at: 'down' },
+    cam: { name: 'the camera buttons', icon: 'fit', at: 'right' },
+    walk: { name: 'the walking menu', icon: 'walk', at: 'down' }
+  };
+
   /* ---------- icons the shell does not have, same 24-unit stroke style ---------- */
   var EXTRA = {
     rotR: '<path d="M19.500 12a7.500 7.500 0 11-2.200-5.300M19.500 4v4h-4"/>',
     rotL: '<path d="M4.500 12a7.500 7.500 0 102.200-5.300M4.500 4v4h4"/>',
     moon: '<path d="M19.500 14.200A8 8 0 019.800 4.500a8 8 0 109.700 9.700z"/>',
     more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.600"/>',
+    drops: '<circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="15.500" r="4"/>',
     pointer: '<path d="M6.500 3.500l11.500 8-5 1.300 2.900 5.700-2.300 1.200-2.900-5.700-4.200 3.500v-14z"/>'
   };
   function ico(name, size) {
@@ -75,6 +91,7 @@
   var S = {
     ready: false, sel: null, flow: null, showAll: false, menu: null, sheet: 'peek', start: false,
     coach: -1, prompt: null, hintOff: {}, lastInsets: '', dragPx: null,
+    fold: true, away: {}, before: null, put: {},      // see "putting panels away"
     wfOpen: null                    // { deptId, wfId }: a workflow the engine asked to show (workflow:request)
   };
   var insetCache = null, insetAt = 0;
@@ -87,6 +104,15 @@
   function modeInfo(id) { for (var i = 0; i < MODES.length; i++) if (MODES[i].id === id) return MODES[i]; return MODES[0]; }
   function size() { return R.root ? R.root.getAttribute('data-size') : 'wide'; }
   function has(mod, fn) { return !!(OS[mod] && typeof OS[mod][fn] === 'function'); }
+  function vis(el) { return !!(el && el.isConnected !== false && el.offsetParent !== null); }
+  function onFoot() { return state().mode === 'walk'; }
+  function shadowing() { return doc.body.classList.contains('is-shadowing'); }
+  /* new contents take the place of the old ones under the keyboard: the button that was in focus has it again afterwards */
+  function keepFocus(host, fn) {
+    var a = doc.activeElement, k = a && a !== host && host.contains(a) && a.getAttribute('data-hud'), v = k ? a.getAttribute('data-v') : null; fn();
+    if (!k || host.contains(doc.activeElement)) return;
+    var n = host.querySelector('[data-hud="' + k + '"]' + (v != null ? '[data-v="' + v.replace(/["\\]/g, '\\$&') + '"]' : '')); if (n) safe(function () { n.focus({ preventScroll: true }); });
+  }
   function safe(fn, fallback) { try { return fn(); } catch (e) { if (window.console) console.error('[hud]', e); return fallback; } }
 
   /* ---------- skeleton ---------- */
@@ -98,11 +124,11 @@
       +   '<i class="hud-bar__sep" aria-hidden="true"></i>'
       +   '<button type="button" class="hud-org" id="hud-org" data-hud="menu" data-v="org" aria-haspopup="true" aria-expanded="false">'
       +     '<span class="hud-org__text"><span class="hud-org__label" id="hud-org-label"></span><span class="hud-org__sub" id="hud-org-sub"></span></span>' + ico('chevDown', 14)
-      +   '</button>'
+      +   '</button>' + ear('top')
       + '</div>'
       + '<div class="hud-bar hud-top__size panel"><div class="seg hud-size" id="hud-size" role="group" aria-label="Company size"></div></div>'
       + '<div class="hud-top__view"><div class="hud-bar panel"><div class="seg hud-modes" id="hud-modes" role="group" aria-label="View"></div></div>'
-      +   '<div class="hud-filter panel" id="hud-filter" hidden></div></div>'
+      +   '<div class="hud-filter panel" id="hud-filter" hidden><span class="hud-in" id="hud-filter-in"></span>' + ear('flows') + '</div></div>'
       + '<div class="hud-bar hud-top__tools panel">'
       +   '<button type="button" class="btn btn--ghost hud-tool hud-tool--chart" id="hud-chart" data-hud="chart" title="Org chart (O)">' + ico('chart') + '<span>Org chart</span></button>'
       +   '<span class="hud-slot" id="hud-atlas"></span>'
@@ -113,28 +139,28 @@
       +   '<button type="button" class="btn btn--ghost btn--icon hud-tool" id="hud-theme" data-hud="theme"></button>'
       +   '<button type="button" class="btn btn--ghost btn--icon hud-tool" id="hud-help" data-hud="help" title="Help (?)" aria-label="Help: show the hints and the short tour again">' + ico('question', 18) + '</button>'
       +   '<span class="hud-platform" id="hud-platform"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></span>'
-      +   '<button type="button" class="btn btn--ghost btn--icon hud-tool hud-tool--more" id="hud-more" data-hud="menu" data-v="more" aria-haspopup="true" aria-expanded="false" aria-label="More">' + ico('more', 18) + '</button>'
+      +   '<button type="button" class="btn btn--ghost btn--icon hud-tool hud-tool--more" id="hud-more" data-hud="menu" data-v="more" aria-haspopup="true" aria-expanded="false" aria-label="More">' + ico('more', 18) + '</button>' + ear('top')
       + '</div>'
       + '</header>';
 
-    h += '<nav class="hud-floors" id="hud-floors" aria-label="Floors"><div class="hud-floors__panel panel"><div class="hud-floors__head kicker"><span>Floor</span><button type="button" class="btn btn--ghost btn--icon btn--sm hud-pin" data-hud="pin" data-v="floors" aria-pressed="false" title="Keep the floor names open" aria-label="Keep the floor names open">' + ico('pin', 14) + '</button></div><div class="hud-floors__list scroll" id="hud-floor-list"></div></div></nav>';
+    h += '<nav class="hud-floors" id="hud-floors" aria-label="Floors"><div class="hud-floors__panel panel"><div class="hud-floors__list scroll" id="hud-floor-list"></div><div class="hud-floors__foot">' + ear('floors') + '<button type="button" class="btn btn--ghost btn--icon btn--sm hud-pin" data-hud="pin" data-v="floors" aria-pressed="false" title="Keep the floor names open" aria-label="Keep the floor names open">' + ico('pin', 14) + '</button></div></div></nav>';
 
-    h += '<aside class="hud-card" id="hud-card" aria-label="Legend and details"><div class="hud-card__panel panel">'
+    h += '<aside class="hud-card" id="hud-card" aria-label="Legend and details">' + ear('card', 'hud-ear--side') + '<div class="hud-card__panel panel">'
       + '<button type="button" class="btn btn--ghost btn--icon btn--sm hud-pin hud-pin--card" data-hud="pin" data-v="card" aria-pressed="false" title="Keep the company card open" aria-label="Keep the company card open">' + ico('pin', 14) + '</button>'
-      + '<div class="hud-legend" id="hud-legend"></div>'
+      + '<div class="hud-legend" id="hud-legend"><div class="hud-in"></div>' + ear('legend') + '</div>'
       + '<div class="hud-sheet" id="hud-sheet">'
-      +   '<div class="hud-sheet__bar" id="hud-sheet-bar"><button type="button" class="hud-sheet__grab" id="hud-grab" data-hud="sheet" aria-label="Open the details" aria-expanded="false"><i></i><span class="hud-peek" id="hud-peek"></span></button><span class="hud-sheet__x" id="hud-sheet-x"></span></div>'
+      +   '<div class="hud-sheet__bar" id="hud-sheet-bar"><button type="button" class="hud-sheet__grab" id="hud-grab" data-hud="sheet" aria-label="Open the details" aria-expanded="false"><i></i><span class="hud-peek" id="hud-peek"></span></button><span class="hud-sheet__x" id="hud-sheet-x"></span>' + ear('card', '', 'down') + '</div>'
       +   '<div class="hud-body scroll" id="hud-body" tabindex="-1"></div>'
       + '</div></div></aside>';
 
     h += '<div class="hud-dock" id="hud-dock">'
-      + '<div class="hud-hints" id="hud-hints"><div class="hud-lift panel" id="hud-lift" role="group" aria-label="Lift: pick a floor" hidden></div><div class="hud-flowkey panel" id="hud-flowkey" aria-label="What the colours of the workflow lines mean" hidden></div><div class="hud-prompt" id="hud-prompt" role="status" hidden></div><div class="hud-hint panel" id="hud-hint" hidden></div></div>'
+      + '<div class="hud-hints" id="hud-hints"><div class="hud-lift panel" id="hud-lift" role="group" aria-label="Lift: pick a floor" hidden></div><div class="hud-flowkey panel" id="hud-flowkey" aria-label="What the colours of the workflow lines mean" hidden><span class="hud-in"></span>' + ear('key') + '</div><div class="hud-prompt" id="hud-prompt" role="status" hidden></div><div class="hud-hint panel" id="hud-hint" hidden><span class="hud-in"></span>' + ear('hint') + '</div></div>'
       + '<div class="hud-tracker" id="hud-tracker"></div>'
       + '</div>';
 
     h += '<div class="hud-view panel" id="hud-view" role="group" aria-label="Camera">'
       + CAMERA.map(function (c) { return '<button type="button" class="btn btn--ghost btn--icon" data-hud="cam" data-v="' + c.cmd + '" title="' + c.label + '" aria-label="' + c.label + '">' + (c.text ? '<b class="hud-view__t">' + c.text + '</b>' : ico(c.icon, 18)) + '</button>'; }).join('')
-      + '</div>';
+      + ear('cam') + '</div>';
 
     h += '<div class="hud-walk panel" id="hud-walk" role="group" aria-label="Moving">'
       + '<div class="hud-walk__who" id="hud-walk-who" role="group" aria-label="The person you picked" hidden>'
@@ -147,12 +173,12 @@
       + '</div>';
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
     h += '<div class="hud-coach" id="hud-coach" role="dialog" aria-label="Short tour" hidden></div><i class="hud-ring" id="hud-ring" hidden></i>';
-    h += '<section class="hud-start" id="hud-start" aria-label="Start" hidden></section>';
+    h += '<section class="hud-start" id="hud-start" aria-label="Start" hidden><div class="hud-start__panel panel" hidden></div></section>';
     R.root.innerHTML = h;
 
     ['top', 'org', 'size', 'modes', 'filter', 'chart', 'badge', 'quality', 'theme', 'help', 'more', 'floors', 'card', 'legend', 'sheet', 'grab', 'peek', 'body',
       'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey', 'lift'].forEach(function (k) { R[k] = $('hud-' + k); });
-    R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
+    R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.panel = R.card.querySelector('.hud-card__panel'); R.startPanel = R.start.firstElementChild; R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
 
     // three layouts, and walking: on or off in whichever layout is showing
     R.modes.innerHTML = ['floor', 'stack', 'map'].map(function (id) {
@@ -163,12 +189,13 @@
       + '<button type="button" class="hud-modes__walls" data-hud="walls" aria-pressed="false" title="Walls: glass outer walls on every floor. In All floors the building closes up into a tower. Off: the building cut open (5)">' + ico('building') + '<span>Walls</span></button>';
     R.size.innerHTML = sizeButtons();
 
-    R.walk = $('hud-walk'); R.who = $('hud-walk-who');
+    R.walk = $('hud-walk'); R.who = $('hud-walk-who'); R.walk.insertAdjacentHTML('beforeend', ear('walk'));
     if (has('Atlas', 'mount')) safe(function () { OS.Atlas.mount($('hud-atlas')); });
     if (has('Ask', 'mount')) safe(function () { OS.Ask.mount(R.top.querySelector('.hud-top__tools')); });
     if (has('Music', 'mount')) safe(function () { OS.Music.mount($('hud-music')); });
     if (has('Game', 'mountBadge')) safe(function () { OS.Game.mountBadge(R.badge); });
     if (has('Game', 'mountTracker')) safe(function () { OS.Game.mountTracker(R.tracker); });
+    R.quest = R.tracker.querySelector('.gm-tracker-host'); if (R.quest) R.tracker.insertAdjacentHTML('beforeend', ear('quest', 'hud-ear--side'));
     R.chart.disabled = !has('OrgChart', 'open');
     R.quality.hidden = !OS.QUALITY;
   }
@@ -194,7 +221,7 @@
      Stepping into the lift, or in front of its doors, shows its floors. A click on one, or its number on the keyboard, starts
      the ride: js/render.js walks the player into the cabin, shuts the doors, and opens them again on that floor (R.rideLift).
      It keeps quiet after a ride until the player has stepped out, so that arriving does not ask again. */
-  function liftOpen() { return !!(R.lift && !R.lift.hidden); }
+  function liftOpen() { return !!S.lift; }
   function openLift() {
     var w = world(); if (!w || !R.lift || S.riding) return;
     var cur = state().floor, h = '<div class="hud-lift__head"><span class="kicker">Lift</span><span class="hud-lift__note">' + (touch() ? 'Pick a floor' : 'Click a floor, or press its number') + '</span>'
@@ -204,18 +231,27 @@
       h += '<button type="button" class="hud-lift__f" data-hud="lift-go" data-v="' + f.index + '"' + (here ? ' disabled aria-current="true"' : '') + ' title="' + esc(floorName(f) + ': ' + f.name) + '">'
         + '<span class="hud-floor__label">' + esc(f.label) + '</span><span class="hud-lift__name">' + esc(f.name) + '</span><span class="hud-lift__here">' + (here ? 'You are here' : '') + '</span></button>';
     });
-    R.lift.innerHTML = h + '</div>'; R.lift.hidden = false; S.liftKeys = '';
-    R.lift.setAttribute('data-many', w.floors.length > 8 ? '1' : '0');      // a tall building: two columns, so that every floor is on show
-    var here = R.lift.querySelector('[aria-current]'), list = R.lift.querySelector('.hud-lift__list');
-    if (here && list && list.scrollHeight > list.clientHeight) list.scrollTop = here.offsetTop - list.offsetTop - list.clientHeight / 2 + here.offsetHeight / 2;
-    layoutSoon();
+    S.lift = true; S.liftKeys = '';
+    glide.open(R.lift, { fill: function () {
+      R.lift.innerHTML = h + '</div>';
+      R.lift.setAttribute('data-many', w.floors.length > 8 ? '1' : '0');      // a tall building: two columns, so that every floor is on show
+      var here = R.lift.querySelector('[aria-current]'), list = R.lift.querySelector('.hud-lift__list');
+      if (here && list && list.scrollHeight > list.clientHeight) list.scrollTop = here.offsetTop - list.offsetTop - list.clientHeight / 2 + here.offsetHeight / 2;
+    } });
+    renderPrompt(); layoutSoon();
   }
-  function closeLift() { if (R.lift && !R.lift.hidden) { R.lift.hidden = true; R.lift.innerHTML = ''; layoutSoon(); } clearTimeout(S.liftKeyT); S.liftKeys = ''; }
+  function closeLift() {
+    clearTimeout(S.liftKeyT); S.liftKeys = '';
+    if (!S.lift) return;
+    S.lift = false;
+    glide.shut(R.lift, { done: function () { R.lift.innerHTML = ''; layoutSoon(); } });
+    renderPrompt(); layoutSoon();
+  }
   function rideLift(to) {
     var w = world(); if (!w || S.riding) return;
     to = OS.clamp(to | 0, 0, w.floors.length - 1); if (to === state().floor) return;
-    function arrived() { S.riding = false; R.root.setAttribute('data-riding', '0'); }
-    S.riding = true; S.liftQuiet = true; closeLift(); R.root.setAttribute('data-riding', '1');
+    function arrived() { S.riding = false; R.root.setAttribute('data-riding', '0'); renderPrompt(); }
+    S.riding = true; S.liftQuiet = true; closeLift(); renderPrompt(); R.root.setAttribute('data-riding', '1');
     if (OS.Render.rideLift(to, { change: function () { OS.takeLift(to); }, done: arrived })) return;
     OS.takeLift(to); arrived();                                      // no cabin to be seen: straight there
   }
@@ -236,9 +272,10 @@
   function renderFlowKey() {
     if (!R.flowkey) return;
     var st = state(), key = OS.Sat && OS.Sat.colorKey ? OS.Sat.colorKey() : [];
-    var show = key.length > 0 && !S.start && (st.mode === 'map' || !!st.flowFilter) && !doc.body.classList.contains('is-shadowing');
-    R.flowkey.hidden = !show;
-    R.flowkey.innerHTML = show ? key.map(function (k) { return '<span class="hud-flowkey__i"><i style="background:' + esc(k.color) + '"></i>' + esc(k.name) + '</span>'; }).join('') : '';
+    var show = key.length > 0 && !S.start && (st.mode === 'map' || !!st.flowFilter) && !shadowing();
+    glide.show(R.flowkey, show, { wide: 'both', done: layoutSoon, fill: function () {
+      R.flowkey.firstElementChild.innerHTML = key.map(function (k) { return '<span class="hud-flowkey__i"><i style="background:' + esc(k.color) + '"></i>' + esc(k.name) + '</span>'; }).join('');
+    } });
   }
   /* the Workflows button in the walk options: lit while documents are being shown, and its tooltip says which */
   function syncFlowsBtn() {
@@ -253,7 +290,8 @@
     R.root.setAttribute('data-mode', mode); R.root.setAttribute('data-layout', lay);
     Array.prototype.forEach.call(R.modes.querySelectorAll('button'), function (b) { var v = b.getAttribute('data-v'), on = b.getAttribute('data-hud') === 'walls' ? !!(OS.walls && OS.walls()) : v === 'walk' ? mode === 'walk' : v === lay; b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
     syncFold(); syncFlowsBtn(); syncPins();
-    renderHint(); renderFilter(); layout();
+    glide.show(R.view, mode !== 'walk', { wide: 'both' }); glide.show(R.walk, mode === 'walk', { wide: 'both' });
+    renderHint(); renderFilter(); syncAway(); layout();
   }
   function syncTheme() {
     var dark = OS.theme() === 'dark';
@@ -276,7 +314,7 @@
     });
     rows.push('<li class="hud-lg hud-lg--out' + (inside ? '' : ' is-zero') + '" data-level="outside" title="' + esc(OS.OUTSIDE.name + ': ' + OS.plural(inside, 'visitor') + ' in the building, ' + away + ' more at their own sites') + '">' + figure('outside', 13) + '<span class="hud-lg__name">' + esc(OS.OUTSIDE.name) + '</span><span class="hud-lg__n num">' + inside + '</span></li>');
     var bar = OS.LEVELS.map(function (l) { var n = counts[l.id] || 0; return n ? '<i class="lv-' + l.id + '" style="flex-grow:' + n + '"></i>' : ''; }).join('');
-    R.legend.innerHTML = '<div class="hud-legend__head"><span class="kicker">Who is who</span><span class="hud-legend__total num">' + OS.fmtNum(w.staffCount) + ' people</span></div>'
+    R.legend.firstElementChild.innerHTML = '<div class="hud-legend__head"><span class="kicker">Who is who</span><span class="hud-legend__total num">' + OS.fmtNum(w.staffCount) + ' people</span></div>'
       + '<p class="hud-legend__note">The color of the clothes shows the level.</p>'
       + '<div class="hud-legend__bar" aria-hidden="true">' + bar + '</div>'
       + '<ul class="hud-legend__list">' + rows.join('') + '</ul>';
@@ -293,7 +331,15 @@
     ['wf', 'flow'].forEach(function (k) { var m = mounted[k]; mounted[k] = null; if (m && m.destroy) safe(function () { m.destroy(); }); });
   }
   function selected() { var w = world(); return w && S.sel != null ? w.people[S.sel] || null : null; }
+  /* the card glides from the height it has to the height of what comes in. A card that goes away takes its contents along. */
   function renderBody(keepScroll) {
+    var away = isAway('card'), draw = function () { drawBody(keepScroll); };
+    if (size() === 'narrow' || (away && R.panel.hidden)) { draw(); return; }
+    if (away) { S.put.card = true; R.root.setAttribute('data-cardaway', '1'); glide.shut(R.panel, { wide: true, done: function () { draw(); layoutSoon(); } }); }
+    else if (R.panel.hidden || glide.state(R.panel) === 'shut') { S.put.card = false; R.root.setAttribute('data-cardaway', '0'); glide.open(R.panel, { wide: true, fill: draw, done: layoutSoon }); }
+    else glide.change(R.panel, draw);
+  }
+  function drawBody(keepScroll) {
     var w = world(); if (!w) return;
     var top = R.body.scrollTop;
     unmount();
@@ -307,6 +353,9 @@
     if (has('Ask', 'decorate')) safe(function () { OS.Ask.decorate(R.body, p, req); });
     renderPeek(p);
     markLegend();
+    syncEar('card');
+    var name = R.body.querySelector('.hud-about .hud-sub');         // the short company card ends under the company's trade, wherever that is
+    if (name && name.offsetHeight) R.root.style.setProperty('--hud-short-h', Math.ceil(name.getBoundingClientRect().bottom - name.closest('.hud-about').getBoundingClientRect().top + 13) + 'px');
   }
   /* the workflow the engine asked for, while its department still exists */
   function request() { var w = world(), q = S.wfOpen; return w && q && w.deptById[q.deptId] && w.workflows[q.wfId] ? q : null; }
@@ -361,14 +410,14 @@
     return '<div class="hud-sec hud-now"><div class="hud-row"><span class="kicker">Doing right now</span><span class="hud-state hud-state--' + a + '" id="hud-state"><i></i>' + ACTIVITY[a] + '</span></div>'
       + '<p class="hud-now__task" id="hud-task" aria-live="polite">' + esc(p.task || 'Between two tasks') + '</p></div>';
   }
-  function reportsHtml(p) {
+  function reportsHtml(p) { return '<div class="hud-sec hud-rel" id="hud-reports">' + reportsIn(p) + '</div>'; }
+  function reportsIn(p) {
     var w = world(), n = p.reports.length;
-    if (!n) return '<div class="hud-sec hud-rel" id="hud-reports"><div class="kicker">Direct reports</div><p class="hud-none">None. Nobody reports to ' + esc(p.first) + '.</p></div>';
+    if (!n) return '<div class="kicker">Direct reports</div><p class="hud-none">None. Nobody reports to ' + esc(p.first) + '.</p>';
     var list = S.showAll ? p.reports : p.reports.slice(0, 6);
-    return '<div class="hud-sec hud-rel" id="hud-reports"><div class="hud-row"><span class="kicker">Direct reports</span><span class="hud-count num">' + n + '</span></div>'
+    return '<div class="hud-row"><span class="kicker">Direct reports</span><span class="hud-count num">' + n + '</span></div>'
       + '<div class="hud-people">' + list.map(function (id) { return ui.personLink(w.people[id]); }).join('') + '</div>'
-      + (n > 6 ? '<button type="button" class="btn btn--sm hud-all" data-hud="reports-all" aria-expanded="' + (S.showAll ? 'true' : 'false') + '">' + (S.showAll ? 'Show the first six' : 'Show all ' + n) + ico(S.showAll ? 'chevUp' : 'chevDown', 13) + '</button>' : '')
-      + '</div>';
+      + (n > 6 ? '<button type="button" class="btn btn--sm hud-all" data-hud="reports-all" aria-expanded="' + (S.showAll ? 'true' : 'false') + '">' + (S.showAll ? 'Show the first six' : 'Show all ' + n) + ico(S.showAll ? 'chevUp' : 'chevDown', 13) + '</button>' : '');
   }
   /* blue collar: work done mainly with the hands or with equipment. White collar: office, professional or clinical work */
   function collarTag(p) {
@@ -380,13 +429,13 @@
   /* the name of the line or the document under the cursor: what it is, from whom to whom, in which workflow */
   Hud.flowTip = function (flow, x, y) {
     var t = R.tip; if (!t) return;
-    if (!flow || S.menu || doc.body.classList.contains('is-shadowing')) { if (!t.hidden) t.hidden = true; S.tipId = null; return; }
+    if (!flow || S.menu || shadowing()) { if (!t.hidden) glide.shut(t, { fade: true, ms: 120 }); S.tipId = null; return; }
     if (S.tipId !== flow.id) {
       var w = world(), a = w.people[flow.fromId], b = w.people[flow.toId], e = w.workflows[flow.wfId];
       S.tipId = flow.id;
       t.innerHTML = '<b>' + esc(flow.doc) + '</b><span>' + esc(a ? a.title : 'Somebody') + ' to ' + esc(b ? b.title : 'somebody') + '</span>' + (e ? '<i>' + esc(e.wf.name) + '</i>' : '');
     }
-    t.hidden = false;
+    glide.open(t, { fade: true, ms: 120 });
     var W = R.root.clientWidth, H = R.root.clientHeight, tw = t.offsetWidth, th = t.offsetHeight;
     t.style.left = Math.round(Math.max(8, Math.min(W - tw - 8, x + 16 + tw > W - 8 ? x - tw - 12 : x + 16))) + 'px';
     t.style.top = Math.round(Math.max(8, Math.min(H - th - 8, y + 18 + th > H - 8 ? y - th - 12 : y + 18))) + 'px';
@@ -517,8 +566,10 @@
         + '<span class="hud-floor__n num">' + n + '</span></button>';
     });
     R.floorList.innerHTML = h;
+    syncEar('floors');
   }
   function syncFloor() {
+    syncEar('floors');
     pressed(R.floorList, String(state().floor));
     var on = R.floorList.querySelector('[aria-pressed="true"]');
     if (on && on.scrollIntoView && R.floorList.scrollHeight > R.floorList.clientHeight) on.scrollIntoView({ block: 'nearest' });
@@ -530,33 +581,41 @@
   var FOLD_LOCK = 'the mouse looks around, <kbd>Esc</kbd> switches between looking and the cursor', FOLD_DRAG = 'drag to look around, <kbd>L</kbd> locks the mouse';
   function mouseLocks() { return !(OS.Cam && OS.Cam.walkState) || OS.Cam.walkState().mouseLook; }      // off by choice, or because the browser keeps the cursor
   var FOLD_HINT = '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, {look}. Click a person to meet them, <kbd>/</kbd> finds somebody to shadow. <kbd>H</kbd> panels, <kbd>?</kbd> all keys.';
+  var FOLD_TOUCH = 'Stick to walk, push it past the rim to run. Up twice flies. Drag to look, tap a person to talk.';
   function renderHint() {
-    var m = modeInfo(state().mode);
-    R.hint.hidden = !!S.hintOff[m.id]; S.hintLock = mouseLocks();
-    R.hint.innerHTML = '<span class="kicker hud-hint__mode">' + m.name + '</span><span class="hud-hint__text">' + (folded() ? FOLD_HINT.replace('{look}', S.hintLock ? FOLD_LOCK : FOLD_DRAG) : touch() ? m.touch : m.hint.replace('{look}', S.hintLock ? LOOK_LOCK : LOOK_DRAG)) + '</span>'
-      + '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="hint-close" title="Hide this hint" aria-label="Hide this hint">' + ico('close', 14) + '</button>';
+    var m = modeInfo(state().mode), lock = S.hintLock = mouseLocks(), off = isAway('hint');
+    var text = S.fold && onFoot() ? (touch() ? FOLD_TOUCH : FOLD_HINT.replace('{look}', lock ? FOLD_LOCK : FOLD_DRAG)) : touch() ? m.touch : m.hint.replace('{look}', lock ? LOOK_LOCK : LOOK_DRAG);
+    if (!R.hint.hidden && S.hintIs === m.id + off + text) return;
+    S.hintIs = m.id + off + text; S.put.hint = off;
+    glide.show(R.hint, true, { wide: 'both', ghost: off && R.hint.getAttribute('data-away') !== '1', done: layoutSoon, fill: function () {
+      R.hint.setAttribute('data-away', off ? '1' : '0');
+      R.hint.firstElementChild.innerHTML = '<span class="kicker hud-hint__mode">' + m.name + '</span><span class="hud-hint__text">' + text + '</span>';
+    } });
+    syncEar('hint');
   }
   /* on foot, with somebody picked: two more buttons in the walking menu, each with its key, so that they work with the mouse locked too */
   function whoWalks() { var p = selected(); return p && state().mode === 'walk' && !S.start && !doc.body.classList.contains('is-shadowing') && !doc.body.classList.contains('is-laptop') ? p : null; }
   function lit() { return !!(OS.Render && OS.Render.xray && OS.Render.xray()); }
   function escLocks() { return lit() && state().mode === 'walk' && !doc.body.classList.contains('is-shadowing') && !!OS.camera && !touch() && mouseLocks(); }
   function renderWho() {
-    var p = whoWalks(), x = R.card && R.card.querySelector('.hud-x'), was = R.who.hidden;
+    var p = whoWalks(), x = R.card && R.card.querySelector('.hud-x');
     if (x) x.title = escLocks() ? 'Close' : 'Close (Esc)';
-    R.who.hidden = !p;
     if (p) {
       var bs = R.who.querySelector('[data-hud="walk-shadow"]'), bf = R.who.querySelector('[data-hud="walk-wf"]'), on = !!(OS.highlighted && OS.highlighted() === p.id);
       bs.title = 'Shadow ' + p.first + ': hear about the job from the person who does it (T)'; bs.setAttribute('aria-label', 'Shadow ' + p.first);
-      bf.hidden = !!p.outside; bf.setAttribute('aria-pressed', on ? 'true' : 'false'); bf.setAttribute('aria-label', 'Workflows of ' + p.first);
+      if (R.who.hidden) bf.hidden = !!p.outside; else glide.show(bf, !p.outside);
+      bf.setAttribute('aria-pressed', on ? 'true' : 'false'); bf.setAttribute('aria-label', 'Workflows of ' + p.first);
       bf.title = on ? 'Everything back to normal (R)' : 'The workflows of ' + p.first + ' light up, everything else turns to glass that you can walk through (R)';
     }
-    if (was !== R.who.hidden) layoutSoon();
+    if (!!p !== !R.who.hidden || glide.state(R.who)) glide.show(R.who, !!p, { wide: getComputedStyle(R.walk).flexDirection === 'row', done: layoutSoon });
   }
   function shadowPicked() { var p = whoWalks(); if (p && OS.shadow) OS.shadow(p.id); }
   function flowsOfPicked() { var p = whoWalks(); if (p && !p.outside && OS.highlightPerson && OS.highlightPerson(p.id) && OS.camera) OS.camera('capture'); }      // lit up: the mouse goes back to looking around
+  /* what E does here; not while the lift shows its floors or is on its way */
   function renderPrompt() {
-    R.prompt.hidden = !S.prompt;
-    R.prompt.innerHTML = S.prompt ? esc(S.prompt).replace(/\b(Press|Hold|Tap) ([A-Z][a-z]*|[A-Z])\b/, function (m, verb, key) { return verb + ' <kbd>' + key + '</kbd>'; }) : '';
+    glide.show(R.prompt, !!S.prompt && !S.lift && !S.riding, { done: layoutSoon, fill: function () {
+      R.prompt.innerHTML = esc(S.prompt).replace(/\b(Press|Hold|Tap) ([A-Z][a-z]*|[A-Z])\b/, function (m, verb, key) { return verb + ' <kbd>' + key + '</kbd>'; });
+    } });
   }
 
   /* ---------- satellite filter ---------- */
@@ -584,15 +643,19 @@
   /* The Workflows bar hangs under the view switch in every view. It always carries the Workflows button; on the satellite
      map, and whenever some documents are singled out, it also says which, with a cross that ends it. */
   function renderFilter() {
-    var w = world(), mode = state().mode, show = !!w && !S.start && !doc.body.classList.contains('is-shadowing');
-    R.filter.hidden = !show;
-    if (!show) return;
+    var w = world(), mode = state().mode;
+    if (!w || S.start || shadowing()) { glide.shut(R.filter, { wide: 'both' }); return; }
     var o = filterInfo(), f = state().flowFilter, map = mode === 'map', say = map || !!f;
-    R.filter.setAttribute('data-say', say ? '1' : '0');
-    R.filter.innerHTML = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kicker || (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing')) + '</span><span class="hud-filter__name"><b>' + esc(o.label) + '</b>' + (o.sub ? '' : '<span class="hud-filter__n num">' + OS.plural(o.n, 'document') + '</span>') + '</span>'
+    var h = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kicker || (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing')) + '</span><span class="hud-filter__name"><b>' + esc(o.label) + '</b>' + (o.sub ? '' : '<span class="hud-filter__n num">' + OS.plural(o.n, 'document') + '</span>') + '</span>'
         + (o.sub ? '<span class="hud-filter__sub">' + esc(o.sub) + '</span>' : '') + '</span>'
         + (o.kind ? '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="filter-clear" title="' + (f && f.flowId != null ? 'Back to what was shown before' : map ? 'Show all documents' : 'Stop showing these documents') + '" aria-label="Stop showing these documents">' + ico('close', 14) + '</button>' : '') : '')
       + '<button type="button" class="btn btn--sm hud-filter__pick" data-hud="menu" data-v="flows" aria-haspopup="true" aria-expanded="' + (S.menu === 'flows' ? 'true' : 'false') + '" title="Workflows: which documents fly between the desks, how they are coloured, and how they pass between floors">' + ico('route', 14) + '<span>Workflows</span>' + ico('chevDown', 12) + '</button>';
+    if (!R.filter.hidden && glide.state(R.filter) !== 'shut' && h === S.filterIs) return;
+    S.filterIs = h;
+    glide.open(R.filter, { wide: 'both', done: layoutSoon, fill: function () {
+      R.filter.setAttribute('data-say', say ? '1' : '0'); R.filter.setAttribute('data-on', f ? '1' : '0');
+      keepFocus(R.filter, function () { R.filter.firstElementChild.innerHTML = h; });
+    } });
   }
 
   /* ---------- menus: organization type, satellite filter, phone overflow ---------- */
@@ -648,7 +711,7 @@
       var sec = function (key, title, count, active, body) {             // a group that folds: its header says how many choices it holds
         var on = open[key] != null ? open[key] : !!active;
         return '<button type="button" class="hud-menu__fold" data-hud="flows-sec" data-v="' + key + '" aria-expanded="' + (on ? 'true' : 'false') + '"><span class="kicker">' + esc(title) + '</span><span class="hud-menu__foldn num">' + count + '</span>' + ico('chevDown', 14) + '</button>'
-          + '<div class="hud-menu__group"' + (on ? ' style="max-height:none"' : ' inert') + '>' + body() + '</div>';      // always there, so that opening and closing can glide
+          + '<div class="hud-menu__group"' + (on ? '' : ' hidden') + '>' + body() + '</div>';
       };
       var wfs = []; w.depts.forEach(function (d) { d.workflows.forEach(function (wf) { var e = w.workflows[wf.id]; if (e && e.flows.length) wfs.push({ wf: wf, d: d, n: e.flows.length }); }); });
       h += sec('wf', mapV ? 'By workflow' : 'One workflow, the rest see-through', wfs.length, ff && ff.wfId, function () {
@@ -683,8 +746,11 @@
       h += '<div class="hud-menu__list">'
         + '<button type="button" class="hud-opt" data-hud="chart"' + (has('OrgChart', 'open') ? '' : ' disabled') + '>' + ico('chart', 18) + '<span class="hud-opt__t"><b>Org chart</b></span></button>'
         + (has('Game', 'openGuide') ? '<button type="button" class="hud-opt" data-hud="guide">' + ico('book', 18) + '<span class="hud-opt__t"><b>Guide: quests, collection, quiz</b></span></button>' : '')
+        + (has('Buddy', 'available') && OS.Buddy.available() && !($('hud-buddy').firstChild || {}).offsetWidth ? '<button type="button" class="hud-opt" data-hud="tutorial">' + ico('play', 18) + '<span class="hud-opt__t"><b>Tutorial: Buddy shows you round</b></span></button>' : '')
         + '<button type="button" class="hud-opt" data-hud="theme">' + ico(dark ? 'sun' : 'moon', 18) + '<span class="hud-opt__t"><b>' + (dark ? 'Light theme' : 'Dark theme') + '</b></span></button>'
         + (OS.QUALITY ? '<button type="button" class="hud-opt" data-hud="menu" data-v="quality">' + ico('gauge', 18) + '<span class="hud-opt__t"><b>Speed and quality: ' + esc((OS.QUALITY.filter(function (q) { return q.id === OS.quality(); })[0] || {}).name || '') + '</b></span></button>' : '')
+        + (anyUp() ? '<button type="button" class="hud-opt" data-hud="all-away" data-v="1">' + ico('minus', 18) + '<span class="hud-opt__t"><b>Put all panels away</b></span></button>' : '')
+        + (canReturn() ? '<button type="button" class="hud-opt" data-hud="all-away" data-v="0">' + ico('grid', 18) + '<span class="hud-opt__t"><b>Bring all panels back</b></span></button>' : '')
         + '<button type="button" class="hud-opt" data-hud="help">' + ico('question', 18) + '<span class="hud-opt__t"><b>Show the hints again</b></span></button>'
         + '</div>';
     }
@@ -693,7 +759,8 @@
   function menuAnchor(kind) { return kind === 'org' ? R.org : kind === 'more' ? R.more : kind === 'quality' ? (R.quality.offsetParent !== null ? R.quality : R.more) : kind === 'flows' ? flowsAnchor() : R.filter.querySelector('[data-v="filter"]') || R.filter; }
   /* Type and find, in the Workflows menu: workflows first, then documents, departments, stakeholders and people who send
      or receive something. Every word typed has to be somewhere in the name. Picking a result singles it out. */
-  function findFlows(q) {
+  function findFlows(q) { glide.change(R.menu, function () { drawFound(q); }); }
+  function drawFound(q) {
     S.flowsFind = q = String(q == null ? '' : q);
     var box = $('hud-flows-found'), list = R.menu.querySelector('.hud-menu__list'); if (!box) return;
     var words = q.trim().toLowerCase().split(/\s+/).filter(Boolean), w = world(), out = [];
@@ -728,7 +795,7 @@
     placeMenu();
   }
   function flowsAnchor() {
-    var a = S.menuFrom, vis = function (el) { return !!(el && el.isConnected !== false && el.offsetParent !== null); };
+    var a = S.menuFrom;
     if (vis(a) && a.getAttribute('data-v') === 'flows') return a;
     a = R.filter.querySelector('[data-v="flows"]'); if (vis(a) && !(S.menuFrom && R.walk.contains(S.menuFrom) && vis(R.walk))) return a;
     var b = R.walk.querySelector('[data-v="flows"]'); return vis(b) ? b : a;
@@ -738,20 +805,33 @@
     closeMenu(false);
     if (!world()) return;
     S.menu = kind;
-    R.menu.className = 'hud-menu hud-menu--' + kind + ' panel';
-    R.menu.innerHTML = menuHtml(kind);
-    R.menu.hidden = false;
-    var a = menuAnchor(kind); if (a) a.setAttribute('aria-expanded', 'true');
-    if (kind === 'org') pressed(R.menu.querySelector('.hud-size'), String(world().sizeIdx));
-    placeMenu();
-    var first = R.menu.querySelector('[aria-pressed="true"]:not(.hud-size button)') || R.menu.querySelector('.hud-opt:not([disabled])');
-    if (kind === 'flows') { var ff0 = $('hud-flows-find'); if (S.flowsFind) findFlows(S.flowsFind); if (ff0 && !touch()) { safe(function () { ff0.focus({ preventScroll: true }); ff0.select(); }); return; } }
-    if (first) safe(function () { first.focus({ preventScroll: false }); });
+    var a = menuAnchor(kind), at = a && a.getAttribute('data-v'); if (a) a.setAttribute('aria-expanded', 'true');
+    if (S.menuAt !== at) glide.leave(R.menu, { fixed: true });        // the one that was open rolls up under its own button; under the same button one menu turns into the other
+    S.menuAt = at;
+    glide.open(R.menu, { done: placeMenu, fill: function () {
+      ['org', 'filter', 'flows', 'quality', 'more'].forEach(function (k) { R.menu.classList.toggle('hud-menu--' + k, k === kind); });
+      drawMenu();
+      var first = R.menu.querySelector('[aria-pressed="true"]:not(.hud-size button)') || R.menu.querySelector('.hud-opt:not([disabled])'), find = kind === 'flows' && !touch() ? $('hud-flows-find') : null;
+      if (find) safe(function () { find.focus({ preventScroll: true }); find.select(); });
+      else if (first) safe(function () { first.focus({ preventScroll: false }); });
+    } });
   }
+  /* the open menu's contents, again when something in them has changed: it keeps its place in the list and the button in focus */
+  function drawMenu() {
+    var l = R.menu.querySelector('.hud-menu__list'), top = l && S.menuIs === S.menu ? l.scrollTop : 0;
+    keepFocus(R.menu, function () { R.menu.innerHTML = menuHtml(S.menu); });
+    if (S.menu === 'org') pressed(R.menu.querySelector('.hud-size'), String(world().sizeIdx));
+    if (S.menu === 'flows' && S.flowsFind) drawFound(S.flowsFind);
+    placeMenu();
+    l = R.menu.querySelector('.hud-menu__list'); if (l && top) l.scrollTop = top;
+    S.menuIs = S.menu;
+  }
+  function refreshMenu(kind) { if (S.menu === kind) glide.change(R.menu, drawMenu, { done: placeMenu }); }
   function closeMenu(refocus) {
     if (!S.menu) return;
     var a = menuAnchor(S.menu);
-    S.menu = null; R.menu.hidden = true; R.menu.innerHTML = '';
+    S.menu = null;
+    glide.shut(R.menu, { done: function () { R.menu.innerHTML = ''; S.menuIs = null; } });
     Array.prototype.forEach.call(R.root.querySelectorAll('[data-hud="menu"]'), function (b) { b.setAttribute('aria-expanded', 'false'); });
     if (refocus && a && a.focus) safe(function () { a.focus(); });
   }
@@ -783,7 +863,7 @@
     var w = world(), D = window.ORGSIM_DATA || {}, ids = orgIds(), cur = w ? w.org.id : state().orgId;
     var rank = has('Game', 'rank') ? safe(function () { return OS.Game.rank(); }) : null;
     var back = !!(rank && rank.xp > 0);
-    var h = '<div class="hud-start__panel panel"><div class="hud-start__scroll scroll">';
+    var h = '<div class="hud-start__scroll scroll">';
     h += '<div class="hud-start__brand"><div class="kicker hud-start__kick">' + mark(14) + '<span>Organization simulator</span></div>'
       + '<h1 class="hud-logo" aria-label="Cutaway"><span class="hud-logo__top" aria-hidden="true">Cutaway</span><span class="hud-logo__low" aria-hidden="true">Cutaway</span>'
       + '<i class="hud-logo__cut" aria-hidden="true"></i><span class="hud-logo__mark" aria-hidden="true">' + mark(26) + '</span></h1>'
@@ -809,17 +889,15 @@
       + (back ? figure(rank.levelId, 12) + '<span>Welcome back, <b>' + esc(rank.name) + '</b> · <span class="num">' + esc(OS.fmtNum(rank.xp)) + ' XP</span></span>'
         : figure('intern', 12) + '<span>You start as an <b>Intern</b></span>')
       + '</div><button type="button" class="btn btn--primary hud-enter" id="hud-enter" data-hud="enter">' + (back ? 'Continue' : 'Enter the building') + ico('arrowRight', 18) + '</button></div>'
-      + '</div></div>';
+      + '</div>';
     return h;
   }
-  function renderStart() {
-    if (!S.start) return;
-    var a = doc.activeElement, key = a && R.start.contains(a) ? [a.getAttribute('data-hud'), a.getAttribute('data-v')] : null;
+  function drawStart() {
     var sc = R.start.querySelector('.hud-start__scroll'), top = sc ? sc.scrollTop : 0;
-    R.start.innerHTML = startHtml();
+    keepFocus(R.startPanel, function () { R.startPanel.innerHTML = startHtml(); });
     sc = R.start.querySelector('.hud-start__scroll'); if (sc) sc.scrollTop = top;
-    if (key) { var n = R.start.querySelector('[data-hud="' + key[0] + '"]' + (key[1] != null ? '[data-v="' + key[1] + '"]' : '')); if (n) safe(function () { n.focus({ preventScroll: true }); }); }
   }
+  function renderStart() { if (S.start) glide.change(R.startPanel, drawStart); }
   Hud.showStart = function () {
     if (!R.root) Hud.init();
     if (S.start) return;
@@ -827,8 +905,8 @@
     S.start = true; renderFilter();
     R.root.setAttribute('data-start', '1');
     R.start.hidden = false;
-    renderStart();
-    syncFold();
+    glide.open(R.startPanel, { fill: drawStart, done: layoutSoon });
+    syncFold(); renderFlowKey();
     layout();
     var b = $('hud-enter'); if (b) safe(function () { b.focus({ preventScroll: true }); });
     bus.emit('start:shown', {});
@@ -837,8 +915,8 @@
     if (!S.start) return;
     S.start = false; renderFilter();
     R.root.setAttribute('data-start', '0');
-    R.start.hidden = true; R.start.innerHTML = '';
-    syncFold();
+    glide.shut(R.startPanel, { done: function () { R.start.hidden = true; R.startPanel.innerHTML = ''; layoutSoon(); } });
+    syncFold(); renderFlowKey();
     layout();
     bus.emit('start:hidden', {});
     if (!OS.store.get('hud.onboarded', false)) setTimeout(function () { if (!S.start) startCoach(0); }, 700);
@@ -846,36 +924,39 @@
 
   /* ---------- onboarding: three coach steps, one at a time ---------- */
   function coachTarget(i) {
-    if (i === 1) return R.modes.querySelector('[data-v="map"]');
-    if (i === 2) return R.tracker.firstElementChild ? R.tracker : null;
-    return null;                                             // step 0 points at the building itself
+    var t = i === 1 ? R.modes.querySelector('[data-v="map"]') : i === 2 ? R.quest : null;
+    return vis(t) ? t : null;                                // step 0 points at the building itself
   }
   function startCoach(i) {
     if (S.start) return;
     while (i < COACH.length && i > 0 && !coachTarget(i)) i++;  // skip a step whose target is not on screen
     if (i >= COACH.length) { endCoach(true); return; }
     closeMenu(false);
-    S.coach = i;
     var c = COACH[i], last = true, k;
     for (k = i + 1; k < COACH.length; k++) if (coachTarget(k)) last = false;
-    R.coach.innerHTML = '<i class="hud-coach__tip" aria-hidden="true"></i>'
+    var h = '<i class="hud-coach__tip" aria-hidden="true"></i>'
       + '<div class="hud-row"><span class="kicker">Tip ' + (i + 1) + ' of ' + COACH.length + '</span>'
       + '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="coach-end" title="Skip the tour" aria-label="Skip the tour">' + ico('close', 14) + '</button></div>'
       + '<p class="hud-coach__title">' + (touch() && c.touchTitle ? c.touchTitle : c.title) + '</p><p class="hud-coach__text">' + c.text + '</p>'
       + '<div class="hud-coach__btns"><button type="button" class="btn btn--sm btn--primary" data-hud="coach-next">' + (last ? 'Got it' : 'Next') + '</button></div>';
-    R.coach.hidden = false;
-    placeCoach();
-    var b = R.coach.querySelector('[data-hud="coach-next"]'); if (b) safe(function () { b.focus({ preventScroll: true }); });
+    if (S.coach >= 0) glide.leave(R.coach, { fixed: true });   // the tip before it rolls up where it stands
+    S.coach = i;
+    glide.open(R.coach, { done: placeCoach, fill: function () {
+      R.coach.innerHTML = h; S.coachH = 0;
+      placeCoach();
+      var b = R.coach.querySelector('[data-hud="coach-next"]'); if (b) safe(function () { b.focus({ preventScroll: true }); });
+    } });
   }
   function endCoach(remember) {
     if (S.coach < 0) return;
-    S.coach = -1; R.coach.hidden = true; R.ring.hidden = true; R.coach.innerHTML = '';
+    S.coach = -1; glide.shut(R.ring, { fade: true }); glide.shut(R.coach, { done: function () { R.coach.innerHTML = ''; } });
     if (remember !== false) OS.store.set('hud.onboarded', true);
   }
   function placeCoach() {
     if (S.coach < 0) return;
     var hud = R.root.getBoundingClientRect(), c = R.coach, t = coachTarget(S.coach), pad = 8;
-    var cw = c.offsetWidth, ch = c.offsetHeight, x, y, side;
+    if (!glide.state(c)) S.coachH = c.offsetHeight;            // while it unrolls it is placed as it will stand
+    var cw = c.offsetWidth, ch = S.coachH || c.offsetHeight, x, y, side;
     if (t) {
       var r = t.getBoundingClientRect(), mid = r.left + r.width / 2 - hud.left;
       side = r.top - hud.top > hud.height / 2 ? 'above' : 'below';
@@ -883,44 +964,59 @@
       y = side === 'below' ? r.bottom - hud.top + 12 : r.top - hud.top - ch - 12;
       x = Math.max(pad, Math.min(x, hud.width - cw - pad));
       c.style.setProperty('--tip-x', Math.round(Math.max(18, Math.min(mid - x, cw - 18))) + 'px');
-      R.ring.hidden = true;
+      glide.shut(R.ring, { fade: true });
     } else {
       var ins = Hud.insets(), fx = ins.left + (hud.width - ins.left - ins.right) / 2, fy = ins.top + (hud.height - ins.top - ins.bottom) / 2;
       side = 'center';
       x = Math.max(pad, Math.min(fx - cw / 2, hud.width - cw - pad));
       y = Math.max(ins.top + pad, Math.min(fy + 34, hud.height - ins.bottom - ch - pad));
-      R.ring.hidden = false;
+      glide.open(R.ring, { fade: true });
       R.ring.style.left = Math.round(fx) + 'px'; R.ring.style.top = Math.round(Math.max(ins.top + 30, y - 44)) + 'px';
       c.style.setProperty('--tip-x', Math.round(fx - x) + 'px');
     }
     c.setAttribute('data-side', side);
-    c.style.left = Math.round(x) + 'px'; c.style.top = Math.round(Math.max(pad, y)) + 'px';
+    y = Math.max(pad, y); c.style.left = Math.round(x) + 'px';
+    c.style.top = side === 'above' ? 'auto' : Math.round(y) + 'px'; c.style.bottom = side === 'above' ? Math.round(hud.height - y - ch) + 'px' : 'auto';      // it unrolls away from what it points at
   }
 
   /* ---------- phone bottom sheet ---------- */
   function setSheet(st) {
+    var up = sheetUp();
     S.sheet = st; S.dragPx = null;
+    if (sheetUp() && !stickSheet() && isAway('card')) setSlot(slot('card'), false);      // whoever opens the details wants to see them
     R.root.setAttribute('data-sheet', st);
     R.grab.setAttribute('aria-expanded', st === 'peek' ? 'false' : 'true');
     R.grab.setAttribute('aria-label', st === 'peek' ? 'Open the details' : st === 'half' ? 'Open the details to full height' : 'Lower the details');
-    layout();
+    if (up && !sheetUp()) {                                  // the details stay in sight until the sheet is down
+      R.root.classList.add('is-lowering'); clearTimeout(S.lowerT); S.lowerT = setTimeout(function () { R.root.classList.remove('is-lowering'); }, 300);
+    }
+    liftSheet(); layout(); syncAway();
+  }
+  function sheetUp() { return size() === 'narrow' && (S.sheet !== 'peek' || !!S.pull); }
+  /* a phone on foot: the stick and the Use button have the bottom corners. The card is a tab between them, or it is up and they wait */
+  function stickSheet() { return size() === 'narrow' && touch() && onFoot(); }
+  /* what gives way while the sheet is up: the line in its bar, the hint and the quest below, the legend above */
+  function liftSheet() {
+    var up = sheetUp();
+    glide.show(R.peek, !up); glide.show(R.sheetX, !up, { fade: true });
+    glide.show(R.dock, !up, { done: layoutSoon }); glide.show(R.legend, !up, { done: layoutSoon });
   }
   function sheetHeights() {
-    var H = R.root.clientHeight, top = R.legend.getBoundingClientRect().bottom - R.root.getBoundingClientRect().top;
+    var H = R.root.clientHeight, top = R.top.getBoundingClientRect().bottom - R.root.getBoundingClientRect().top;
     var full = Math.max(200, H - top - 8);
     return { peek: 62, half: Math.min(full, Math.max(260, Math.round(H * 0.5))), full: full };
   }
   function bindSheet() {
     var pid = null, y0 = 0, h0 = 0, moved = false, lastY = 0, lastT = 0, vel = 0, swallow = false;
     R.sheetBar.addEventListener('pointerdown', function (e) {
-      if (size() !== 'narrow' || e.button > 0 || (e.target.closest && e.target.closest('.hud-x'))) return;
+      if (size() !== 'narrow' || e.button > 0 || (e.target.closest && e.target.closest('.hud-x, .hud-ear'))) return;
       pid = e.pointerId; y0 = lastY = e.clientY; lastT = e.timeStamp; h0 = R.sheet.getBoundingClientRect().height; moved = false; vel = 0;
     });
     window.addEventListener('pointermove', function (e) {
       if (pid == null || e.pointerId !== pid) return;
       var dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; R.root.setAttribute('data-sheet', 'drag'); safe(function () { R.sheetBar.setPointerCapture(pid); }); }
+      if (!moved) { moved = true; S.pull = true; liftSheet(); R.root.setAttribute('data-sheet', 'drag'); safe(function () { R.sheetBar.setPointerCapture(pid); }); }
       var hs = sheetHeights(), dt = Math.max(1, e.timeStamp - lastT);
       vel = (e.clientY - lastY) / dt; lastY = e.clientY; lastT = e.timeStamp;
       S.dragPx = Math.max(hs.peek, Math.min(hs.full, h0 - dy));
@@ -934,6 +1030,7 @@
       swallow = true; setTimeout(function () { swallow = false; }, 60);
       var hs = sheetHeights(), h = S.dragPx == null ? h0 : S.dragPx, order = ['peek', 'half', 'full'], best = 'peek', bd = 1e9;
       order.forEach(function (k) { var d = Math.abs(hs[k] - h); if (d < bd) { bd = d; best = k; } });
+      S.pull = false;
       if (Math.abs(vel) > 0.6) { var i = order.indexOf(S.sheet === 'drag' ? best : S.sheet); best = order[Math.max(0, Math.min(2, i + (vel < 0 ? 1 : -1)))]; }
       setSheet(best);
     }
@@ -948,45 +1045,89 @@
   function layout() {
     var root = R.root; if (!root || !S.ready) return;
     var W = root.clientWidth, H = root.clientHeight; if (!W || !H) return;
-    var sz = W < 640 ? 'narrow' : W < 1100 ? 'mid' : 'wide';
-    if (root.getAttribute('data-size') !== sz) { root.setAttribute('data-size', sz); if (sz !== 'narrow' && S.sheet !== 'peek') { S.sheet = 'peek'; root.setAttribute('data-sheet', 'peek'); } }
-    root.setAttribute('data-short', H < 620 ? '1' : '0');
+    var sz = W < 640 && !(W >= 540 && H < 480) ? 'narrow' : W < 1100 ? 'mid' : 'wide', low = H < 480 && sz === 'mid', slim = sz === 'mid' && !low && W < 880, kind = sz + (low ? ' low' : '') + (slim ? ' slim' : '') + (touch() ? ' touch' : '');
+    root.setAttribute('data-short', H < 620 ? '1' : '0'); S.short = sz === 'mid' && !low && H < 700;
     root.setAttribute('data-touch', touch() ? '1' : '0');
-    if (root.getAttribute('data-fold') !== (folded() ? '1' : '0')) { syncFold(); renderHint(); }
-    // the top bar: one row when the four clusters fit, otherwise two; then tighten step by step
-    var top = R.top, avail, need, kids = top.children;
-    top.setAttribute('data-tight', '0');
-    top.style.removeProperty('--hud-brand-max');
-    if (sz === 'narrow') top.setAttribute('data-rows', rowWidth(['hud-top__tools']) + 8 + 168 > top.clientWidth ? '3' : '2');      // a phone with the Share button in the tools: logo and company above, tools below
-    else {
-      top.setAttribute('data-rows', '1');
-      avail = top.clientWidth; need = (kids.length - 1) * 8;
-      Array.prototype.forEach.call(kids, function (k) { need += natural(k); });
-      if (need > avail) {
-        top.setAttribute('data-rows', '2');
-        var tight = 0, one = function () { return rowWidth(['hud-top__brand', 'hud-top__tools']) > avail; };
-        while (tight < 3 && (one() || rowWidth(['hud-top__view', 'hud-top__size']) > avail)) top.setAttribute('data-tight', String(++tight));
-        if (one() || rowWidth(['hud-top__view', 'hud-top__size']) > avail) {      // still too wide: the sizes get a row of their own, and the labels come back as far as they fit
-          top.setAttribute('data-rows', '3');
-          for (tight = 0; tight <= 3; tight++) { top.setAttribute('data-tight', String(tight)); if (!one() && rowWidth(['hud-top__view']) <= avail && rowWidth(['hud-top__size']) <= avail) break; }
-          if (tight > 3) { top.setAttribute('data-tight', '3'); if (one()) top.style.setProperty('--hud-brand-max', Math.max(120, Math.floor(avail - rowWidth(['hud-top__tools']) - 8)) + 'px'); }      // the company's name is cut short rather than running into the tools
-        }
-      }
+    if (S.kind !== kind) {                                   // another arrangement: every panel is in its place in it at once
+      S.kind = kind; S.low = low; root.setAttribute('data-low', low ? '1' : '0');          // low: a phone lying on its side
+      root.setAttribute('data-size', sz); root.setAttribute('data-slim', slim ? '1' : '0');
+      if (sz !== 'narrow' && S.sheet !== 'peek') { S.sheet = 'peek'; root.setAttribute('data-sheet', 'peek'); }
+      glide.now(function () {
+        liftSheet(); S.put = {}; topBars().concat(R.panel).forEach(function (b) { b.hidden = false; });
+        R.top.setAttribute('data-away', '0'); fitTop();                                       // the number of rows counts for its tab too
+        syncAway();
+      });
     }
+    if (root.getAttribute('data-fold') !== (folded() ? '1' : '0')) { syncFold(); renderHint(); syncAway(); }
+    var top = R.top;
+    if (!isAway('top') && !topBars().some(function (b) { return glide.state(b); })) fitTop();
     if (sz === 'narrow') {
       var hs = sheetHeights();
       if (S.dragPx == null) root.style.setProperty('--hud-sheet-h', hs[S.sheet] + 'px');
     }
-    var tr = top.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    // the hint stands above the quest where there is no room for it beside the quest
+    root.setAttribute('data-dock', sz === 'mid' || (sz === 'wide' && W < 1400 && folded()) ? '1' : '0');
+    // the camera buttons lie in a row (0) where there is width for it, otherwise in one column (1), or two where one would be too tall
+    if (!glide.state(R.view) && !R.view.hidden) {
+      var cols = W >= 1280 || (sz === 'mid' && W >= 1000) ? '0' : '1', tall = 8;
+      if ((sz === 'narrow' || low) && !isAway('cam')) {
+        Array.prototype.forEach.call(R.view.children, function (b) { if (b.offsetHeight) tall += b.offsetHeight + 2; });
+        if (tall > R.floors.offsetHeight + 1) cols = '2';
+      }
+      if (cols !== R.view.getAttribute('data-cols')) glide.change(R.view, function () { R.view.setAttribute('data-cols', cols); }, { wide: 'both', done: layoutSoon });
+    }
+    // an open card on a small touch screen: no room for the stick and its buttons, they wait until it is down again (css/stage.css)
+    doc.body.classList.toggle('is-card-up', touch() && !shadowing() && !S.start && !(sz === 'narrow' && doc.body.classList.contains('is-buddy')) && (sz === 'narrow' ? sheetUp() : low && !isAway('card')));
+    var tr = top.getBoundingClientRect(), rr = root.getBoundingClientRect(), cr = sz !== 'narrow' && !isAway('card') && !shadowing() ? box(R.card) : null;
     doc.documentElement.style.setProperty('--hud-top-h', Math.round(tr.bottom - rr.top) + 'px');
+    doc.documentElement.style.setProperty('--hud-card-r', cr ? Math.round(rr.right - cr.left + 2) + 'px' : '0px');      // the touch buttons of the walk view stand beside an open card
     // the Workflows bar hangs under the view switch: when that is above the floor list, the list starts below it
     var fb = R.filter.hidden ? null : R.filter.getBoundingClientRect(), fl0 = R.floors.getBoundingClientRect();
-    root.style.setProperty('--hud-bar-h', fb && sz !== 'narrow' && fb.width && fb.left < fl0.left + 80 ? Math.round(fb.height + 8) + 'px' : '0px');
+    root.style.setProperty('--hud-bar-h', fb && sz !== 'narrow' && fb.width && fb.left < fl0.left + 80 ? Math.max(0, Math.round(fb.bottom + 8 - fl0.top)) + 'px' : '0px');
     insetCache = null;
     placeMenu(); placeCoach();
     var ins = JSON.stringify(Hud.insets());
     if (ins !== S.lastInsets) { S.lastInsets = ins; bus.emit('hud:insets', JSON.parse(ins)); }
   }
+  /* the top bar: one row when the four clusters fit, otherwise two or three; then it tightens step by step. The frames are
+     as wide as what is in them, so the names of the views decide: on a phone they stay complete and lose their pictures. */
+  function fitTop() {
+    var sz = size(), top = R.top, avail = top.clientWidth, need, tight, kids = top.children;
+    top.setAttribute('data-tight', '0'); top.setAttribute('data-bare', '0'); top.setAttribute('data-more', '0'); top.setAttribute('data-tour', '1');      // data-tour 0: no room, the Tutorial button waits in the More menu
+    top.style.removeProperty('--hud-brand-max');
+    if (sz === 'narrow') {
+      if (wants(kids[3]) > avail) top.setAttribute('data-tour', '0');
+      top.setAttribute('data-rows', wants(kids[0]) + 8 + wants(kids[3]) > avail ? '3' : '2');
+      for (tight = 1; tight <= 2 && wants(R.modes.parentNode) > avail; tight++) top.setAttribute('data-bare', String(tight));
+    } else if (S.low) {
+      var sum = function () { var n = 16; Array.prototype.forEach.call(kids, function (k) { n += natural(k); }); return n; };
+      top.setAttribute('data-rows', '1');
+      for (tight = 0; tight <= 3; tight++) { top.setAttribute('data-tight', String(tight)); if (sum() <= avail) break; }
+      if (tight > 3) {                                                 // height is what such a window has least of: signs for the views that are off, then a shorter company name, and only then a second row
+        top.setAttribute('data-tight', '3'); top.setAttribute('data-bare', '1'); if (sum() > avail) top.setAttribute('data-tour', '0');
+        need = sum() - natural(kids[0]);
+        if (avail - need < 96) { top.setAttribute('data-bare', '0'); top.setAttribute('data-rows', '2'); }
+        else if (sum() > avail) top.style.setProperty('--hud-brand-max', Math.floor(avail - need) + 'px');
+      }
+    } else {
+      top.setAttribute('data-rows', '1');
+      need = (kids.length - 1) * 8;
+      Array.prototype.forEach.call(kids, function (k) { need += natural(k); });
+      if (need > avail) {
+        top.setAttribute('data-rows', '2');
+        tight = 0; var one = function () { return rowWidth(['hud-top__brand', 'hud-top__tools']) > avail; };
+        while (tight < 3 && (one() || rowWidth(['hud-top__view', 'hud-top__size']) > avail)) top.setAttribute('data-tight', String(++tight));
+        if (one() || rowWidth(['hud-top__view', 'hud-top__size']) > avail) {      // still too wide: the sizes get a row of their own, and the labels come back as far as they fit
+          top.setAttribute('data-rows', '3');
+          for (tight = 0; tight <= 3; tight++) { top.setAttribute('data-tight', String(tight)); if (!one() && rowWidth(['hud-top__view']) <= avail && rowWidth(['hud-top__size']) <= avail) break; }
+          if (tight > 3) { top.setAttribute('data-tight', '3'); if (one()) top.setAttribute('data-more', '1');      // org chart, speed, theme and help move into the More menu, as on a phone
+            if (one()) top.style.setProperty('--hud-brand-max', Math.max(120, Math.floor(avail - rowWidth(['hud-top__tools']) - 8)) + 'px'); }      // the company's name is cut short rather than running into the tools
+        }
+      }
+    }
+  }
+  /* the width a bar would have with nothing around it */
+  function wants(el) { var s = el.style, w = s.width, m = s.maxWidth, r; s.width = 'max-content'; s.maxWidth = 'none'; r = Math.ceil(el.getBoundingClientRect().width); s.width = w; s.maxWidth = m; return r; }
   /* the width a top bar cluster wants, even while the grid is squeezing it */
   function natural(el) {
     if (!el || el.offsetParent === null) return 0;
@@ -1016,18 +1157,19 @@
       if (r) { if (r.width < W * 0.62) o.left = r.right - hud.left + 8; else o.bottom = H - (r.top - hud.top) + 8; }
       return round(o);
     }
-    r = box(R.top); if (r) o.top = r.bottom - hud.top;
-    r = box(R.filter); if (r) o.top = Math.max(o.top, r.bottom - hud.top);
+    function stands(el, k) { return isAway(k) ? null : box(el); }       // a tab takes no room away from the scene
+    r = stands(R.top, 'top'); if (r) o.top = r.bottom - hud.top;
+    r = stands(R.filter, 'flows'); if (r) o.top = Math.max(o.top, r.bottom - hud.top);
     if (sz === 'narrow') {
-      r = box(R.legend); if (r) o.top = Math.max(o.top, r.bottom - hud.top);
-      r = box(R.sheet); if (r) o.bottom = H - (r.top - hud.top);
-      r = box(R.dock); if (r && r.height > 4) o.bottom = Math.max(o.bottom, H - (r.top - hud.top));
+      r = stands(R.legend, 'legend'); if (r) o.top = Math.max(o.top, r.bottom - hud.top);
+      r = stands(R.sheet, 'card'); if (r) o.bottom = H - (r.top - hud.top);
+      [[R.hint, 'hint'], [R.tracker, 'quest'], [R.flowkey, 'key']].forEach(function (x) { var b = stands(x[0], x[1]); if (b && b.height > 4) o.bottom = Math.max(o.bottom, H - (b.top - hud.top)); });
     } else {
-      r = cardCovers() ? box(R.card) : null; if (r) o.right = W - (r.left - hud.left);
-      r = box(R.floors); if (r) o.left = r.right - hud.left;
+      r = cardCovers() ? box(R.panel) : null; if (r) o.right = W - (r.left - hud.left);
+      r = stands(R.floors, 'floors'); if (r) o.left = r.right - hud.left;
       var free = W - o.left - o.right;
-      [R.hint, R.prompt, R.tracker].forEach(function (el) {            // a bottom piece counts when it spans most of the free width
-        var b = box(el); if (b && (b.width > free * 0.5 || sz === 'mid')) o.bottom = Math.max(o.bottom, H - (b.top - hud.top));
+      [[R.hint, 'hint'], [R.prompt, ''], [R.tracker, 'quest']].forEach(function (x) {            // a bottom piece counts when it spans most of the free width
+        var b = x[1] ? stands(x[0], x[1]) : box(x[0]); if (b && (b.width > free * 0.5 || sz === 'mid')) o.bottom = Math.max(o.bottom, H - (b.top - hud.top));
       });
     }
     o.top += 8; if (o.right) o.right += 8; if (o.left) o.left += 8; o.bottom += 8;
@@ -1053,31 +1195,136 @@
     });
   }
   /* does the card take room away from the scene right now? Not while it is only the short company line. */
-  function cardCovers() { return touch() || size() === 'narrow' || !!(S.pins && S.pins.card) || R.root.getAttribute('data-card') !== 'org'; }
+  function cardCovers() { return !isAway('card') && (touch() || size() === 'narrow' || !!(S.pins && S.pins.card) || detail()); }
 
-  /* ---------- walking with the side panels folded ----------
-     In walk view the panels fold away by default so that the scene has the screen: a one-line hint, the floors as
-     numbers, the quest as its next step (js/ui/game.js listens to 'hud:fold'), and no card while it would only hold
-     the company overview. Clicking a person or a document brings the card for it. The Panels button in the walk
-     options and the H key fold and unfold; the choice is kept under 'hud.walkfold'. css: .hud[data-fold="1"]. */
-  function folded() { return !!S.fold && state().mode === 'walk' && !S.start && !touch(); }   // not on touch screens: there the card is a sheet already, and there is no H key
+  /* ---------- putting panels away ----------
+     Every panel that stands in the view has a small button, its ear. A click rolls the panel up until nothing is left but
+     the ear, which is then a tab with the panel's sign on it; another click brings the panel back. It is the panel itself
+     that shrinks, so a tab stands in its panel's own place and cannot lie on anything. The H key puts everything away, and
+     brings back what stood there before. Kept under 'hud.away' (what was put away or taken out by hand) and 'hud.before'
+     (what H brings back); the hint line has a memory for each view, under 'hud.hints'. On foot the company card and the
+     legend of a phone start as tabs, and so does the company card of a phone on its side. A click on somebody asks for
+     their card, so its tab lasts until the next click. css: .hud-ear, [data-away="1"], .hud[data-cardaway="1"]. */
+  var SLOTS = ['top', 'flows', 'legend', 'walklegend', 'card', 'walkcard', 'person', 'floors', 'quest', 'key', 'cam', 'walk'].concat(MODES.map(function (m) { return 'hint:' + m.id; }));
+  function ear(k, cls, at) {
+    return '<button type="button" class="hud-ear' + (cls ? ' ' + cls : '') + '" data-hud="ear" data-v="' + k + '" data-at="' + (at || PANELS[k].at) + '" aria-expanded="true">'
+      + '<span class="hud-ear__i">' + ico(PANELS[k].icon, 16) + '</span><span class="hud-ear__n num"></span>' + ico('chevDown', 14) + '</button>';
+  }
+  function detail() { return !!(selected() || S.flow || request()); }       // the card is about somebody or something, not about the company
+  function slot(k) {
+    if (k === 'card') return detail() ? 'person' : onFoot() ? 'walkcard' : 'card';
+    if (k === 'legend') return onFoot() ? 'walklegend' : 'legend';
+    return k === 'hint' ? 'hint:' + modeInfo(state().mode).id : k;
+  }
+  function slotAway(s) {
+    if (s.indexOf('hint:') === 0) return !!S.hintOff[s.slice(5)];
+    return S.away[s] != null ? !!S.away[s] : startsAway(s);
+  }
+  function startsAway(s) { return s === 'walkcard' || s === 'walklegend' ? !!S.fold : s === 'card' && !!S.low && touch(); }
+  function setSlot(s, on) { if (s.indexOf('hint:') === 0) S.hintOff[s.slice(5)] = on ? 1 : 0; else S.away[s] = on ? 1 : 0; }
+  function keepAway() {
+    var o = {}; for (var s in S.away) if (s !== 'person') o[s] = S.away[s];
+    OS.store.set('hud.away', o); OS.store.set('hud.before', S.before); OS.store.set('hud.hints', S.hintOff);
+  }
+  function isAway(k) {
+    if (shadowing() && (k === 'top' || k === 'flows' || k === 'walk')) return false;      // while somebody is being shadowed the view belongs to the conversation
+    if (k === 'card' && stickSheet()) return !sheetUp();
+    return slotAway(slot(k));
+  }
+  /* the panels that stand in this view now, open or as their tabs */
+  function panels() {
+    var up = sheetUp(), nar = size() === 'narrow', sh = shadowing();
+    if (!world() || S.start) return [];
+    return Object.keys(PANELS).filter(function (k) {
+      if (k === 'cam') return !onFoot(); if (sh) return false;
+      return k === 'walk' ? onFoot() : k === 'legend' ? nar && !up : k === 'quest' ? !!R.quest && !up : k === 'hint' ? !up : k === 'key' ? !up && !R.flowkey.hidden && glide.state(R.flowkey) !== 'shut' : true;
+    });
+  }
+  function anyUp() { return panels().some(function (k) { return !isAway(k); }); }
+  function canReturn() { return panels().some(function (k) { var s = slot(k); return isAway(k) && !(S.before ? S.before[s] : startsAway(s)); }); }      // allAway(false) would bring something back
+  function putAway(k, on, keep) {
+    if (!PANELS[k] || isAway(k) === !!on) return;
+    if (k === 'card' && size() === 'narrow') {
+      if (stickSheet()) { setSheet(on ? 'peek' : 'half'); return; }
+      setSlot(slot(k), on);
+      if (on) S.sheetWas = S.sheet;
+      setSheet(on ? 'peek' : S.sheetWas || 'peek');
+    } else setSlot(slot(k), on);
+    if (keep !== false) keepAway();
+    syncAway(); layoutSoon();
+  }
+  function allAway(on) {
+    if (on) {
+      var b = S.before; S.before = {};
+      SLOTS.forEach(function (s) { S.before[s] = slotAway(s) && (!b || b[s]) ? 1 : 0; });      // one panel taken out in between does not make it forget the others
+      SLOTS.forEach(function (s) { setSlot(s, true); });
+      if (sheetUp()) setSheet('peek');
+      if (!OS.store.get('hud.awaytold', false) && ui.toast) { OS.store.set('hud.awaytold', true); ui.toast({ kicker: 'All panels are away', title: touch() ? 'The small tabs bring them back' : 'H brings them back, or click a tab', ms: 5200 }); }
+    } else {
+      SLOTS.forEach(function (s) { if (S.before) setSlot(s, S.before[s]); else if (s.indexOf('hint:') === 0) setSlot(s, false); else delete S.away[s]; });
+      S.before = null;
+    }
+    keepAway(); syncAway(); layoutSoon();
+  }
+  /* every panel as it should be now: what differs from what stands there glides */
+  function syncAway() {
+    if (!R.root || !world()) return;
+    for (var k in PANELS) { if (S.put[k] !== isAway(k)) applyAway(k, isAway(k)); syncEar(k); }
+  }
+  function applyAway(k, on) {
+    var el = { flows: R.filter, floors: R.floors.firstElementChild, key: R.flowkey, cam: R.view, walk: R.walk, legend: R.legend }[k];
+    S.put[k] = on;
+    if (k === 'top') topAway(on);
+    else if (k === 'hint') renderHint();
+    else if (k === 'quest') { if (R.quest) glide.show(R.quest, !on, { wide: 'both', done: layoutSoon }); }
+    else if (k === 'card' && size() !== 'narrow') { R.root.setAttribute('data-cardaway', on ? '1' : '0'); glide.show(R.panel, !on, { wide: true, done: layoutSoon }); }
+    else if (k === 'card') glide.change(R.sheet, function () { R.root.setAttribute('data-cardaway', on ? '1' : '0'); }, { wide: 'both', ghost: on, also: ['left', 'bottom'], done: layoutSoon });
+    else glide.change(el, function () { el.setAttribute('data-away', on ? '1' : '0'); }, { wide: 'both', ghost: on, done: layoutSoon });
+  }
+  /* the top bar is several bars. One of them shrinks to the tab (the tools; on a phone the company's bar), the others roll up. */
+  function topBars() { return [R.org.parentNode, R.size.parentNode, R.modes.parentNode, R.top.lastElementChild]; }
+  function topAway(on) {
+    var bars = topBars(), home = size() === 'narrow' ? bars[0] : bars[3], rest = bars.filter(function (b) { return b !== home; }), gone;
+    function mark() { R.top.setAttribute('data-away', on ? '1' : '0'); }
+    if (on) { rest.forEach(function (b) { glide.shut(b); }); glide.change(home, mark, { wide: 'both', ghost: true, done: layoutSoon }); return; }
+    gone = rest.filter(function (b) { return b.hidden; });              // they are measured together, as they will stand; then each unrolls
+    glide.change(home, function () { mark(); gone.forEach(function (b) { b.hidden = false; }); if (S.ready) fitTop(); }, { wide: 'both', done: layoutSoon });
+    gone.forEach(function (b) { b.hidden = true; });
+    rest.forEach(function (b) { glide.open(b); });
+  }
+  function syncEar(k) {
+    var on = isAway(k), what = PANELS[k].name, n = '', p, c, w = world();
+    if (k === 'card') { p = selected(); what = p ? 'the card of ' + p.name : S.flow ? 'the card of this document' : detail() ? 'the card of this workflow' : 'the company card'; }
+    else if (k === 'floors') { c = w && w.floors[state().floor]; n = c ? c.label : ''; }
+    else if (k === 'quest') { c = R.quest && R.quest.querySelector('.gm-count'); n = c ? c.textContent : ''; }
+    Array.prototype.forEach.call(R.root.querySelectorAll('.hud-ear[data-v="' + k + '"]'), function (b) {
+      if (b.closest('.is-ghost')) return;                              // the copy that fades keeps the look it had
+      b.setAttribute('aria-expanded', on ? 'false' : 'true');
+      b.title = (on ? 'Show ' : 'Put away ') + what + (touch() ? '' : '. H: all panels'); b.setAttribute('aria-label', (on ? 'Show ' : 'Put away ') + what);
+      b.querySelector('.hud-ear__n').textContent = n;
+      if (k === 'card') b.querySelector('.hud-ear__i').innerHTML = p ? figure(p.outside ? 'outside' : p.level, 13) : ico(S.flow ? 'route' : 'building', 16);
+    });
+  }
+  Hud.panels = function () { return S.ready ? panels() : []; };
+  Hud.isAway = function (k) { return S.ready && !!PANELS[k] && isAway(k); };
+  Hud.putAway = function (k, on, keep) { if (S.ready) putAway(k, on !== false, keep); };
+  Hud.allAway = function (on) { if (S.ready) allAway(on !== false); };
+
+  /* ---------- walking: the short forms ----------
+     On foot the scene has the screen: a one-line hint, the floors as numbers, the quest as its next step (js/ui/game.js
+     listens to 'hud:fold'), and the company card as its tab. Clicking a person or a document brings the card for it.
+     The ? key gives the long forms until the next visit. css: .hud[data-fold="1"]. */
+  function folded() { return !S.start && ((!!S.fold && onFoot()) || !!S.low || !!S.short); }       // a low window has no room for the long forms either
   function syncFold() {
     if (!R.root) return;
     var f = folded(), was = R.root.getAttribute('data-fold') === '1';
     R.root.setAttribute('data-fold', f ? '1' : '0');
-    var b = R.walk && R.walk.querySelector('[data-hud="walk-panels"]');
-    if (b) { b.setAttribute('aria-pressed', S.fold ? 'false' : 'true'); b.title = (S.fold ? 'Show' : 'Hide') + ' the side panels (H)'; }
-    if (f === was) return;
-    bus.emit('hud:fold', { folded: f });
-    if (f && !S.foldTold) {                                            // said once, the first time the panels fold by themselves
-      S.foldTold = true;
-      if (!OS.store.get('hud.foldtold', false) && ui.toast) { OS.store.set('hud.foldtold', true); ui.toast({ kicker: 'Panels folded for walking', title: 'H brings them back', ms: 5200 }); }
-    }
+    if (f !== was) bus.emit('hud:fold', { folded: f });
   }
   function setFold(on, keep) {
-    S.fold = !!on;
-    if (keep !== false) OS.store.set('hud.walkfold', S.fold);
-    syncFold(); renderHint(); layout(); layoutSoon();
+    S.fold = !!on; delete S.away.walkcard; delete S.away.walklegend;
+    if (keep !== false) { OS.store.set('hud.walkfold', S.fold); keepAway(); }
+    syncFold(); renderHint(); syncAway(); layout(); layoutSoon();
   }
   /* A click on the scene, away from the card: whatever specific thing the card was showing goes away (a document,
      a requested workflow, the picked person) and the card is the short company line again. True if there was something. */
@@ -1100,8 +1347,9 @@
   function openChart() { if (has('OrgChart', 'open')) OS.OrgChart.open(); }
   function openGuide() { if (has('Game', 'openGuide')) OS.Game.openGuide(); }
   function help() {
-    if (folded()) setFold(false, true);
+    if (S.fold && onFoot() && !S.low) setFold(false, false);
     S.hintOff = {}; OS.store.set('hud.hints', {});
+    ['top', 'flows', 'floors', 'quest', 'cam', 'walk'].forEach(function (k) { putAway(k, false); });      // the tour points at them
     renderHint(); layout();
     if (!S.start) startCoach(0);
   }
@@ -1121,6 +1369,7 @@
       case 'theme': if (OS.setTheme) OS.setTheme(OS.theme() === 'dark' ? 'light' : 'dark'); closeMenu(false); break;
       case 'help': closeMenu(false); help(); break;
       case 'chart': closeMenu(false); openChart(); break;
+      case 'tutorial': closeMenu(false); OS.Buddy.start(); break;
       case 'guide': closeMenu(false); openGuide(); break;
       case 'start': if (has('Atlas', 'openMap')) OS.Atlas.openMap({}); else Hud.showStart(); break;
       case 'shadow': p = selected(); if (p && OS.shadow) OS.shadow(p.id); break;
@@ -1134,20 +1383,17 @@
       case 'walk-lock': if (OS.camera) OS.camera('look'); break;
       case 'flowcolor':                                                 // recolour and keep the menu open, so the choices can be tried one after the other
         if (OS.setFlowColor) OS.setFlowColor(v);
-        if (S.menu === 'flows') { var fl2 = R.menu.querySelector('.hud-menu__list'), keep2 = fl2 ? fl2.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl2 = R.menu.querySelector('.hud-menu__list'); if (fl2) fl2.scrollTop = keep2; }
+        refreshMenu('flows');
         break;
       case 'flowtrails': case 'flowlift':
         if (t.getAttribute('data-hud') === 'flowtrails') OS.Sat.setTrails(v === '1'); else if (OS.setFlowLift) OS.setFlowLift(v === '1');
-        if (S.menu === 'flows') { var fl3 = R.menu.querySelector('.hud-menu__list'), keep3 = fl3 ? fl3.scrollTop : 0; R.menu.innerHTML = menuHtml('flows'); placeMenu(); fl3 = R.menu.querySelector('.hud-menu__list'); if (fl3) fl3.scrollTop = keep3; }
+        refreshMenu('flows');
         break;
       case 'flows-sec':                                                 // fold or unfold one group of the Workflows menu: it unrolls in place
         if (S.menu === 'flows') {
-          var fo = S.flowsOpen || (S.flowsOpen = {}), was = t.getAttribute('aria-expanded') === 'true', grp = t.nextElementSibling;
+          var fo = S.flowsOpen || (S.flowsOpen = {}), was = t.getAttribute('aria-expanded') === 'true';
           fo[v] = !was; t.setAttribute('aria-expanded', was ? 'false' : 'true');
-          if (grp) {
-            if (was) { grp.style.maxHeight = grp.scrollHeight + 'px'; void grp.offsetHeight; grp.style.maxHeight = '0px'; grp.setAttribute('inert', ''); }
-            else { grp.removeAttribute('inert'); grp.style.maxHeight = grp.scrollHeight + 'px'; (function (g) { setTimeout(function () { if (g.previousElementSibling && g.previousElementSibling.getAttribute('aria-expanded') === 'true') g.style.maxHeight = 'none'; }, 320); })(grp); }
-          }
+          glide.show(t.nextElementSibling, !was);
         }
         break;
       case 'lift-go': rideLift(+v); break;
@@ -1164,13 +1410,14 @@
       case 'enter': Hud.hideStart(); break;
       case 'close': OS.selectPerson(null); break;
       case 'find': p = selected(); if (p) OS.selectPerson(p.id, { locate: true }); if (size() === 'narrow') setSheet('peek'); break;
-      case 'reports-all': S.showAll = !S.showAll; p = selected(); var el = $('hud-reports'); if (p && el) { el.outerHTML = reportsHtml(p); var b = R.body.querySelector('[data-hud="reports-all"]'); if (b) safe(function () { b.focus({ preventScroll: true }); }); } break;
+      case 'reports-all': S.showAll = !S.showAll; p = selected(); var el = $('hud-reports'); if (p && el) glide.change(el, function () { keepFocus(el, function () { el.innerHTML = reportsIn(p); }); }); break;
       case 'flow-close': S.flow = null; bus.emit('flow:closed', {}); renderBody(false); if (size() === 'narrow' && !selected()) setSheet('peek'); break;
       case 'wf-close': S.wfOpen = null; renderBody(true); break;
-      case 'hint-close': S.hintOff[state().mode || 'floor'] = 1; OS.store.set('hud.hints', S.hintOff); renderHint(); layout(); break;
+      case 'ear': putAway(v, !isAway(v)); break;
+      case 'all-away': closeMenu(true); allAway(v === '1'); break;
       case 'filter-clear': if (OS.clearFlows) OS.clearFlows(); else if (OS.setFlowFilter) OS.setFlowFilter(null); closeMenu(true); break;
       case 'filter-dept': if (OS.setFlowFilter) OS.setFlowFilter({ deptId: v }); closeMenu(true); break;
-      case 'sheet': setSheet(S.sheet === 'peek' ? 'half' : S.sheet === 'half' ? 'full' : 'peek'); break;
+      case 'sheet': setSheet(S.sheet === 'peek' ? 'half' : S.sheet === 'half' && sheetHeights().full > sheetHeights().half + 8 ? 'full' : 'peek'); break;
       case 'coach-next': startCoach(S.coach + 1); break;
       case 'coach-end': endCoach(true); break;
     }
@@ -1197,7 +1444,7 @@
       return;
     }
     if (S.menu && (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End')) {   // inside a menu the arrows move through it
-      var items = Array.prototype.slice.call(R.menu.querySelectorAll('.hud-opt:not([disabled])')), i = items.indexOf(doc.activeElement);
+      var items = Array.prototype.filter.call(R.menu.querySelectorAll('.hud-opt:not([disabled])'), vis), i = items.indexOf(doc.activeElement);
       if (items.length) { i = k === 'Home' ? 0 : k === 'End' ? items.length - 1 : (i + (k === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items[i].focus(); }
       e.preventDefault(); e.stopPropagation(); return;
     }
@@ -1209,7 +1456,7 @@
     else if (k === '?') { help(); e.preventDefault(); }
     else if ((k === 't' || k === 'T') && whoWalks()) { if (!e.repeat) shadowPicked(); e.preventDefault(); }
     else if ((k === 'r' || k === 'R') && whoWalks()) { if (!e.repeat) flowsOfPicked(); e.preventDefault(); }
-    else if ((k === 'h' || k === 'H') && state().mode === 'walk' && !doc.body.classList.contains('is-shadowing')) { setFold(!S.fold, true); e.preventDefault(); }
+    else if ((k === 'h' || k === 'H') && !shadowing()) { allAway(anyUp()); e.preventDefault(); }
   }
 
   /* ---------- events from the engine ---------- */
@@ -1220,7 +1467,8 @@
     var id = state().selectedId;
     S.sel = id != null && w.people[id] ? id : null;
     if (S.menu) closeMenu(false);
-    renderTop(); renderLegend(); renderFloors(); renderBody(false); renderFilter(); renderHint(); renderStart();
+    delete S.away.person;
+    renderTop(); renderLegend(); renderFloors(); renderBody(false); renderFilter(); renderHint(); renderStart(); syncAway();
     layout();
   }
   function bind() {
@@ -1247,7 +1495,7 @@
     bus.on('world:built', onWorld);
     bus.on('person:selected', function (m) {
       var id = m && m.id != null ? m.id : null;
-      if (id !== S.sel) { S.showAll = false; if (id != null) S.flow = null; }
+      if (id !== S.sel) { S.showAll = false; if (id != null) { S.flow = null; delete S.away.person; } }
       S.sel = id;
       var who = selected();                                   // a requested workflow stays while its department is on the card
       if (S.wfOpen && !(who && !who.outside && who.deptId === S.wfOpen.deptId)) S.wfOpen = null;
@@ -1260,9 +1508,7 @@
     bus.on('mode:changed', syncMode);
     bus.on('theme:changed', syncTheme);
     bus.on('quality:changed', function () {
-      if (S.menu !== 'quality') return;
-      R.menu.innerHTML = menuHtml('quality'); placeMenu();
-      var on = R.menu.querySelector('[aria-pressed="true"]'); if (on) safe(function () { on.focus({ preventScroll: true }); });
+      refreshMenu('quality');
     });
     bus.on('filter:changed', function () { renderFilter(); if (S.menu === 'filter') closeMenu(false); syncFlowsBtn(); layoutSoon(); });
     bus.on('filter:changed', function () {                              // the card's Highlight workflows button follows what is shown
@@ -1273,17 +1519,17 @@
     bus.on('walk:lift', function (m) { if (m && m.inside) { if (!S.liftQuiet && !S.riding) openLift(); } else { S.liftQuiet = false; closeLift(); } });
     bus.on('walk:liftask', function () { S.liftQuiet = false; if (liftOpen()) closeLift(); else openLift(); });
     ['mode:changed', 'shadow:started', 'world:built'].forEach(function (ev) { bus.on(ev, function () { closeLift(); S.liftQuiet = false; }); });
-    ['filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended'].forEach(function (ev) { bus.on(ev, function () { setTimeout(function () { renderFlowKey(); if (ev.indexOf('shadow') === 0) { renderFilter(); layoutSoon(); } }, 0); }); });
+    ['filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended'].forEach(function (ev) { bus.on(ev, function () { setTimeout(function () { renderFlowKey(); if (ev.indexOf('shadow') === 0) { renderFilter(); syncAway(); layoutSoon(); } }, 0); }); });
     bus.on('flow:clicked', function (m) {
       if (!m || !m.flow) return;
-      S.flow = m.flow; renderBody(false);
+      S.flow = m.flow; delete S.away.person; renderBody(false);
       if (size() === 'narrow' && S.sheet === 'peek') setSheet('half');
     });
     bus.on('workflow:request', function (m) {
       var w = world(), entry = w && m && w.workflows[m.wfId]; if (!entry) return;
       var deptId = m.deptId && w.deptById[m.deptId] ? m.deptId : entry.deptId, p = selected();
       var same = S.wfOpen && S.wfOpen.deptId === deptId, own = p && !p.outside && p.deptId === deptId;
-      S.wfOpen = { deptId: deptId, wfId: m.wfId };
+      S.wfOpen = { deptId: deptId, wfId: m.wfId }; delete S.away.person;
       if (mounted.wf && mounted.wf.open && (own || same) && $('hud-wf')) safe(function () { mounted.wf.open(m.wfId); });   // already on the card: open it in place
       else renderBody(false);
       if (size() === 'narrow') setSheet('full');
@@ -1303,7 +1549,7 @@
     ['shadow:started', 'shadow:ended', 'laptop:opened', 'laptop:closed'].forEach(function (ev) { bus.on(ev, function () { setTimeout(layout, 60); }); });
     ['person:selected', 'filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended', 'laptop:opened', 'laptop:closed', 'walk:state'].forEach(function (ev) { bus.on(ev, function () { setTimeout(renderWho, 0); }); });
     bus.on('walk:prompt', function (m) { S.prompt = m && m.text ? String(m.text) : null; renderPrompt(); layoutSoon(); });
-    bus.on('game:changed', function () { if (S.start) renderStart(); layoutSoon(); });
+    bus.on('game:changed', function () { if (S.start) renderStart(); setTimeout(function () { syncEar('quest'); }, 0); layoutSoon(); });
   }
 
   /* ---------- public ---------- */
@@ -1318,6 +1564,7 @@
     R.tip = doc.createElement('div'); R.tip.className = 'hud-tip panel'; R.tip.hidden = true; R.tip.setAttribute('role', 'tooltip');
     S.hintOff = OS.store.get('hud.hints', {}) || {};
     S.fold = OS.store.get('hud.walkfold', true) !== false;
+    S.away = OS.store.get('hud.away', null) || {}; S.before = OS.store.get('hud.before', null);
     S.pins = OS.store.get('hud.pins', null) || {};
     build(); root.appendChild(R.tip);
     bind();

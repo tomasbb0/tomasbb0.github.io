@@ -417,10 +417,13 @@
     }
     /* how: 'auto' (first card on render), 'asked' (opts.openWfId or handle.open), 'player' (click), 'refresh' (world rebuilt) */
     function setOpen(card, open, how) {
-      if (!card || card.classList.contains('is-open') === open) return;
-      card.classList.toggle('is-open', open);
-      card.querySelector('.wf-card__head').setAttribute('aria-expanded', open ? 'true' : 'false');
-      card.querySelector('.wf-card__body').hidden = !open;
+      var head = card && card.querySelector('.wf-card__head');
+      if (!card || (head.getAttribute('aria-expanded') === 'true') === open) return;
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      function put(on) { card.classList.toggle('is-open', on); card.querySelector('.wf-card__body').hidden = !on; }
+      // asked for by the player: the card glides to its new height (js/ui/glide.js), and what goes stays in sight until it is shut
+      if (OS.Glide && (how === 'player' || how === 'asked')) OS.Glide.change(card, function () { put(open); }, { undo: open ? null : function () { put(true); }, done: how !== 'player' ? null : function () { if (inst.dead) return; if (open) keepInView(inst, card); else settle(inst, card); } });
+      else put(open);
       if (!open) { stopReveal(card); return; }
       if (how === 'refresh') return;
       var wfId = card.getAttribute('data-wf'), key = (OS.world && OS.world.org ? OS.world.org.id : '') + '|' + wfId;
@@ -447,10 +450,9 @@
     inst.on(inst.root, 'click', function (e) {
       var head = e.target.closest('.wf-card__head');
       if (head && inst.root.contains(head)) {
-        var card = head.closest('.wf-card'), open = !card.classList.contains('is-open');
+        var card = head.closest('.wf-card'), open = head.getAttribute('aria-expanded') !== 'true';
         setOpen(card, open, 'player');
-        if (open) keepInView(inst, card);
-        else settle(inst, card);
+        if (!OS.Glide) { if (open) keepInView(inst, card); else settle(inst, card); }
         return;
       }
       var map = e.target.closest('[data-wf-map]');
@@ -474,7 +476,7 @@
     /* a rebuilt world has new people: redraw in place, keep what was open, announce nothing */
     inst.off.push(OS.bus.on('world:built', function () {
       if (inst.dead) return;
-      var open = [].map.call(inst.root.querySelectorAll('.wf-card.is-open'), function (c) { return c.getAttribute('data-wf'); });
+      var open = [].map.call(inst.root.querySelectorAll('.wf-card__head[aria-expanded="true"]'), function (h) { return h.closest('.wf-card').getAttribute('data-wf'); });
       draw(open, 'refresh');
     }));
 
@@ -989,7 +991,7 @@
   /* after the player shuts a card whose header was pinned, the card starts above the view: bring it back */
   function settle(inst, card) {
     var sc = scrollerOf(inst.container);
-    if (sc && card.getBoundingClientRect().top < sc.getBoundingClientRect().top) scrollToCard(inst, card, false, false);
+    if (sc && card.getBoundingClientRect().top < sc.getBoundingClientRect().top) scrollToCard(inst, card, true, false);
   }
   /* after the player opens a card, make sure the before and after visual is on screen */
   function keepInView(inst, card) {

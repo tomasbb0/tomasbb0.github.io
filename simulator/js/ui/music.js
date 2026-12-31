@@ -1215,7 +1215,8 @@
     U.layer.hidden = true;
     U.layer.innerHTML = h;
     if (OS.Voice && OS.Voice.chooser) OS.Voice.chooser(U.layer.querySelector('.mu-voice'));
-    U.pop = U.layer.querySelector('.mu-pop');
+    U.pop = U.layer.querySelector('.mu-pop'); U.scrim = U.layer.querySelector('.mu-scrim');
+    U.pop.hidden = U.scrim.hidden = true;
     U.layer.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-mu]') : null, a;
       if (!t) return;
@@ -1246,6 +1247,12 @@
     });
   }
 
+  /* opening and shutting glide where js/ui/glide.js is loaded */
+  function glide(el, on, o) {
+    o = o || {};
+    if (OS.Glide) { OS.Glide.show(el, on, o); return; }
+    el.hidden = !on; if (on && o.fill) o.fill(); if (o.done) o.done();
+  }
   function openPop() {
     if (U.open || !U.root) return;
     if (!U.layer) buildPop();
@@ -1254,13 +1261,17 @@
     U.open = true;
     U.layer.hidden = false;
     U.btn.setAttribute('aria-expanded', 'true');
-    paint(); place();
-    try { U.pop.querySelector('.mu-play').focus({ preventScroll: true }); } catch (e) { /* no focus */ }
+    glide(U.scrim, true, { fade: true });
+    glide(U.pop, true, { fill: function () {
+      paint(); place();
+      try { U.pop.querySelector('.mu-play').focus({ preventScroll: true }); } catch (e) { /* no focus */ }
+    } });
   }
   function closePop(refocus) {
     if (!U.open) return;
     U.open = false;
-    U.layer.hidden = true;
+    glide(U.scrim, false, { fade: true });
+    glide(U.pop, false, { done: function () { if (!U.open) U.layer.hidden = true; } });
     U.btn.setAttribute('aria-expanded', 'false');
     if (refocus) { try { U.btn.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
     paint();
@@ -1311,10 +1322,9 @@
     U.btn.setAttribute('aria-label', st === 'on' ? 'Music is on: ' + T.name + '. Open the music controls' : st === 'wait' ? 'Click to turn music on' : S.none ? 'Music is not available in this browser' : 'Music is off. Open the music controls');
     U.btn.title = st === 'wait' ? 'Click to turn music on' : 'Music' + (U.keys ? ' (M)' : '');
     hint = S.blocked && !U.open;
-    if (hint !== !U.hint.hidden) {
-      U.hint.hidden = !hint;
-      if (hint && U.hint.parentNode !== doc.body) doc.body.appendChild(U.hint);
-      if (hint) place();
+    if (hint !== !!U.hintOn) {
+      U.hintOn = hint;
+      glide(U.hint, hint, { fill: function () { if (U.hint.parentNode !== doc.body) doc.body.appendChild(U.hint); place(); } });
     }
     if (!U.layer) return;
     U.layer.setAttribute('data-state', st);
@@ -1326,7 +1336,7 @@
     q.innerHTML = ico(st === 'on' ? 'pause' : 'play', 16) + '<span>' + (st === 'on' ? 'Pause' : 'Play') + '</span>';
     q.setAttribute('aria-label', st === 'on' ? 'Pause the music' : 'Play ' + T.name);
     q.disabled = S.none;
-    U.layer.querySelector('.mu-wait').hidden = st !== 'wait';
+    glide(U.layer.querySelector('.mu-wait'), st === 'wait');
     q = U.layer.querySelectorAll('.mu-track');
     for (i = 0; i < q.length; i++) {
       q[i].setAttribute('aria-pressed', q[i].getAttribute('data-id') === S.trackId ? 'true' : 'false');
