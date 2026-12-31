@@ -744,6 +744,7 @@
       +   (top.length ? '<ol class="at-five">' + top.map(posHtml).join('') + '</ol>' : '<p class="at-fine">No positions are loaded for this industry yet.</p>')
       + '</div></div>'
       + '<div class="at-detail__foot"><div class="at-detail__enter"><div class="kicker">Go inside. Choose a company size</div><div class="at-sizes" role="group" aria-label="Company size">' + sizeButtons(id) + '</div></div>'
+      + (OS.Buddy && OS.Buddy.available && OS.Buddy.available() ? '<button type="button" class="btn at-detail__buddy" data-buddy="' + esc(id) + '" title="Go inside with Buddy the robot: it walks you through the company, floor by floor">' + OS.Buddy.icon(20) + '<span>Tutorial: Buddy shows you round</span></button>' : '')
       + '<button type="button" class="btn at-detail__rank" data-at="rank-org">' + ico('rank') + '<span>See this industry\'s ranking</span>' + ico('arrowRight', 14) + '</button></div>';
     box.hidden = false;
     if (scroll) box.querySelector('.at-detail__body').scrollTop = scroll;

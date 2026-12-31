@@ -112,13 +112,13 @@
     if (kind === 'walk') { walkLimits(); if (fp) { g.pitch = OS.clamp(g.pitch * 0.3, lim.pmin, lim.pmax); g.dist = 0.05; } else { g.dist = 9.5; g.pitch = Math.max(0.42, g.pitch); } }
     OS.bus.emit('walk:state', C.walkState());
   };
-  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: document.body.classList.contains('is-shadowing') ? locked : look.on && lockFails < 3, locked: locked }; };      // mouseLook is what the menu shows: not on where the browser keeps the cursor
+  C.walkState = function () { return { flying: mv.fly, grounded: mv.grounded, sprint: mv.sprint, firstPerson: fp, following: follow.id, led: !!follow.obj, mouseLook: /\bis-(shadowing|buddy)\b/.test(document.body.className) ? locked : look.on && lockFails < 3, locked: locked }; };      // mouseLook is what the menu shows: not on where the browser keeps the cursor
   /* Lock mouse, one switch, on from the start and remembered. On: the mouse is captured when walking starts, on a walk key and on
      a click on the scene, and then turns the view; Esc lends the cursor until the next step. Off: the cursor stays free, dragging
      turns the view. */
   C.setMouseLook = function (on) {
     if (on) lockFails = 0;
-    if (document.body.classList.contains('is-shadowing')) { if (on) C.lockPointer('hand'); else unlock(); return; }      // in a talk the cursor is free; here it is locked for the moment only, and how walking starts stays as it was
+    if (/\bis-(shadowing|buddy)\b/.test(document.body.className)) { if (on) C.lockPointer('hand'); else unlock(); return; }      // in a talk the cursor is free; here it is locked for the moment only, and how walking starts stays as it was
     look.on = !!on; lookOff();
     OS.store.set('lockmouse', look.on);
     if (kind === 'walk' && !OS.isTouch()) { if (look.on) C.lockPointer('hand'); else unlock(); }
@@ -156,7 +156,7 @@
         // on a staircase: under the landing or the floor above the walker's head. A flight that rises towards the view would hide the
         // walker from below, so there the view goes over its upper end and stays under the next one
         var ry = OS.Building.flights(cs.H).rise, on = -1, q;
-        for (q = 1; q < cs.pts.length; q++) if (cs.pts[q].st && (climb.s > cs.len[q - 1] || on < 0)) on++;
+        for (q = 1; q < cs.pts.length; q++) if (cs.pts[q].st && (on < 0 || climb.s > (cs.len[q - 3] + cs.len[q - 2]) / 2)) on++;      // from the middle of the landing on: beside it the flight that rises towards the view stands before the walker
         lid = Rr.tile(cs.lower).y + ry * (on + ((on % 2 === 1) === (cy >= 0) ? 3 : 2)) - 0.4;
         if (s.ty + dist * sp > lid) dist = Math.min(dist, Math.max(3.4, (lid - s.ty) / sp));
       } else if (kind === 'walk' && !drop && (Rr.walkAll || Rr.guests()) && sp > 0.02) {
@@ -167,7 +167,7 @@
           if (ft.y - SLAB > s.ty + 0.15 && over(ft, s.tx, s.tz) && s.ty + dist * sp > bottom) dist = Math.min(dist, Math.max(1.3, (bottom - s.ty) / sp));
         }
       }
-      if (kind === 'walk' && Rr.ceilOn() && sp > 0.02) {                // behind outer walls there is a ceiling: the view from behind stays under it
+      if (!cs && kind === 'walk' && Rr.ceilOn() && sp > 0.02) {                // behind outer walls there is a ceiling: the view from behind stays under it
         var ut = Rr.tile(pl.tile), under = ut && ut.plan.type === 'floor' ? ut.y + clearH() - 0.25 : 0;
         if (under && s.ty > ut.y && s.ty < under + 0.2 && over(ut, s.tx, s.tz) && s.ty + dist * sp > under) { dist = Math.min(dist, Math.max(2.2, (under - s.ty) / sp)); lid = Math.min(lid, under); }      // close under it the view flattens instead of going through
       }
@@ -492,7 +492,7 @@
       var lt = OS.layout.tiles[follow.obj.tile];
       if (lt && lt.type === 'floor') { if (lt.index >= path.to) { c.self = true; c.dir = 1; } else if (lt.index <= path.from) { c.self = true; c.dir = -1; } }
     }
-    var go = manual || c.self, sp = mv.sprint ? 6.4 : 4.1;
+    var go = manual || c.self, sp = mv.sprint ? 6.4 : (!manual && follow.obj && follow.obj.pace) || 4.1;
     if (go) c.s = OS.clamp(c.s + c.dir * sp * dt, 0, path.L);
     // where that is on the staircase
     var k = 0; while (k < len.length - 2 && c.s > len[k + 1]) k++;
@@ -626,7 +626,7 @@
     else if (locked && !auto && follow.id == null && !follow.obj && mv.grounded) pl.ry = OS.dampAngle(pl.ry, s.yaw + PI, 9, dt);
     pl.moving = moved > 0.0005 && mv.grounded; pl.phase = (pl.phase || 0) + (mv.grounded ? moved * 3.4 : dt * 2);
     pl.arms = mv.grounded ? 'idle' : 'fly';
-    if (auto && moved < 0.0004 && (dx || dz)) auto = null;
+    if (auto && moved < 0.0004 && (dx || dz)) { if (wt && auto.back !== auto.i) { var cn = wt.plan.nav, ci = cn.ci(pl.x), cj = cn.cj(pl.z), si = Math.sign(cn.ci(auto.pts[auto.i][0]) - ci), sj = Math.sign(cn.cj(auto.pts[auto.i][1]) - cj), by = [[cn.cx(ci), cn.cz(cj)]]; if (si && sj) by.push(cn.open(ci, cj + sj) ? [cn.cx(ci), cn.cz(cj + sj)] : [cn.cx(ci + si), cn.cz(cj)]); auto.pts.splice.apply(auto.pts, [auto.i, 0].concat(by)); auto.back = auto.i + by.length; } else auto = null; }      // caught on a corner, in a door for example: once by way of the middle of this spot and round the corner, not across it
     if (pl.tile !== prevTile && best.plan.index !== OS.state.floor && over(best, nx, nz) && C.onFloor) C.onFloor(best.plan.index);
     if (C.onMove) C.onMove(nx, ny, nz);
 
@@ -636,7 +636,7 @@
       // stairs: walking onto a flight takes it, as stairs do; the next flight needs stepping off and on again
       var onUp = inRect(plan.stairUp, pl.x, pl.z, 0.05), onDown = !onUp && inRect(plan.stairDown, pl.x, pl.z, 0.05);
       if (stairLatch && !(stairLatch === 'up' ? onUp : onDown)) stairLatch = false;
-      if ((onUp || onDown) && !stairLatch && !mv.fly && mvz < -0.0004 && OS.layout.floors[plan.index + (onUp ? 1 : -1)]) { startClimb(plan, onUp, manual); return; }   // walking at the flight takes it
+      if ((onUp || onDown) && !stairLatch && !mv.fly && mvz < -0.0004 && OS.layout.floors[plan.index + (onUp ? 1 : -1)] && (!auto || inRect(onUp ? plan.stairUp : plan.stairDown, auto.pts[auto.pts.length - 1][0], auto.pts[auto.pts.length - 1][1], 0.3))) { startClimb(plan, onUp, manual); return; }   // walking at the flight takes it
       if (n > 1 && inRect(plan.lift, pl.x, pl.z, 0.4)) p = { type: 'lift', text: OS.isTouch() ? 'Lift: tap Use for the floors' : 'Lift: press E for the floors' };
       for (i = 0; i < plan.zones.length; i++) {
         var zn = plan.zones[i];
@@ -837,7 +837,7 @@
   C.capture = function () {
     return look.on && lockFails < 3 && mayLock() ? C.lockPointer('') : false;
   };
-  function mayLock() { var c = document.body.classList; return kind === 'walk' && !locked && !OS.isTouch() && !blocked() && !c.contains('is-shadowing') && !c.contains('is-laptop'); }
+  function mayLock() { var c = document.body.classList; return kind === 'walk' && !locked && !OS.isTouch() && !blocked() && !c.contains('is-shadowing') && !c.contains('is-buddy') && !c.contains('is-laptop'); }
 
   C.attach = function (cv, uiRoot) {
     canvas = cv;
@@ -847,7 +847,7 @@
     OS.bus.on('shadow:ended', function () { setTimeout(function () { OS.bus.emit('walk:state', C.walkState()); }, 0); });      // the menu shows the walking switches again
     document.addEventListener('pointerlockchange', function () {
       var was = locked; locked = document.pointerLockElement === cv; lookOff();
-      if (locked && !was && !lockHow && document.body.classList.contains('is-shadowing')) { unlock(); return; }      // granted a moment too late: a talk has begun, which needs the cursor
+      if (locked && !was && !lockHow && /\bis-(shadowing|buddy)\b/.test(document.body.className)) { unlock(); return; }      // granted a moment too late: a talk has begun, which needs the cursor
       if (locked) { lockFails = 0; clearTimeout(lockWait); } else if (was) lockLeft = performance.now();
       OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState());
     });

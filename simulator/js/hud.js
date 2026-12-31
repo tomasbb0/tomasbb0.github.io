@@ -106,6 +106,7 @@
       + '<div class="hud-bar hud-top__tools panel">'
       +   '<button type="button" class="btn btn--ghost hud-tool hud-tool--chart" id="hud-chart" data-hud="chart" title="Org chart (O)">' + ico('chart') + '<span>Org chart</span></button>'
       +   '<span class="hud-slot" id="hud-atlas"></span>'
+      +   '<span class="hud-slot" id="hud-buddy"></span>'
       +   '<div class="hud-badge" id="hud-badge"></div>'
       +   '<span class="hud-slot" id="hud-music"></span>'
       +   '<button type="button" class="btn btn--ghost btn--icon hud-tool" id="hud-quality" data-hud="menu" data-v="quality" aria-haspopup="true" aria-expanded="false" title="Speed and quality" aria-label="Speed and quality">' + ico('gauge', 18) + '</button>'
@@ -1030,6 +1031,7 @@
       });
     }
     o.top += 8; if (o.right) o.right += 8; if (o.left) o.left += 8; o.bottom += 8;
+    if (OS.Buddy && OS.Buddy.active && OS.Buddy.active()) o.bottom = Math.max(o.bottom, OS.Buddy.insets().bottom);      // the panel of the tutorial
     if (OS.Shadow && OS.Shadow.active && OS.Shadow.active() && OS.Shadow.insets) {     // the shadowing header and conversation
       var si = OS.Shadow.insets();
       o.top = Math.max(o.top, si.top || 0); o.bottom = Math.max(o.bottom, si.bottom || 0); o.right = Math.max(o.right, si.right || 0); o.left = Math.max(o.left, si.left || 0);

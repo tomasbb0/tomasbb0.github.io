@@ -397,7 +397,7 @@
   Sat.tags = function () { return items.filter(function (x) { return x.hot && x.ok && x.tOn; }).map(function (x) { return x.f.id; }); };   // for tests
   Sat.frame = function (dt, time) {
     if (!world || !packets) return;
-    if ((OS.Cam && OS.Cam.kind() === 'cine') || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; light.visible = beams.visible = false; after.length = 0; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
+    if ((OS.Cam && OS.Cam.kind() === 'cine' && !document.body.classList.contains('is-buddy-film')) || (OS.Shadow && OS.Shadow.active && OS.Shadow.active())) { faint.visible = false; hot.visible = false; packets.visible = false; light.visible = beams.visible = false; after.length = 0; return; }   // close shot at a desk, or shadowing someone on foot: no arrows
     var R = Rr(), mode = OS.state.mode, map = mode === 'map', settled = !R.moving();
     var flat = map && OS.Cam.state.pitch > 1.3, cam = R.camera.position, i, it;
     // above everything: on the satellite map, on the floor plan, and for a singled-out workflow. Elsewhere floors and furniture hide what is behind them
