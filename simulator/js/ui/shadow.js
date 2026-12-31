@@ -44,7 +44,7 @@
   function lc1(s, guard) {
     s = String(s == null ? '' : s);
     var m = /^(A|[A-Z][a-z]+(?:[-'][A-Za-z]+)*)(?=$|[\s,.;:?)\/])/.exec(s);
-    if (!m || PROPER[m[1]] || (guard && guard[m[1]])) return s;
+    if (!m || PROPER[m[1]] || (guard && guard[m[1]] && !/^(Maintenance|Operations) (request|work|plan|schedule|history|backlog|dashboard|wallboard|queue|window|order|log)/.test(s))) return s;   // the maintenance request is not the department
     return s.charAt(0).toLowerCase() + s.slice(1);
   }
   function noEnd(s) { return String(s == null ? '' : s).replace(/[\s.;,:]+$/, ''); }
@@ -74,6 +74,7 @@
   function timeWords(t) {
     if (!t || !(t.value > 0)) return '';
     var v = fmtNum(t.value), one = t.value === 1;
+    if (t.unit === 'h' && t.value < 1) return t.value === 0.5 ? 'half an hour' : Math.max(5, 5 * Math.round(t.value * 12)) + ' minutes';
     return v + ' ' + (t.unit === 'min' ? (one ? 'minute' : 'minutes') : t.unit === 'h' ? (one ? 'hour' : 'hours') : t.unit === 'days' ? (one ? 'day' : 'days') : t.unit);
   }
   function euro(v) {
@@ -161,9 +162,9 @@
      something else. ---- */
   var LEX = {}, FROM3 = { has: 'have', is: 'am', does: 'do', goes: 'go' }, THIRD = { have: 'has', be: 'is', am: 'is', do: 'does', go: 'goes' };
   /* just as often a noun: a verb only when an object follows */
-  ('account abstract address audit balance benchmark bid bill block book box brief buy call cause chair change charge chart check chock claim clean click close code comment commission control copy cost count cover credit cut demo design dig dispute document draft drive email end estimate exchange export feed figure file film fit flag flash forecast format fund grade grant grease group guard guess hand hang hire host hunt image issue kit label lack license line list load lock log machine map mark market mask match mean measure message mix model mount name note number offer order park phone photograph pin plan plant point position post price print process profile prompt query quote radio rank rate reach reconcile record refund reorder report request result return review reward round rule sample save scope score screen segment sequence service shape signal space staff stage state store supply support survey tab target test text time top trade transport trigger tour update upgrade vacuum value vary vet wheel work wrap').split(' ').forEach(function (v) { LEX[v] = 1; });
+  ('tie wake account abstract address audit balance benchmark bid bill block book box brief buy call cause chair change charge chart check chock claim clean click close code comment commission control copy cost count cover credit cut demo design dig dispute document draft drive email end estimate exchange export feed figure file film fit flag flash forecast format fund grade grant grease group guard guess hand hang hire host hunt image issue kit label lack license line list load lock log machine map mark market mask match mean measure message mix model mount name note number offer order park phone photograph pin plan plant point position post price print process profile prompt query quote radio rank rate reach reconcile record refund reorder report request result return review reward round rule sample save scope score screen segment sequence service shape signal space staff stage state store supply support survey tab target test text time top trade transport trigger tour update upgrade vacuum value vary vet wheel work wrap').split(' ').forEach(function (v) { LEX[v] = 1; });
   /* a verb wherever it follows a comma or "and" */
-  ('accept acknowledge act adapt add adjust admit advise agree align allocate allow amend analyze answer apply approve arbitrate archive argue arrange ask assemble assess assign attach automate become begin believe bring build calculate calibrate capture carry challenge chase choose circulate clarify classify clear coach collect combine come commit compare compile complete compound configure confirm connect contain convert coordinate correct counsel create crop crossmatch deburr debrief debug decide declare decline deepen defend define deliver deploy describe determine diagnose dictate direct disclose discuss dispatch divert do download draw drop edit enforce enroll enter escalate evaluate examine execute expedite explain extract fetch fill find finish fix follow forward gather generate get give go greet grow guide handle happen have hear help hold identify import improve index induce inform insert inspect instruct interpret interview investigate invite invoice join judge keep know launch lay lead learn leave let listen live locate lodge authorize look lose maintain make manage meet mentor merge miss monitor move need negotiate notify observe open operate organize outline override oversee own overpay pack pair pass paste patch pay perform pick pitch place play plug practice prepare present press prevent prioritize probe produce proofread propose protect prove publish pull push put qualify question raise read rearrange reassess reassign rebalance rebill rebook rebuild recalculate receive recertify recheck recommend reconstruct recount recover recruit redesign redline redraw reduce refer refill reforecast refresh refuel refuse register rehearse reissue reject rekey relabel release rely remain remap remove renew reopen repair repeat replace replan reply represent reproduce rerun rescan reschedule research resequence reset reshuffle resize resolve respond restart restock restore retest retouch retrain retrace retype reveal revise rework rewrite ride roll rotate route run say scan schedule scroll search see select sell send separate serve set settle shadow share shelve ship show sign simulate sit size sketch solve sort speak spend split spot spread stand start stay steer step stop strap strip structure study submit suggest summarize supervise suspect suture swap sync synthesize tag tailor take talk teach tell tender think tick tidy tighten touch trace track train transfer translate treat triage trust try tune turn type unblock uncover understand underwrite unload unlock unpack upload use validate verify visit wait walk want warn watch wear weigh welcome win wipe wire withdraw write').split(' ').forEach(function (v) { LEX[v] = 2; });
+  ('haggle develop accept acknowledge act adapt add adjust admit advise agree align allocate allow amend analyze answer apply approve arbitrate archive argue arrange ask assemble assess assign attach automate become begin believe bring build calculate calibrate capture carry challenge chase choose circulate clarify classify clear coach collect combine come commit compare compile complete compound configure confirm connect contain convert coordinate correct counsel create crop crossmatch deburr debrief debug decide declare decline deepen defend define deliver deploy describe determine diagnose dictate direct disclose discuss dispatch divert do download draw drop edit enforce enroll enter escalate evaluate examine execute expedite explain extract fetch fill find finish fix follow forward gather generate get give go greet grow guide handle happen have hear help hold identify import improve index induce inform insert inspect instruct interpret interview investigate invite invoice join judge keep know launch lay lead learn leave let listen live locate lodge authorize look lose maintain make manage meet mentor merge miss monitor move need negotiate notify observe open operate organize outline override oversee own overpay pack pair pass paste patch pay perform pick pitch place play plug practice prepare present press prevent prioritize probe produce proofread propose protect prove publish pull push put qualify question raise read rearrange reassess reassign rebalance rebill rebook rebuild recalculate receive recertify recheck recommend reconstruct recount recover recruit redesign redline redraw reduce refer refill reforecast refresh refuel refuse register rehearse reissue reject rekey relabel release rely remain remap remove renew reopen repair repeat replace replan reply represent reproduce rerun rescan reschedule research resequence reset reshuffle resize resolve respond restart restock restore retest retouch retrain retrace retype reveal revise rework rewrite ride roll rotate route run say scan schedule scroll search see select sell send separate serve set settle shadow share shelve ship show sign simulate sit size sketch solve sort speak spend split spot spread stand start stay steer step stop strap strip structure study submit suggest summarize supervise suspect suture swap sync synthesize tag tailor take talk teach tell tender think tick tidy tighten touch trace track train transfer translate treat triage trust try tune turn type unblock uncover understand underwrite unload unlock unpack upload use validate verify visit wait walk want warn watch wear weigh welcome win wipe wire withdraw write').split(' ').forEach(function (v) { LEX[v] = 2; });
   var AUX = /^(can|cannot|could|may|might|must|shall|should|will|would|did|had|was)$/, ADVERB = /^(never|also|always|often|only|still|usually|rarely|then|personally)$/;
   var MODAL = /^(can|cannot|could|may|might|must|shall|should|will|would|did|do|not|to|we|they|you|who|that|which|I|people|customers|others)$/;
   var OBJ = /^(the|a|an|any|every|each|all|both|its|it|them|their|our|my|us|me|this|that|these|those|what|which|who|whom|whose|how|whether|when|where|why|if|until|before|after|two|three|five|one|anything|everything|nothing|anyone|everyone|back)$/i;
@@ -207,7 +208,7 @@
         var rest = w.slice(i).join(' ').split(/[,;:.]/)[0];
         if (joiner === 'or' || (joiner === ',' && / or /.test(rest)) || (joiner === 'and' && w[inner - 1] === 'who' && i - 2 === inner)) { inner = i; out.push(w[i]); continue; }
       }
-      var next = bare(w[i + 1]), sure = kind === 2 || OBJ.test(next) || (i - 2 === last && joiner !== ',') || (joiner === 'and' && !next && len > 1) || (/^(and|or)$/.test(next) && LEX[base(bare(w[i + 2]))] === 2) || PHRASAL.test(v + ' ' + next);
+      var next = bare(w[i + 1]), sure = kind === 2 || (i - 1 === last && joiner === ',') || OBJ.test(next) || (i - 2 === last && joiner !== ',') || (joiner === 'and' && !next && len > 1) || (/^(and|or)$/.test(next) && LEX[base(bare(w[i + 2]))] === 2) || PHRASAL.test(v + ' ' + next);
       if (!sure) {
         if (noun || len <= 1 || !next || PREP.test(next) || /,$/.test(w[i])) { out.push(w[i]); continue; }   // "every call, chat and email": a list of nouns
         if (!LIKELY.test(v)) return '';
@@ -277,7 +278,7 @@
   /* What a product is for, where its name says so: "HappyRobot (carrier voice agents)", "Claude Opus 5.6 for report drafting" */
   function toolBit(x) {
     var m = /^(.+?) \(([^)]+)\)$/.exec(x), use = '', n = x;
-    if (m) { n = m[1]; if (/^(?:[a-z]|AI-)/.test(m[2]) && !/^(formerly|help desk|pilot)/.test(m[2])) use = m[2]; if (m[2] === 'pilot') n = 'the pilot of ' + n; }
+    if (m) { n = m[1]; if (/^(?:[a-z]|AI-)/.test(m[2]) && !/^(formerly|help desk|pilot)/.test(m[2])) use = m[2].replace(/^(\S+ \S.*) (agent|assistant|platform|tool|module)$/, '$1'); if (m[2] === 'pilot') n = 'the pilot of ' + n; }
     else if ((m = /^(.+?) (?:for|over|as|to|with) (?:the |a )?([a-z].+)$/.exec(x))) { n = m[1]; use = / for /.test(x) ? m[2] : ''; }
     return { n: n.replace(/^(\S+\.ai) (AI .+)$/, '$2 from $1'), use: use };
   }
@@ -318,7 +319,7 @@
   /* a task without its placeholders: "Negotiating a settlement on claim CL-{n}" -> "Negotiating a settlement", '' when that leaves nothing to say */
   function plainTask(t) {
     t = noEnd(t); if (t.indexOf('{') < 0) return t;
-    var s = t.replace(/:\s*\{.*$/, '').replace(/,?\s+(on|for|of|from|to|at|with|in)\s+(?:(?:[a-z]+\s+){0,2})(?:[A-Z]{1,5}-)?\{\w+\}%?(?=$|\s+(?:on|for|of|from|to|at|with|in|and|before|after|against|between|into|under|over|above|by|that|who|the)\b|,)/g, '');
+    var s = t.replace(/:\s*\{.*$/, '').replace(/,?\s+(?:(?:starting|ordered)\s+)?(on|for|of|from|to|at|with|in)\s+(?:(?:[a-z]+\s+){0,2})(?:[A-Z]{1,5}-)?\{\w+\}%?(?=$|\s+(?:on|for|of|from|to|at|with|in|and|before|after|against|between|into|under|over|above|by|that|who|the)\b|,)/g, '');
     return s.indexOf('{') >= 0 || s.split(' ').length < 3 || /\b(due|by|is|are|the|a|an|and its .*|and their .*)$/.test(s) ? '' : s;
   }
   /* a task as a verb phrase in the base form: "Reviewing the chart and calling the ward" -> "review the chart and call the ward" */
@@ -342,7 +343,7 @@
   function kindOfWhat(t) {
     var w = String(t || '').split(' '), det = /^(The|A|An|Another|One|Two|Each|Every|This)$/.test(w[0]), sure = true, i;
     if (/^(Asks|Confirms|Warns|Shows|Answers) (for|to|that|on)\b/.test(t) && !/^Answers (to|that|on)\b/.test(t)) return /^Shows/.test(t) ? 'it' : 'does';
-    if (/^Approves, /.test(t)) return 'does';
+    if (/^Approves, |^(Starts|Admits|Aligns|Books|Returns|Bills|Blocks|Stops|Holds|Takes|Names) (the|a|an) |^Claims the money |^Reports (a|an|the) |^Reports that (?!(?:show|list|say|match|do|need|are|were|have|come|go)\b)/.test(t)) return 'does';
     if (PERSONAL.test(t)) return 'does';
     if (IMPERSONAL.test(t)) return 'it';
     if (WHAT_WH.test(t)) return 'asks';
@@ -375,6 +376,9 @@
     return (stemCache[t] = o);
   }
   /* how much two texts have in common: 1 for every telling word they share, a little for the dull ones ("request", "report") */
+  /* the same for a tool and a task: words half the house uses ("patient", "client", "store") only count together with another one */
+  var HOUSEWORD = {}; 'patient call data design research court regulator client insurer product business bank account sales store customer claim carrier machine phone payment rental firm weekly monthly candidate company site audit booking opening stock location quality'.split(' ').forEach(function (w) { HOUSEWORD[stem(w)] = 1; });
+  function fitsTool(task, tool) { var x = stems(task), y = stems(tool), n = 0; for (var k in x) if (y[k]) n += DULL[k] ? 0.2 : HOUSEWORD[k] ? 0.5 : 1; return n; }
   function shared(a, b) { var x = stems(a), y = stems(b), n = 0; for (var k in x) if (y[k]) n += DULL[k] ? 0.2 : 1; return n; }
 
   /* a stable voice: the same person picks the same phrasing every time, and never the same lead-in twice running */
@@ -416,7 +420,7 @@
   var corpora = {};
   function commonWords(org) {
     if (corpora[org.id]) return corpora[org.id];
-    var set = {}, eat = function (t) { String(t || '').replace(/\b[a-z][a-z-]{2,}\b/g, function (w) { set[w] = 1; return w; }); };
+    var set = { maintenance: 1, operations: 1 }, eat = function (t) { String(t || '').replace(/\b[a-z][a-z-]{2,}\b/g, function (w) { set[w] = 1; return w; }); };
     (org.departments || []).forEach(function (d) {
       eat(d.purpose); (d.roles || []).forEach(function (r) { (r.tasks || []).forEach(eat); });
       (d.workflows || []).forEach(function (w) { eat(w.trigger); eat(w.manual && w.manual.pain); ((w.manual && w.manual.steps) || []).forEach(eat); eat(w.ai && w.ai.summary); (w.flows || []).forEach(function (f) { eat(f.what); eat(f.doc); }); });
@@ -487,7 +491,7 @@
   /* the way back at the end of the tour */
   var BACK = { callcenter: 'the queue', control: 'the wall', trading: 'the prices', branch: 'the counter', ward: 'my beds', clinic: 'the bays', lab: 'the bench', factory: 'the machines', warehouse: 'the aisles', dock: 'the doors', lot: 'the cars', garage: 'the lifts', store: 'the customers', engineering: 'the screens', studio: 'the boards', legal: 'the files' };
   /* verbs that say what a manager decides, and openings that every manager could use */
-  var DECIDES = /^(decide|approve|sign|set|spread|rule|check|coach|choose|assign|balance|review|release|plan|take|confirm|clear|unblock|hand)\b/, HOLLOW = /^(run|lead|manage|head|own|direct|supervise|oversee|look after|am (?:responsible|accountable|in charge|the)|answer (?:to|for))\b[^:]{0,60}$/;
+  var DECIDES = /^(decide|approve|sign|set|spread|rule|check|coach|choose|assign|balance|review|release|plan|take|confirm|clear|unblock|hand)\b/, HOLLOW = /^(run|lead|manage|head|own|direct|supervise|oversee|look after|am (?:responsible|accountable|in charge|the|an? (?:graduate|trainee|intern|student))|answer (?:to|for))\b[^:]{0,60}$/;
 
   /* ---------------------------------------------------------------------------------------------------- */
   Shadow.buildScript = function (person, world, visit) {
@@ -521,14 +525,15 @@
     /* "Handheld scanner (Manhattan Active WM)" is read aloud as "Handheld scanner for Manhattan Active WM" */
     function spoken(t) { return String(t).replace(/\s*\(([^)]*)\)/g, function (m, x) { return /^(pilot|beta|preview)$/i.test(x) ? ', still a ' + x : ' for ' + lc1(x, guard); }); }
     /* a tool in a sentence: descriptions take "the", product names stand alone */
-    var TOOLWORD = /^(Applicant|Catastrophe|Claims|Competency|Competitor|Customs|Demurrage|Document|Engineering|Guided|Handheld|Incident|Label|License|Marketing|Navigation|Online|Printed|Project|Register|Remote|Returns|Scale|Shared|Site|Softphone|Sprint|Tablet|Telephony|Throughput|Transport)$/;
+    var TOOLWORD = /^(Action|Length|Ad|Aged|Airline|Calibration|Close|Device|Dictation|Flow|Headcount|Inbound|Integration|Knowledge|Laptop|Minutes|Monitoring|Postmortems|Pricing|Reconciliation|Reconciliations|Record|Roadmap|Tagging|Underwriting|Virtual|Web|Wiring|Applicant|Catastrophe|Claims|Competency|Competitor|Customs|Demurrage|Document|Engineering|Guided|Handheld|Incident|Label|License|Marketing|Navigation|Online|Printed|Project|Register|Remote|Returns|Scale|Shared|Site|Softphone|Sprint|Tablet|Telephony|Throughput|Transport)$/;
     function theTool(t) {
       var bareName = String(t).replace(/\s*\(.*$/, ''), w = bareName.split(' '), head = bareName.replace(/ (?:in|with|for|by|of|over|from|on) .*$/, '').split(' ');
       if (/^(Softphone|Pager|Microscope|Runbooks|Phone|Register|Terminal)$/.test(bareName)) return 'the ' + bareName.toLowerCase();
       /* "Desk phone", "Parts catalog", "Action tracker in Excel": a description, not a product */
-      if (head.length > 1 && !/^(Linear|Swift|Word|Teams|Epic|Harvey|Notion|Slack|Loop|Raft|Highway|Gong|Ramp|Clay|Close|Front)$/.test(w[0]) && (TOOLWORD.test(w[0]) || (!guard[w[0]] && !PROPER[w[0]] && /^[A-Z][a-z]+$/.test(w[0]) && common[w[0].toLowerCase()])) && !/[A-Z0-9]/.test(head.slice(1).join('')))
+      if ((head.length > 1 || (w.length > 1 && TOOLWORD.test(w[0]))) && !/^(Linear|Swift|Word|Teams|Epic|Harvey|Notion|Slack|Loop|Raft|Highway|Gong|Ramp|Clay|Front)$/.test(w[0]) && (TOOLWORD.test(w[0]) || /^[A-Z][a-z]*(?:-[a-z]+)+$/.test(w[0]) || (!guard[w[0]] && !PROPER[w[0]] && /^[A-Z][a-z]+$/.test(w[0]) && common[w[0].toLowerCase()])) && !/[A-Z0-9]/.test(head.slice(1).join('')))
         return (/(messaging|analytics|search|monitoring|access|software|scheduling|reporting|triage)$/.test(head[head.length - 1]) ? '' : 'the ') + bareName.charAt(0).toLowerCase() + bareName.slice(1);
-      if (w.length < 2 || !/^(screen|portal|dashboard|system|queue|viewer|machine|tablet|checklist|calendar|board|tool|app|console|terminal|scanner|workbench|library|database|inbox|tracker|planner|register|log|folder|drive|site|model|workbook|sheet|spreadsheet|templates|files|reports|report|lookup|softphone|handheld|intake|module|platform|workspace|notebook|editor|feed|map|monitor|panel|list|schedule|plan|scorecards|station|unit|reader|printer|radio|display|cabinet|calculator|roster|chart|wallboard)$/.test(w[w.length - 1])) return spoken(t);
+      var kind = /^(screen|portal|dashboard|system|queue|viewer|machine|tablet|checklist|calendar|board|tool|app|console|terminal|scanner|workbench|library|database|inbox|tracker|planner|register|log|folder|drive|site|model|workbook|sheet|spreadsheet|templates|files|reports|report|lookup|softphone|handheld|intake|module|platform|workspace|notebook|editor|feed|map|monitor|panel|list|schedule|plan|scorecards|station|unit|reader|printer|radio|display|cabinet|calculator|roster|chart|wallboard|template|builder|center|roadmap|forecast|guide|ranking|sample|room|microphone|assistant|clearinghouse|view|pipeline|environment|helpdesk|base)$/;
+      if (w.length < 2 || !(kind.test(w[w.length - 1]) || kind.test(head[head.length - 1])) || /^(PowerPoint|Word|Excel|Outlook|Teams) with /.test(bareName)) return spoken(t);
       var plain = TOOLWORD.test(w[0]) || !guard[w[0]] && !PROPER[w[0]] && /^[A-Z][a-z]+$/.test(w[0]) && common[w[0].toLowerCase()] && !/[A-Z0-9]/.test(w.slice(1).join(''));
       return 'the ' + (plain ? bareName.charAt(0).toLowerCase() + bareName.slice(1) : bareName);
     }
@@ -569,7 +574,7 @@
     function only(roleId) { return !!world.roles[roleId] && world.roles[roleId].people.length === 1; }
     /* A full name, and what I call that person afterwards: the first name, unless I have already spoken of somebody else with the same one */
     function full(q) { var f = q.first || String(q.name).split(' ')[0]; return q.name === f + ' ' + f ? f : q.name; }
-    var pend = {}, met = {}, owner = {}, second = {}; owner[first] = person.id;      // met: who has been introduced in this topic
+    var pend = {}, met = {}, shownOne = false, owner = {}, second = {}; owner[first] = person.id;      // met: who has been introduced in this topic
     function fn(q) {                                                  // "Vasco", and "the other Vasco" once both have been introduced
       var f = q.first || String(q.name).split(' ')[0]; if (owner[f] == null) owner[f] = q.id; if (owner[f] === q.id) return f;
       if (second[f] == null) second[f] = q.id; return second[f] === q.id && met[q.id] ? 'the other ' + f : full(q);
@@ -646,11 +651,11 @@
       told[best.key] = 1; return best.vp;
     }
     /* one of somebody's tasks, as an activity: "auditing five closed files for payment accuracy" */
-    function chore(q, hint, need) {
+    function chore(q, hint, need, tool) {
       var best = null;
       (q.tasks || []).forEach(function (t, i) {
         var key = q.roleId + '|' + t, s = told[key] ? '' : plainTask(t); if (!s || s.length > 110) return;
-        var hit = shared(s, hint || ''), score = hit - i * 0.05; if (hit >= (need || 0) && (!best || score > best.score)) best = { key: key, text: toMe(lcv(s)), score: score };
+        var hit = tool ? fitsTool(s, hint) : shared(s, hint || ''), score = hit - i * 0.05; if (hit >= (need || 0) && (!best || score > best.score)) best = { key: key, text: toMe(lcv(s)), score: score };
       });
       if (!best) return '';
       told[best.key] = 1; return best.text;
@@ -667,9 +672,10 @@
     /* somebody new in the talk, with what they do: "Katya Young, a Nursing Assistant, takes the vital signs." or in two sentences */
     function present(q, where, hint, intro) {
       var f = fact(q, hint), c = f || q.roleId === me ? '' : chore(q, hint), who = full(q) + ', ' + titled(q) + where, one = who + ', ' + f + '.', n;
+      var firstOne = !shownOne; shownOne = true;
       fn(q); met[q.id] = 1; n = fn(q);
       if (f && one.length < 200 && !intro) return one;
-      return (intro || V.pick('meetq', ['Then there is ', 'And there is ', 'I also work with '])) + who + '.' + (f ? ' ' + uc1(n) + ' ' + f + '.' : c ? ' ' + choreOf(q, c, n) : '');
+      return (intro || (firstOne ? V.pick('meet1', ['First there is ', 'I will start with ']) : V.pick('meetq', ['Then there is ', 'And there is ', 'I also work with ']))) + who + '.' + (f ? ' ' + uc1(n) + ' ' + f + '.' : c ? ' ' + choreOf(q, c, n) : '');
     }
     /* a line of somebody's day that names people like me: "Elena ends with the team managers on leakage audit findings" */
     function dayWithMe(q) {
@@ -726,6 +732,7 @@
       var N = uc1(n), them = f.out ? n : 'me', m = ADDRESSED.exec(w), s, there = entity(f.ref).title;
       if (m) return (f.out ? 'I ' + FROM3[lcv(m[1])] : N + ' ' + lcv(m[1])) + ' ' + them + ' ' + m[3] + ' ' + (/ team$|^[a-z]+$/i.test(m[2]) && / team$/i.test(m[2]) ? m[4].replace(/^its\b/, f.out ? 'their' : 'our') : m[4]);
       if (/^Asks (whether|if|for|which|what|how|why|when|where|who)\b/.test(w)) return (f.out ? 'I ask ' : N + ' asks ') + them + ' ' + w.slice(5);
+      if ((m = /^Reports (that .+)$/.exec(w)) && k === 'does') return (f.out ? 'I tell ' : N + ' tells ') + them + ' ' + m[1];      // told to somebody, not reported
       if (k === 'does') { s = f.out ? says1(lcv(w)) : lcv(w); return !s ? '' : (f.out ? 'I ' : N + ' ') + s; }
       if (k === 'asks') return (f.out ? 'I tell ' : N + ' tells ') + them + ' ' + L(w);
       /* "The emergency nurse tells the ward nurse what was done": the two of them are the one who sends it and the one who gets it */
@@ -744,7 +751,7 @@
       var own = spokenWhat(f, w, k, n), echo = shared(w.split(' ')[0], f.doc) > 0, art0 = /^(The|A|An) /.test(w);
       function join(head) { return head + (k === 'loose' || w.indexOf(': ') > 0 || (head + w).length > 205 ? '. ' + uc1(w) : ': ' + L(w)) + '.'; }
       if (own) {
-        if (k === 'does' && f.out && !ADDRESSED.test(w) && !/^Asks /.test(w) && !outsider(f.ref) && shared(entity(f.ref).title, w) <= 0) return V.pick('outDoes', [own + '. ' + N + ' gets that from me as ' + D + '.', 'With ' + D + ' ' + own + '. It goes to ' + n + '.', N + ' gets ' + D + ' from me. In ' + (many ? 'them' : 'it') + ' ' + own + '.']);
+        if (k === 'does' && f.out && !ADDRESSED.test(w) && !/^(Asks|Reports) /.test(w) && !outsider(f.ref) && shared(entity(f.ref).title, w) <= 0) return V.pick('outDoes', [own + '. ' + N + ' gets that from me as ' + D + '.', 'With ' + D + ' ' + own + '. It goes to ' + n + '.', N + ' gets ' + D + ' from me. In ' + (many ? 'them' : 'it') + ' ' + own + '.']);
         return V.pick(f.out ? 'ownOut' : 'ownIn', [own + '. ' + them + D + '.', 'With ' + D + (f.out ? ' ' : ', ') + (f.out ? own : lcn(own, n)) + '.', uc1(D) + be + ' how ' + (f.out ? own : lcn(own, n)) + '.'].slice(0, echo || k === 'sentence' ? 1 : 3));
       }
       if (k === 'does') return N + ' gets ' + D + ' from me. ' + (many ? 'They ' : 'It ') + lcv(w) + '.';
@@ -786,6 +793,7 @@
       var a = other(f.from), b = other(f.to), w = noEnd(f.what), k = kindOfWhat(w);
       if (k === 'asks' && w.length < 110) return a + ' tells ' + b + ' ' + L(w);
       var ad = ADDRESSED.exec(w); if (ad && w.length < 120) return a + ' ' + lcv(ad[1]) + ' ' + b + ' ' + ad[3] + ' ' + ad[4];
+      if (k === 'does' && w.length < 120 && /^Reports that /.test(w)) return a + ' tells ' + b + ' ' + w.slice(8);
       if (k === 'does' && w.length < 120) return a + ' ' + (/^Asks (whether|if|for|which|what|how|why|when|where|who)\b/.test(w) ? 'asks ' + b + ' ' + w.slice(5) : lcv(w));
       if (k === 'sentence' && w.length < 120 && outsider(f.from)) return L(w);
       return a + ' gives ' + b + ' the ' + L(f.doc);
@@ -887,7 +895,7 @@
     places.lead = lead ? lead.id : null;
 
     /* ---- building blocks ---- */
-    function topic(id, label, kicker) { met = {}; pend = {}; return { id: id, label: label, kicker: kicker, auto: [], ask: [], beats: [], resume: '', sections: {} }; }
+    function topic(id, label, kicker) { met = {}; pend = {}; shownOne = false; return { id: id, label: label, kicker: kicker, auto: [], ask: [], beats: [], resume: '', sections: {} }; }
     function B(text, o) {
       var parts = pack(clean(commas(text)), 210), out = [];
       parts.forEach(function (t, i) {
@@ -917,7 +925,8 @@
     /* how many people hold each job in a list of people: "six claims adjusters, three senior claims adjusters and two others" */
     function rollWithMe(ids) {
       var same = ids.filter(function (id) { return id !== person.id && P[id].roleId === me; }).length, rest = ids.filter(function (id) { return P[id].roleId !== me; }).map(function (id) { return P[id]; });
-      return (same ? 'me and ' + (same === 1 ? 'one other ' + lowerName(title) : num(same) + ' other ' + lowerName(plural(title))) : 'me') + (rest.length ? (/ and |, /.test(roll(rest)) ? ', ' : ' and ') + roll(rest) : '');
+      var kinds = rest.filter(function (q, i) { return rest.findIndex(function (o) { return o.roleId === q.roleId; }) === i; }).length;
+      return (same ? 'me and ' + (same === 1 ? 'one other ' + lowerName(title) : num(same) + ' other ' + lowerName(plural(title))) : 'me') + (rest.length ? (kinds > 1 ? ', ' : / and /.test(roll(rest)) ? ', and ' : ' and ') + roll(rest) : '');
     }
     function roll(list0, max, byRank) {
       var by = {}, keys = [], rest = 0;
@@ -973,7 +982,7 @@
       /* below me, or beside me */
       var n = reports.length;
       if (n > 1) add(t, person.isLead && reports.every(function (q) { return q.roleId === me; }) ? 'I lead a group of ' + num(n) + ', all of them ' + lowerName(plural(title)) + ' like me.'
-        : uc1(num(n)) + ' people report to me directly: ' + roll(reports) + '.' + (nUnder > n + 2 ? ' ' + V.pick('reptot', ['Counting their teams, I am responsible for ' + nUnder + ' people.', 'With the people under them, that makes ' + nUnder + '.']) : ''));
+        : (reports.every(function (q) { return q.roleId === reports[0].roleId; }) ? uc1(num(n)) + ' ' + lowerName(plural(reports[0].title)) + ' report to me directly.' : uc1(num(n)) + ' people report to me directly: ' + roll(reports) + '.') + (nUnder > n + 2 ? ' ' + V.pick('reptot', ['Counting their teams, I am responsible for ' + nUnder + ' people.', 'With the people under them, that makes ' + nUnder + '.']) : ''));
       else if (n === 1) add(t, 'One person reports to me, ' + full(reports[0]) + ', ' + titled(reports[0]) + '. ' + about(reports[0], title, fn(reports[0])));
       else if (mgr && mgr.reports.length > 1 && mgr.roleId !== me) add(t, V.pick('besides', ['Under ' + fn(mgr) + ' we are ' + num(mgr.reports.length) + ': ', uc1(fn(mgr)) + ' has ' + num(mgr.reports.length) + ' of us: ']) + rollWithMe(mgr.reports) + '.');
       else add(t, 'Nobody reports to me.');
@@ -1080,7 +1089,7 @@
       if (!withNames) {
         var a0 = by.doer.concat(by.boss, by.exec, by.link)[0], o1 = by.doer.length - 1, extra = [];
         if (!a0) return by.near.length ? 'I do none of the mapped workflows myself, but I sit right next to ' + names(by.near, 2) + '.' : 'None of the mapped workflows is mine. I am a stop on the way in ' + names(by.touch, 2) + '.';
-        out.push(a0.stand === 'doer' ? V.pick('shd', ['The work you will see most is ' + a0.label, 'My own work is ' + a0.label, 'What I spend my hours on is ' + a0.label]) + (o1 > 0 ? ' and ' + num(o1) + ' more' : '')
+        out.push(a0.stand === 'doer' ? V.pick('shd', ['The work you will see most is ' + a0.label, 'My own work is ' + a0.label, 'What I spend my hours on is ' + a0.label]) + (o1 > 0 ? ', and ' + num(o1) + ' more' : '')
           : a0.stand === 'boss' ? (person.isHead ? 'My department runs ' : 'My team does ') + (by.boss.length === 1 ? a0.label : num(by.boss.length) + ' workflows, and ' + a0.label + ' takes the most hours')
             : a0.stand === 'exec' ? (by.exec.length === 1 ? 'What runs below me is ' + a0.label : uc1(num(by.exec.length)) + ' workflows run in departments that report to me, ' + a0.label + ' among them') : 'What I have a hand in is ' + names(by.link, 2));
         if (a0.stand === 'doer' && by.boss.length) extra.push('my team does ' + num(by.boss.length) + (by.boss.length === 1 ? ' more' : ' others'));
@@ -1092,7 +1101,7 @@
       if (by.boss.length) out.push((person.isHead ? 'My department runs ' : 'My team does ') + (by.boss.length === 1 ? 'one: ' : C(by.boss) + ': ') + names(by.boss) + '.');
       if (by.exec.length) out.push((by.exec.length === 1 ? 'One runs' : uc1(C(by.exec)) + ' run') + ' in departments that report to me: ' + names(by.exec) + '.');
       if (ours.length) out.push((by.link.length ? 'In ' + theDept(dept.name) + ' I also have a part in ' : 'Next to me in ' + theDept(dept.name) + ' there ' + (ours.length === 1 ? 'is ' : 'are ')) + names(by.link.length ? by.link : ours) + '.');
-      if (by.touch.length) out.push('And I touch ' + (by.touch.length === 1 ? 'one' : C(by.touch)) + ' that ' + (by.touch.length === 1 ? 'belongs' : 'belong') + ' to other departments: ' + names(by.touch) + '.');
+      if (by.touch.length) out.push('And I touch ' + (by.touch.length === 1 ? 'one' : C(by.touch)) + ' that ' + (by.touch.length === 1 ? 'belongs' : 'belong') + (by.touch.length === 1 ? ' to another department: ' : ' to other departments: ') + names(by.touch) + '.');
       return out.join(' ');
     }
     WRITE.laptop = function () {
@@ -1111,7 +1120,7 @@
       else if (tl.length === 1) add(t, (hands ? 'One thing is with me all day: ' : 'One thing is open all day: ') + theTool(tl[0]) + '.', { at: 'laptop' });
       else add(t, hands ? 'Most of what I do never touches a screen.' : 'Everything I do passes through this screen sooner or later.', { at: 'laptop' });
       /* what I use them for, where a task of mine names the same thing */
-      tl.forEach(function (x) { if (said > 1) return; var c = chore(person, x, 1), tn = theTool(x); if (c && c.toLowerCase().indexOf(tn.toLowerCase()) >= 0) { c = c.replace(new RegExp(' (?:on|in|with|against|from|into|through) ' + esc0(tn) + '(?=$| )', 'i'), ''); if (c.toLowerCase().indexOf(tn.toLowerCase()) >= 0) c = ''; } if (c) { said++; add(t, V.pick('toolFor', [uc1(theTool(x)) + (isMany(theTool(x)) ? ' are' : ' is') + ' for ' + c + '.', 'I need ' + theTool(x) + ' for ' + c + '.', 'If you see me in ' + theTool(x) + ', I am ' + c + '.'].slice(/s$/.test(theTool(x)) && !/s$/.test(theTool(x).split(' ')[0]) ? 0 : /s$/.test(theTool(x)) ? 1 : 0, hands ? 2 : 3)), { at: 'laptop' }); } });
+      tl.forEach(function (x) { if (said > 1) return; var c = chore(person, x, 1, true), tn = theTool(x); if (c && c.toLowerCase().indexOf(tn.toLowerCase()) >= 0) { c = c.replace(new RegExp(' (?:on|in|with|against|from|into|through) ' + esc0(tn) + '(?=$| )', 'i'), ''); if (c.toLowerCase().indexOf(tn.toLowerCase()) >= 0) c = ''; } if (c) { said++; add(t, V.pick('toolFor', [uc1(theTool(x)) + (isMany(theTool(x)) ? ' are' : ' is') + ' for ' + c + '.', 'I need ' + theTool(x) + ' for ' + c + '.', 'If you see me in ' + theTool(x) + ', I am ' + c + '.'].slice(/s$/.test(theTool(x)) && !/s$/.test(theTool(x).split(' ')[0]) ? 0 : /s$/.test(theTool(x)) ? 1 : 0, hands || /\b(tablet|handheld|scanner|phone|radio|microphone|camera|meter|headset|printer|laptop|machine|monitor|reader|pager|softphone|microscope|scale|console|panel)\b/i.test(tn) ? 2 : 3)), { at: 'laptop' }); } });
       if (!said && tl.length > 1) add(t, V.pick('tool1', hands ? ['The one I could not do the job without is ' + theTool(tl[0]) + '.', 'Take ' + theTool(tl[0]) + ' away and I stand still.'] : ['The one I use most is ' + theTool(tl[0]) + '.', 'Most of my time goes into ' + theTool(tl[0]) + '.']), { at: 'laptop' });
       add(t, shareLine(false), { at: 'laptop' });
       t.resume = hands ? 'Back to the work.' : 'Back to my screen.';
@@ -1119,12 +1128,12 @@
 
     /* =============================== one topic per workflow =============================== */
     /* "An adjuster receives a claim..." is "I receive a claim..." when I am that adjuster */
-    function trigger(wf) {
+    function trigger(wf, ours, mine) {
       var trig = noEnd(wf.trigger); if (!trig) return '';
       var m = /^(?:A|An|The) ((?:[a-z-]+ ){0,3}[a-z-]+) ([a-z]+s) (.+)$/.exec(trig), vp = m && FROM3[m[2]] && nameFits(m[1], title) ? says1(m[2] + ' ' + m[3]) : '';
       if (vp) return V.pick('trigMe', ['It starts when I ', 'It begins when I ']) + vp + '.';
       return /^(A|An|The)\s/.test(trig) && trig.indexOf(':') < 0 && trig.indexOf('. ') < 0
-        ? say('trig', { exec: ['It starts when ', 'The trigger: ', 'It begins when '], hands: ['It starts when ', 'My cue: '], 'new': ['It starts, that much I know by now, when ', 'It begins when ', 'It starts when '], any: ['It starts when ', 'It begins when ', 'What sets it off: ', 'It gets going when '] }) + lcv(trig) + '.'
+        ? say('trig', { exec: ['It starts when ', 'The trigger: ', 'It begins when '], hands: ['It starts when ', mine ? 'My cue: ' : 'The cue: '], 'new': ['It starts, that much I know by now, when ', 'It begins when ', 'It starts when '], any: ['It starts when ', 'It begins when ', 'What sets it off: ', 'It gets going when '] }) + lcv(ours ? asMe(trig) : trig) + '.'
         : /^(At|Every|It is|Each|Daily|Quarter end)\b/.test(trig) ? V.pick('trig2', ['When does it run? ', 'You can set your watch by it. ']) + sent(trig) : V.pick('trig3', ['It starts when ', 'It begins when ']) + L(trig) + '.';
     }
     /* the step of the manual version where a document of mine moves, -1 when the words do not say so clearly */
@@ -1227,7 +1236,7 @@
             : S === 'link' ? V.pick('relo', [uc1(c.s) + (c.many ? ' do' : ' does') + ' the steps. My part is ' + docs + '.', 'This belongs to ' + (c.s === 'my colleagues' ? 'several of us' : c.s) + '. I come in for ' + docs + '.'])
               : S === 'near' ? V.pick('reln', ['This is not my work. ' + uc1(c.s) + (c.many ? ' do' : ' does') + ' it, and none of the documents in it are mine.', uc1(c.s) + (c.many ? ' do' : ' does') + ' this one. I only see it happen.'])
                 : V.pick('relt', [uc1(deptN) + ' runs this one. My part in it is ' + docs + '.', 'This one belongs to ' + deptN + '. I touch it with ' + docs + '.', 'It is not our work, it is ' + (/s$/.test(w.deptName) ? 'that of ' + deptN : deptN + "'s") + '. ' + uc1(docs) + ' of it ' + (nf === 1 ? 'is' : 'are') + ' mine.']);
-      add(t, relLine + ' ' + trigger(wf), meta('start', 'manual', -1));
+      add(t, relLine + ' ' + trigger(wf, w.deptId === person.deptId, w.stand === 'doer'), meta('start', 'manual', -1));
 
       /* the documents that pass through my hands, told in order */
       function paper(at) { story(w).forEach(function (s) { add(t, s, meta('paper', 'manual', at)); }); }
@@ -1269,7 +1278,7 @@
         var txt = noEnd(s.text), colon = txt.indexOf(':') >= 0, line, h;
         if (s.by !== 'human') {
           txt = withThe(txt); if (S === 'doer') txt = asMe(txt);
-          var ld = i === 0 ? say('a0', { hands: ['The machine goes first: ', 'It starts without us: '], exec: ['Nobody has to start it: ', 'The first part takes no hours from anybody: ', 'No salary goes into the first part: '], any: ['The software goes first: ', 'The first part is automatic: ', 'It starts without anybody: '] }) : prev === 'human' ? V.pick('ab', ['Then the software again: ', 'After that it is automatic again: ']) : '';
+          var ld = i === 0 ? say('a0', { hands: ['The machine goes first: ', 'It starts without us: '], exec: ['Nobody has to start it: ', 'The first part takes no hours from anybody: ', 'The first part happens by itself: '], any: ['The software goes first: ', 'The first part is automatic: ', 'It starts without anybody: '] }) : prev === 'human' ? V.pick('ab', ['Then the software again: ', 'After that it is automatic again: ']) : '';
           line = ld ? (colon ? ld.replace(/: $/, '. ') + txt : ld + L(txt)) : txt;
         } else {
           h = humanStep(w, txt);
@@ -1283,7 +1292,7 @@
 
       /* the figures, and what they mean where I stand */
       var sv = wf.saving || {}, wk = weekPhrase(sv.perWeek), amt = weekAmount(sv.perWeek), each = savedHours(wf), whole = /^about [\d.]+ hours? per [a-z -]+(, averaged over [a-z -]+)?$/i.test(noEnd(sv.perWeek));
-      var pc = sv.pct ? sv.pct + ' percent less' : '', MS = mt && at && mt.unit === at.unit ? fmtNum(mt.value) : MT, fig = '';
+      var pc = sv.pct ? sv.pct + ' percent less' : '', MS = mt && at && mt.unit === at.unit && !(at.unit === 'h' && at.value < 1) ? fmtNum(mt.value) : MT, fig = '';
       if (MT && AT) fig = V.pick('fig', ['The estimate is about ' + AT + PER + ' instead of ' + MS + '.' + (pc ? ' That is ' + pc + '.' : ''), 'By estimate it drops from about ' + MS + ' to about ' + AT + PER + '.' + (pc ? ' That is ' + pc + '.' : ''), 'About ' + AT + PER + ' then, not ' + MS + '. That is an estimate' + (pc ? ', and ' + pc : '') + '.']);
       else if (pc) fig = 'By estimate that is ' + pc + ' time.';
       var gain = !wk ? '' : S === 'doer' && amt ? V.pick('svm', ['For me it would mean ' + amt + ' back.', 'I would get ' + amt + ' back.'])
@@ -1360,7 +1369,7 @@
               : 'The heaviest workflow I come near is ' + top.label + '.');
       }
       var firstAi = person.ai && person.ai.first ? noEnd(person.ai.first) : '';
-      if (firstAi) add(t, V.pick('bn3', ['If I could hand one thing to a machine tomorrow, it would be this: ', 'What I would automate first: ', 'The first thing I would give away: ']) + L(firstAi) + '.');
+      if (firstAi) add(t, V.pick('bn3', ['If I could have one thing tomorrow, it would be this: ', 'What I would automate first: ', 'What I would ask for first: ']) + L(firstAi) + '.');
       else if (top) {
         var tls = ((top.wf.ai && top.wf.ai.tools) || []).slice(0, 2).map(function (x) { return x.replace(/\s*\([^)]*\)/g, ''); });
         add(t, V.pick('bn3b', ['If I could hand one thing to a machine tomorrow, it would be that workflow.', 'That workflow is what I would automate first.']) + (tls.length ? ' The tools exist already, ' + list(tls) + ' for example.' : ''));
@@ -1461,7 +1470,7 @@
         add(t, V.pick('pay2', ['Salaries here usually come in 14 payments, so that is roughly ' + MO + ' a month before tax.', 'On the payslip that is roughly ' + MO + ' before tax, 14 times a year.', 'Paid out in the usual 14 parts, it comes to roughly ' + MO + ' each time, before tax.', 'Divide it by the usual 14 payments and you are at roughly ' + MO + ' before tax.']) + ' ' + EST);
         var below = reports.filter(function (q) { return q.salary && q.roleId !== me; })[0];
         if (mgr && mgr.salary && mgr.title !== title) add(t, V.pick('pay4', ['For comparison, the level above me, ' + ttl(mgr.title) + ', is at about ' + salaryWords(mgr.salary) + '.', 'One step up, as ' + ttl(mgr.title) + ', it would be about ' + salaryWords(mgr.salary) + '.', 'The next job up is ' + ttl(mgr.title) + ', at about ' + salaryWords(mgr.salary) + '.', 'The job above mine, ' + ttl(mgr.title) + ', pays about ' + salaryWords(mgr.salary) + '.']));
-        if (below) add(t, V.pick('pay5', ['And on my team, somebody who starts as ' + ttl(below.title) + ', is at about ' + salaryWords(below.salary) + '.', 'For the job of ' + ttl(below.title) + ', on my team, it is about ' + salaryWords(below.salary) + '.']));
+        if (below) add(t, V.pick('pay5', ['And on my team, somebody who starts as ' + ttl(below.title) + ' is at about ' + salaryWords(below.salary) + '.', 'For the job of ' + ttl(below.title) + ', on my team, it is about ' + salaryWords(below.salary) + '.']));
       } else add(t, 'I do not have a figure for my position that I would trust, so I would rather not guess.');
       t.resume = 'Back to the pay.';
     };
@@ -1474,7 +1483,7 @@
       opener(t,
         V.pick('aiA', ['You are probably wondering how much of this a machine could do.', 'Now the question everyone has: how much of my week could AI take over.']),
         share >= 28 ? V.pick('aiQ1', ['How much could AI take over? A lot, honestly.', 'More than I like to admit.']) : share <= 12 ? V.pick('aiQ2', ['Less than you might think.', 'Not as much as the headlines say.']) : V.pick('aiQ3', ['A fair share, but not the part that matters most.', 'Enough to change my week, not enough to replace it.']));
-      var firstAi = person.ai && person.ai.first ? noEnd(person.ai.first) : '', goes = firstAi ? ' ' + V.pick('ai2', ['The first thing to go would be ', 'It would start with ', 'First I would hand over ']) + L(firstAi) + '.' : '';
+      var firstAi = person.ai && person.ai.first ? noEnd(person.ai.first) : '', goes = firstAi ? ' ' + V.pick('ai2', ['It would start here: ', 'What I would ask for first: ', 'The first hours would come from this: ']) + L(firstAi) + '.' : '';
       if (hours != null) add(t, (known0 ? V.pick('ai1', ['My estimate is about ' + fmtNum(hours) + ' hours of my ' + WEEK + '-hour week. That is ' + share + ' percent.', 'I put it at about ' + fmtNum(hours) + ' hours a week, which is ' + share + ' percent of my time.'])
         : 'I have no measured figure, so take the usual one for my level: about ' + fmtNum(hours) + ' hours a week, ' + share + ' percent of the time.') + goes);
       else if (goes) add(t, goes.slice(1));
@@ -1489,7 +1498,7 @@
       if (pot && pot.valuePerPerson > 0) {
         var HR = euro(pot.hourly), VP = euro(pot.valuePerPerson), TV = euro(pot.value), HC = pot.headcount;
         var money = V.pick('ai4', ['In money: an hour of my work costs the company about ' + HR + ' with social security, so those hours are worth about ' + VP + ' a year.', 'Put a price on it. My hour costs the company about ' + HR + ' with social security, so that is about ' + VP + ' a year for one person in my seat.', 'Worth about ' + VP + ' a year, if you count my hour at what it costs with social security, about ' + HR + '.', 'My hour costs about ' + HR + ' with social security. Over a year those hours come to about ' + VP + '.']);
-        money += ' ' + (HC > 1 ? V.pick('ai5', ['At its large size ' + company + ' has ' + HC + ' people in my role, so it adds up to about ' + TV + ' a year.', 'With all ' + HC + ' of us, at the largest size of ' + company + ', it is about ' + TV + ' a year.', company + ' has up to ' + HC + ' ' + lowerName(plural(title)) + '. Together that is about ' + TV + ' a year.'])
+        money += ' ' + (HC > 1 ? V.pick('ai5', ['At its large size ' + company + ' has ' + num(HC) + ' people in my role, so it adds up to about ' + TV + ' a year.', 'With ' + (HC === 2 ? 'both' : 'all ' + num(HC)) + ' of us, at the largest size of ' + company + ', it is about ' + TV + ' a year.', company + ' has up to ' + num(HC) + ' ' + lowerName(plural(title)) + '. Together that is about ' + TV + ' a year.'])
           : V.pick('ai5b', ['I am the only one in this role, so that is the whole figure for ' + company + '.', 'There is only one of me at ' + company + ', so that is all of it.']));
         add(t, money);
         add(t, R === 'exec' || R === 'head' ? V.pick('ai6', ['It is an estimate: hours a week, times ' + ((OS.Potential && OS.Potential.WEEKS) || 46) + ' working weeks, times the loaded cost of an hour.', 'All of it is an estimate, built from hours a week, ' + ((OS.Potential && OS.Potential.WEEKS) || 46) + ' working weeks and the loaded cost of an hour.']) : '');
@@ -2087,12 +2096,58 @@
   function setMin(on, keep) {
     if (!ui) return;
     on = !!on;
-    ui.root.classList.toggle('is-min', on); ui.dock.classList.toggle('is-min', on);
+    var turn = function () { ui.root.classList.toggle('is-min', on); ui.dock.classList.toggle('is-min', on); };
+    if (keep && S && ui.dock.animate && !(OS.reducedMotion && OS.reducedMotion())) glide(turn); else { glideEnd(); turn(); }
     var label = on ? 'Show the words, the topics and the facts' : 'Fold the conversation away';
     ui.min.setAttribute('aria-expanded', on ? 'false' : 'true'); ui.min.setAttribute('aria-label', label); ui.min.title = label;
     ui.minIco.innerHTML = icon(on ? 'chevUp' : 'chevDown', 16);
     if (keep) storeSet('shadow.min', on ? 1 : 0);
     layoutSoon();
+  }
+
+  /* The fold glides (js/ui/game.js does the same with its card): both boxes go from the size they have to the size they get, the
+     controls slide to their new place, the words, topics and facts fade where they stand and are taken away at the end. The state
+     itself changes at once. A second click half way starts from what is on the screen at that moment. */
+  var GLIDE_MS = 280, GLIDE_FADE = '.sh-kick, .sh-line, .sh-opts, .sh-ask, .sh-head__facts, .sh-head__worth', GLIDE_MOVE = '.sh-dock__top, .sh-dock > .sh-prog, .sh-head__who, .sh-head__acts', gliding = null;
+  function glideLook() {
+    return [ui.head, ui.dock].map(function (box) {
+      var b = box.getBoundingClientRect(), look = { box: box, w: b.width, h: b.height, parts: [] };
+      Array.prototype.forEach.call(box.querySelectorAll(GLIDE_FADE + ', ' + GLIDE_MOVE), function (e) {
+        var r = e.getBoundingClientRect(), cs; if (r.width < 1 || r.height < 1) return;
+        cs = root.getComputedStyle(e);
+        look.parts.push({ e: e, x: r.left - b.left - box.clientLeft, y: r.top - b.top - box.clientTop, w: r.width, h: r.height, o: +cs.opacity, d: cs.display });
+      });
+      return look;
+    });
+  }
+  function glide(turn) {
+    var was = glideLook(), now, g; glideEnd(); turn(); layout(); now = glideLook();
+    g = gliding = { anims: [], kept: [], t: 0 };
+    function run(e, from, to, mid) { g.anims.push(e.animate(mid ? [from, mid, to] : [from, to], { duration: GLIDE_MS, easing: 'ease', fill: 'both' })); }
+    function same(list, e) { return list.filter(function (x) { return x.e === e; })[0]; }
+    ui.root.classList.add('is-gliding');
+    was.forEach(function (a, i) {
+      var b = now[i];
+      run(a.box, { width: a.w + 'px', height: a.h + 'px' }, { width: b.w + 'px', height: b.h + 'px' });
+      a.parts.forEach(function (p) {
+        var q = same(b.parts, p.e), st = p.e.style;
+        if (q) return run(p.e, { transform: 'translate(' + (p.x - q.x + (p.e.classList.contains('sh-head__acts') ? p.w - q.w : 0)) + 'px,' + (p.y - q.y) + 'px)', opacity: p.o }, { transform: 'none', opacity: q.o });      // the buttons of the header hold on to its right edge
+        g.kept.push({ e: p.e, css: p.e.getAttribute('style') });
+        st.display = p.d; st.position = 'absolute'; st.left = p.x + 'px'; st.top = p.y + 'px'; st.width = p.w + 'px'; st.height = p.h + 'px'; st.minHeight = '0'; st.maxHeight = 'none'; st.margin = '0';
+        run(p.e, { opacity: p.o }, { opacity: 0 }, { opacity: 0, offset: 0.5 });          // the words are gone before the controls slide over their place
+      });
+      b.parts.forEach(function (q) { if (!same(a.parts, q.e)) run(q.e, { opacity: 0 }, { opacity: q.o }, { opacity: 0, offset: 0.4 }); });
+    });
+    layout();
+    (function follow() { if (gliding !== g) return; layout(); placeBubble(); root.requestAnimationFrame(follow); })();
+    g.anims[0].onfinish = function () { if (gliding === g) glideEnd(); };
+    g.t = setTimeout(function () { if (gliding === g) glideEnd(); }, GLIDE_MS + 220);       // a tab in the background plays no animation
+  }
+  function glideEnd() {
+    var g = gliding; if (!g) return; gliding = null; clearTimeout(g.t);
+    g.anims.forEach(function (a) { a.onfinish = null; a.cancel(); });
+    g.kept.forEach(function (k) { if (k.css == null) k.e.removeAttribute('style'); else k.e.setAttribute('style', k.css); });
+    if (ui) { ui.root.classList.remove('is-gliding'); layout(); }
   }
 
   /* ---------- painting ---------- */
@@ -2171,6 +2226,7 @@
       for (var i = 0; i < parts.length; i++) { var st = t.indexOf(parts[i], at), en = st + parts[i].length; at = en; a = st; z = en; if (n < en) break; }
     }
     var shown = t.length > 110 ? Math.max(a, Math.min(n, z)) : s.phase === 'ask' ? n : z;
+    if (shown < z) shown = Math.max(shown, a + (/^\s*\S+/.exec(t.slice(a, z)) || [''])[0].length);      // it starts with the first word, never empty
     if (s.phase === 'askwait') { ui.bTyped.textContent = t; ui.bRest.textContent = ''; }
     else { ui.bTyped.textContent = t.slice(a, shown); ui.bRest.textContent = t.slice(shown, z); }
     var key = a + ':' + z + ':' + t.length;
@@ -2297,7 +2353,7 @@
   function placeBubble() {
     var s = S; if (!s || !ui) return;
     var b = ui.bubble, hidden = doc.body.classList.contains('is-laptop') || (OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen());
-    var hx = null, hy = null, seen = true;
+    var hx = null, hy = null, fy = null, seen = true;
     if (!hidden) {
       if (has('Sim', 'pos') && has('Render', 'project')) {
         var p = null; try { p = OS.Sim.pos(s.id); } catch (e) { p = null; }
@@ -2307,7 +2363,11 @@
           /* the top of the head, as js/render.js places the name label there; the bubble sits just above that label */
           var en = OS.Sim.ents && OS.Sim.ents[s.id], pose = en && en.pose, up = pose === 'lie' ? ((en && en.lieH) || 0.6) + 0.5 : pose === 'sit' ? ((en && en.seatH) || 0.46) + 1.0 : 1.82;
           var ok; try { ok = OS.Render.project(p.x, p.y + up, p.z, proj); } catch (e2) { ok = false; }
-          if (ok === false || proj.vis === false || !isFinite(proj.x) || !isFinite(proj.y)) seen = false; else { hx = proj.x; hy = proj.y - 24; }
+          if (ok === false || proj.vis === false || !isFinite(proj.x) || !isFinite(proj.y)) seen = false;
+          else {
+            hx = proj.x; hy = proj.y - 24;
+            if (en && pose !== 'lie' && OS.Sight && OS.Sight.face && OS.Render.project(p.x, p.y + OS.Sight.face(en) + 0.16, p.z, proj)) fy = proj.y;   // the top of the face
+          }
         }
       } else { hx = root.innerWidth / 2; hy = root.innerHeight * 0.46; }
     }
@@ -2321,6 +2381,9 @@
     if (y < f.top) { y = f.top; loose = hy < y + h + 4; }
     if (y + h > f.bottom) { y = Math.max(f.top, f.bottom - h); loose = true; }
     if (hx < x + 14 || hx > x + w - 14) loose = loose || hx < x - 30 || hx > x + w + 30;
+    /* a long line that does not fit above the head would lie on the face. With the box open the same words stand there, so the bubble waits */
+    var over = fy != null && y + h > fy - (s.bOver ? 8 : 0) && !ui.root.classList.contains('is-min');
+    if (over !== s.bOver) { s.bOver = over; b.classList.toggle('is-over', over); }
     var tail = Math.max(18, Math.min(w - 18, hx - x));
     x = Math.round(x); y = Math.round(y);
     if (x !== s.bx || y !== s.by) { s.bx = x; s.by = y; b.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'; }

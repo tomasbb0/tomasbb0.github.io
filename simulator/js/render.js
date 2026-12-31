@@ -574,7 +574,7 @@
   };
 
   /* ------------------------------------------------------------------ sky, surroundings, light pools */
-  var skyTex = null, env = null, poolTex = null, clouds = null;
+  var skyTex = null, env = null, poolTex = null, clouds = null, cloudBase = 0, cloudShow = 1;
   function skyTexture() {
     var c = document.createElement('canvas'); c.width = 4; c.height = 256;
     var g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
@@ -629,7 +629,7 @@
       b.box(Math.cos(ang) * rad, hh / 2 - 0.4, Math.sin(ang) * rad, ww, hh, rng.range(22, 46), 'skyline', ang);
     }
     // a few slow clouds, for anyone who flies up there. They stay above the roof of the spread-out building
-    var cb = new OS.Batch(), roofY = (L.floors.length - 1) * L.floorH * EXPLODE, cloudLift = roofY > 80 ? roofY - 60 : 0;
+    var cb = new OS.Batch(), roofY = (L.floors.length - 1) * L.floorH * EXPLODE, cloudLift = roofY > 80 ? roofY - 60 : 0; cloudBase = 70 + cloudLift;
     for (i = 0; i < 16; i++) {
       var cx0 = rng.range(-420, 420), cz0 = rng.range(-420, 420), cy0 = rng.range(70, 125) + cloudLift, n = rng.int(3, 5);
       for (var q = 0; q < n; q++) cb.box(cx0 + rng.range(-9, 9), cy0 + rng.range(-2, 2), cz0 + rng.range(-6, 6), rng.range(9, 20), rng.range(3, 5.5), rng.range(8, 15), 'cloud');
@@ -1351,7 +1351,11 @@
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     updatePeople(time); updateXray(); updateStains();
     if (quality.every > 1 && (moved || ++sinceShade >= quality.every)) { sinceShade = 0; staleShadows(); }
-    if (clouds && !OS.reducedMotion()) clouds.position.x = ((time * 1.4) % 240) - 120;
+    if (clouds) {                                                      // seen from above (all floors, a tall building) they would drift between the view and the building
+      var cs = mode !== 'walk' && camera.position.y > cloudBase - 25 ? 0 : 1; cloudShow += (cs - cloudShow) * (OS.reducedMotion() ? 1 : 1 - Math.exp(-5 * dt)); if (Math.abs(cs - cloudShow) < 0.01) cloudShow = cs;
+      clouds.visible = cloudShow > 0; mats.cloud.opacity = 0.9 * cloudShow;
+      if (!OS.reducedMotion()) clouds.position.x = ((time * 1.4) % 240) - 120;
+    }
     labelN = 0; labelN2 = 0; labelN0 = 0;
     if (world) {
       // on the floor plan and the satellite map the names of documents lie under the titles and the name tags: they are written first

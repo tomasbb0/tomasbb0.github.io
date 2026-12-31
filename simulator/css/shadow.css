@@ -15,6 +15,7 @@
   width: max-content; max-width: min(300px, calc(100vw - 24px));
 }
 .sh-bubble.is-off { display: none; }
+.sh-bubble.is-over { visibility: hidden; }   /* it would lie on the face; the words stand in the open box */
 .sh-bubble__in {
   position: relative; padding: 8px 12px 10px;
   background: var(--panel); color: var(--ink);
@@ -184,6 +185,9 @@ body.is-shadowing .toast-stack { top: calc(var(--sh-head-b, 58px) + 8px); }
 .sh-root.is-min .sh-head__name { font-size: 17px; }
 .sh-root.is-min[data-place="bottom"] .sh-dock { width: min(430px, calc(100vw - 16px)); gap: 6px; padding: 6px 10px 8px 12px; }
 .sh-root.is-min .sh-who__title { display: none; }
+/* while it folds or opens (glide() in js/ui/shadow.js) both boxes cut off what stands outside their present size */
+.sh-root.is-gliding .sh-head, .sh-root.is-gliding .sh-dock { overflow: hidden; }
+.sh-root.is-gliding .sh-line, .sh-root.is-gliding .sh-opts { overflow: hidden; }
 
 /* ---------- wide screens (data-place="side", set by js/ui/shadow.js from 900 px): header and conversation form one
    slim column on the right, where the person card sits otherwise, and the scene keeps the rest of the window ---------- */
