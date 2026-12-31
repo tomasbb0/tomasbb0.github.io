@@ -344,3 +344,113 @@ button.wf-ref:hover .wf-ref__name { color: var(--accent); }
 .wf-fc > .wf-ref:hover { border-color: var(--accent); }
 
 .wf-herebtn { margin-top: 8px; }
+
+/* ---------- in depth: the workflow explained, with cases (js/data/cases/<org>.js) ----------
+   By hand stays ink and AI stays the accent, as everywhere in the panel. The invented case lies on a tinted sheet with a dashed
+   edge, the documented ones on solid cards: which is which has to be plain before anybody reads a word. */
+
+.wf-about > p { font-size: var(--fs-body); line-height: 1.5; color: var(--ink); max-width: 68ch; }
+.wf-about > p + p { margin-top: 8px; }
+.wf-jump { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 8px; }
+.wf-jump > button {
+  min-height: 28px; padding: 0; background: none; border: 0; font: 500 var(--fs-small)/1.3 var(--font-body); color: var(--accent);
+  text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
+}
+.wf-jump > button:hover { text-decoration-color: currentColor; }
+.wf-large { margin-top: 8px; }
+.wf--one .wf-large, .wf--one .wf-card__h { display: none; }   /* the window has the title, and nothing to fold */
+.wf--one .wf-card, .wf--one .wf-card:hover { border: 0; border-radius: 0; background: none; overflow: visible; }
+.wf--one .wf-card__body { padding: 0; gap: 20px; }
+.wf--one.wf--wide .wf-about { columns: 2; column-gap: 32px; }
+.wf--one.wf--wide .wf-about > p { break-inside: avoid; margin: 0 0 8px; max-width: none; }
+.wf--one.wf--wide .wf-jump { column-span: all; margin-top: 4px; }
+
+.wf-stephead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: -6px; }
+.wf-stephead > .wf-lab { margin: 0; }
+.wf-lab:focus { outline: none; }
+.wf-lab:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.wf-more {
+  position: relative; padding: 0 1px; background: none; border: 0; font: inherit; color: var(--accent); white-space: nowrap;
+  text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
+}
+.wf-more:hover { text-decoration-color: currentColor; }
+.wf-more::after { content: ''; position: absolute; inset: -6px -8px; }   /* a bigger target than the word */
+.wf-detail { grid-column: 2; padding-left: 9px; border-left: 2px solid var(--rule); font-size: var(--fs-small); line-height: 1.45; color: var(--ink-2); }
+.wf-detail[hidden] { display: none; }
+.wf-col--ai .wf-detail { border-left-color: var(--accent); }
+
+/* the invented case */
+.wf-case__box { padding: 12px; background: var(--panel-2); border: 1px dashed var(--ink-3); border-radius: var(--radius); }
+.wf-case__inv > .wf-stamp { color: var(--ink-2); }
+.wf-case__name { margin: 9px 0 0; font: 800 23px/1.05 var(--font-display); letter-spacing: 0.01em; color: var(--ink); text-wrap: balance; }
+.wf-case__start { margin-top: 6px; font-size: 13.5px; line-height: 1.5; max-width: 68ch; }
+.wf-tls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 16px; }
+.wf--wide .wf-tls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+.wf-tl { min-width: 0; }
+.wf-tl--ai > .wf-col__h { border-bottom-color: var(--accent); color: var(--accent); }
+.wf-tl__sum { font: 800 17px/1 var(--font-display); letter-spacing: 0.02em; }
+.wf-turns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wf-who {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0; background: none; border: 0;
+  font: 600 var(--fs-small)/1.3 var(--font-body); color: var(--ink); text-align: left;
+}
+button.wf-who:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.wf-who--ai { color: var(--accent); }
+.wf-who .wf-mark { width: 16px; height: 16px; margin: 0 -2px; }
+.wf-evs { margin: 5px 0 0 5px; padding-left: 12px; border-left: 1px solid var(--ink-3); }
+.wf-turn--ai > .wf-evs { border-left-color: var(--accent); }
+.wf-turn--out > .wf-evs { border-left-style: dashed; }
+.wf-ev { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; }
+.wf-ev + .wf-ev { margin-top: 8px; }
+.wf-ev__at { font: 500 11px/1.4 var(--font-mono); color: var(--ink-2); }
+.wf-ev__spent { font: 600 11px/1.4 var(--font-mono); color: var(--ink); white-space: nowrap; }
+.wf-ev__t { grid-column: 1 / -1; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.wf-ev__doc { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
+.wf-ev__doc > svg { margin-top: 2px; }
+.wf-case__dec { margin-top: 16px; padding: 10px 11px 11px; background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); }
+.wf-case__dec > p { font-size: 13px; line-height: 1.5; max-width: 72ch; }
+.wf-res { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: var(--fs-small); line-height: 1.35; }
+.wf-res th, .wf-res td { padding: 6px 0 6px 10px; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.wf-res th[scope="row"] { padding-left: 0; font-weight: 500; color: var(--ink-2); }
+.wf-res thead td, .wf-res thead th { border-top: 0; padding-top: 0; font: 600 var(--fs-micro)/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.wf-res tr > :last-child { color: var(--accent); }
+.wf-res tbody td { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* what goes wrong, the words */
+.wf-wrong__l { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.wf-wrong__w { display: flex; align-items: flex-start; gap: 7px; font-size: 13.5px; line-height: 1.4; font-weight: 600; }
+.wf-wrong__w > svg { margin-top: 2px; color: var(--warn); }
+.wf-wrong dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 9px; margin-top: 4px; padding-left: 22px; font-size: var(--fs-small); line-height: 1.45; }
+.wf-wrong dt { padding-top: 0.22em; font: 500 var(--fs-micro)/1.3 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+.wf-wrong dd { color: var(--ink-2); }
+.wf--wide .wf-wrong__l { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px 24px; }
+.wf-words > dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: 13px; line-height: 1.45; }
+.wf-words dt, .wf-words dd { display: inline; }
+.wf-words dt { font-weight: 600; }
+.wf-words dt::after { content: ':'; }
+.wf-words dd { color: var(--ink-2); }
+.wf--wide .wf-words > dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 28px; }
+
+/* documented cases */
+.wf-real__l { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.wf--wide .wf-real__l { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.wf-real__l > li { min-width: 0; padding: 11px 12px 12px; background: var(--panel); border: 1px solid var(--ink-3); border-radius: var(--radius); font-size: 13px; line-height: 1.5; }
+.wf-real__top { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin-bottom: 6px; }
+.wf-real__who { font: 800 19px/1.1 var(--font-display); letter-spacing: 0.01em; }
+.wf-real__y { font: 500 12px/1.2 var(--font-mono); color: var(--ink-2); }
+.wf-real__top > .wf-stamp { margin-left: auto; }
+.wf-stamp--good { color: var(--good); }
+.wf-stamp--bad { color: var(--warn); }
+.wf-stamp--mixed { color: var(--ink-2); }
+.wf-real__res { margin-top: 6px !important; font-weight: 600; }
+.wf-real__by { margin-top: 8px !important; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); }
+.wf-real__by > b { display: block; margin-bottom: 2px; font: 600 var(--fs-micro)/1.3 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.wf-real__by > a { display: inline-flex; align-items: center; gap: 3px; margin-right: 8px; color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.wf-real__by > a > svg { transform: rotate(-45deg); }
+
+.wf-nofile { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-small); line-height: 1.45; color: var(--ink-2); }
+.wf-nofile > svg { margin-top: 2px; }
+.wf-nofile button { padding: 0; background: none; border: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 760px) { .wf-large { display: none; } }   /* a phone has no room for anything larger */

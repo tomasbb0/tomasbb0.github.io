@@ -8,6 +8,8 @@
      OS.Workflows.renderStakeholder(container, stakeholderId)   -> { destroy() }
      OS.Workflows.renderFlow(container, flow)                   -> { destroy() }
      OS.Workflows.summary(deptId)                               -> { count, avgPct, bestWf }   bestWf: raw workflow or null
+     OS.Workflows.openLarge(wfId)                               one workflow in a large window, renderOne(container, wfId) without it
+     OS.Workflows.cases(orgId, cb)                              the long explanations of a company, loaded when first needed
 
    Each render call owns its container: it replaces what is in it, and rendering again into the same
    container retires the previous view. A view redraws itself when the world is rebuilt.
@@ -431,6 +433,7 @@
       [].forEach.call(inst.root.querySelectorAll('.wf-card'), stopReveal);
       if (!dept) { inst.root.innerHTML = emptyNote(world ? 'This department is not part of the current organization.' : 'No organization is loaded yet.'); return null; }
       inst.root.innerHTML = deptHTML(world, dept, 'wf' + inst.uid + '-', opts.heading);
+      inDepth(inst);   // the long explanation with its cases, from js/data/cases/
       var first = null;
       openIds.forEach(function (id) { var c = cardOf(id); if (c) { first = first || c; setOpen(c, true, how); } });
       return first;
@@ -439,7 +442,7 @@
     var world = OS.world, dept = world && findDept(world, deptId);
     var asked = dept && opts.openWfId != null && dept.workflows.some(function (w) { return w.id === opts.openWfId; });
     var target = draw(dept && dept.workflows.length ? [asked ? opts.openWfId : dept.workflows[0].id] : [], asked ? 'asked' : 'auto');
-    if (asked && target) scrollToCard(inst, target, false, true);
+    if (asked && target) { scrollToCard(inst, target, false, true); comeTo(inst, target); }
 
     inst.on(inst.root, 'click', function (e) {
       var head = e.target.closest('.wf-card__head');
@@ -482,7 +485,7 @@
         var card = cardOf(wfId);
         if (!card) return false;
         setOpen(card, true, 'asked');
-        scrollToCard(inst, card, true, false);
+        comeTo(inst, card);
         return true;
       }
     };
@@ -494,6 +497,278 @@
     var sum = 0, best = wfs[0];
     wfs.forEach(function (wf) { var p = pctOf(wf); sum += p; if (p > pctOf(best)) best = wf; });
     return { count: wfs.length, avgPct: Math.round(sum / wfs.length), bestWf: best };
+  };
+
+  /* ---------- in depth: one workflow explained, with cases ----------
+     js/data/cases/<org>.js says for a workflow what it is about, what happens in each step, what goes wrong and what the words
+     mean, tells one invented case by hand and with AI, and up to two documented ones. The card is drawn at once as always; this
+     adds the new parts when the file is there. A workflow without an entry keeps its card as it is.
+     Format and rules for the texts: handoff/cases/WRITING.md. Check: node tools/test-cases.js. */
+
+  var CASE_FILES = 'insurance bank';   // companies whose file is written, with a space in between; tools/test-cases.js compares the list with the files
+  var CASE_DIR = (function () {   // js/data/cases/, seen from the page
+    var s = document.currentScript, at = (s && s.getAttribute('src')) || '';
+    return /ui\/workflows\.js/.test(at) ? at.replace(/ui\/workflows\.js.*$/, 'data/cases/') : 'js/data/cases/';
+  })();
+  var caseWait = {};              // org id -> who waits for its file
+  var allDetails = false;         // the switch "All details" stays as it was for the next workflow
+  var WENT = { well: ['Worked', 'good'], mixed: ['Mixed', 'mixed'], badly: ['Went wrong', 'bad'] };
+  var SAYS = { company: 'The company\'s own figures', vendor: 'Figures of a software vendor', regulator: 'A regulator', court: 'A court', audit: 'An audit office', study: 'A study', press: 'The press' };
+  var WARN = '<svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.500l9 15.500H3l9-15.500zM12 10.500v4.500M12 17.300v.2"/></svg>';
+
+  /* the entries of a company, its file fetched when it is needed for the first time: cb(table or null, true when the file did not come) */
+  W.cases = function (orgId, cb) {
+    function got() { return (window.ORGSIM_CASES || {})[orgId] || null; }
+    if (got() || CASE_FILES.split(' ').indexOf(orgId) < 0) { cb(got(), false); return; }
+    if (caseWait[orgId]) { caseWait[orgId].push(cb); return; }
+    var list = caseWait[orgId] = [cb], s = document.createElement('script');
+    function end() { delete caseWait[orgId]; if (!got() && s.parentNode) s.parentNode.removeChild(s); list.forEach(function (f) { f(got(), !got()); }); }
+    s.src = CASE_DIR + orgId + '.js'; s.onload = s.onerror = end;
+    document.head.appendChild(s);
+  };
+
+  /* one time of the invented case, in the unit of the workflow: half an hour is '30 min' */
+  function spentText(v, unit) {
+    if (unit === 'h' && v < 1) return OS.fmtTime({ value: Math.round(v * 60), unit: 'min' });
+    if (unit === 'days' && v < 1) return OS.fmtTime({ value: v * 8, unit: 'h' });
+    return OS.fmtTime({ value: v, unit: unit });
+  }
+  function who(world, ref) {
+    if (ref === 'ai') return '<span class="wf-who wf-who--ai"><span class="wf-mark wf-mark--ai" aria-hidden="true">' + icon('sparkle', 11) + '</span><span>AI</span></span>';
+    var e = world.entity(ref);
+    return '<button type="button" class="wf-who" data-ref="' + esc(ref) + '" title="Find ' + esc(e.title) + '"><i class="lvdot lv-' + e.level + '" aria-hidden="true"></i><span>' + esc(e.title) + '</span></button>';
+  }
+  /* what happened when, in turns: the name stands once above everything the same person does in a row */
+  function timelineHTML(world, kind, title, list, time) {
+    var turns = [];
+    list.forEach(function (r) {
+      var t = turns[turns.length - 1];
+      if (!t || t.who !== r.who) turns.push(t = { who: r.who, rows: [] });
+      t.rows.push(r);
+    });
+    return '<section class="wf-tl wf-tl--' + kind + '"><h5 class="wf-col__h"><span class="wf-col__ico">' + icon(kind === 'ai' ? 'sparkle' : 'hand', 15) + '</span><span class="wf-col__t">' + title + '</span><span class="wf-tl__sum num">' + esc(OS.fmtTime(time)) + '<span class="sr-only"> of work</span></span></h5>' +
+      '<ol class="wf-turns">' + turns.map(function (t) {
+        return '<li class="wf-turn' + (t.who === 'ai' ? ' wf-turn--ai' : /^sh_/.test(t.who) ? ' wf-turn--out' : '') + '">' + who(world, t.who) + '<ol class="wf-evs">' + t.rows.map(function (r) {
+          return '<li class="wf-ev"><span class="wf-ev__at num">' + esc(r.at) + '<span class="sr-only">. </span></span>' +
+            (r.spent ? '<b class="wf-ev__spent num">' + esc(spentText(r.spent, time.unit)) + '<span class="sr-only"> of work. </span></b>' : '') +
+            '<span class="wf-ev__t">' + esc(r.text) + '</span>' +
+            (r.doc ? '<span class="wf-ev__doc">' + icon('doc', 12) + '<span><span class="sr-only">Document: </span>' + esc(r.doc) + '</span></span>' : '') + '</li>';
+        }).join('') + '</ol></li>';
+      }).join('') + '</ol></section>';
+  }
+  function exampleHTML(world, wf, x, id) {
+    var rows = [['Hands-on time', OS.fmtTime(wf.manual.time), OS.fmtTime(wf.ai.time)]].concat(x.result || []);
+    return '<section class="wf-sec wf-case" id="' + id + '">' + sectionLabel('A case from start to finish', 'route') +
+      '<div class="wf-case__box"><p class="wf-case__inv">' + stamp('Example, invented for ' + world.org.company) + '</p>' +
+      '<h5 class="wf-case__name">' + esc(x.title) + '</h5><p class="wf-case__start">' + esc(x.start) + '</p>' +
+      '<div class="wf-tls">' + timelineHTML(world, 'hand', 'By hand', x.hand, wf.manual.time) + timelineHTML(world, 'ai', 'With AI', x.ai, wf.ai.time) + '</div>' +
+      '<div class="wf-case__dec"><h5 class="wf-lab">' + icon('flag', 13) + '<span>The decision</span></h5><p>' + esc(x.decision) + '</p></div>' +
+      '<table class="wf-res"><thead><tr><td></td><th scope="col">By hand</th><th scope="col">With AI</th></tr></thead><tbody>' + rows.map(function (r) {
+        return '<tr><th scope="row">' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>';
+      }).join('') + '</tbody></table></div></section>';
+  }
+  function wrongHTML(list, id) {
+    return '<section class="wf-sec wf-wrong" id="' + id + '">' + sectionLabel('What goes wrong', 'question') + '<ul class="wf-wrong__l">' + list.map(function (w) {
+      return '<li><p class="wf-wrong__w">' + WARN + '<span>' + esc(w.what) + '</span></p><dl><dt>Noticed</dt><dd>' + esc(w.seen) + '</dd><dt>Then</dt><dd>' + esc(w.then) + '</dd></dl></li>';
+    }).join('') + '</ul></section>';
+  }
+  function wordsHTML(list, id) {
+    return '<section class="wf-sec wf-words" id="' + id + '">' + sectionLabel('The words', 'book') + '<dl>' + list.map(function (w) {
+      return '<div><dt>' + esc(w[0]) + '</dt> <dd>' + esc(w[1]) + '</dd></div>';
+    }).join('') + '</dl></section>';
+  }
+  function realHTML(list, id) {
+    return '<section class="wf-sec wf-real" id="' + id + '">' + sectionLabel('Seen in real organizations', 'building') + '<ul class="wf-real__l">' + list.map(function (r) {
+      var went = WENT[r.went] || WENT.mixed;
+      return '<li><div class="wf-real__top"><b class="wf-real__who">' + esc(r.who) + '</b><span class="wf-real__y num">' + esc(r.year) + '</span>' + stamp(went[0], went[1]) + '</div>' +
+        '<p>' + esc(r.did) + '</p><p class="wf-real__res">' + esc(r.result) + '</p>' +
+        '<p class="wf-real__by"><b>' + (SAYS[r.kind] || 'Source') + '<span class="sr-only">: </span></b><span>' + esc(r.by) + '.</span> ' + [].concat(r.url).map(function (u) {
+          return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(String(u).replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '')) + icon('arrowRight', 12) + '<span class="sr-only"> (opens in a new tab)</span></a>';
+        }).join(' ') + '</p></li>';
+    }).join('') + '</ul></section>';
+  }
+
+  /* the parts one after the other, the way they stand in the card, and the row at the top that leads to them */
+  function deepen(world, card, wf, e, open) {
+    var body = card.querySelector('.wf-card__body'), ids = body.id.slice(0, -1), steps = body.querySelector('.wf-steps'), docs = body.querySelector('.wf-docs');
+    var parts = [['st', 'Step by step'], ['ca', 'A case'], ['wr', 'What goes wrong'], ['wo', 'The words']];
+    if (e.real) parts.push(['re', e.real.length > 1 ? 'Real cases' : 'A real case']);
+    parts.push(['do', 'Documents']);
+    body.insertAdjacentHTML('afterbegin', '<div class="wf-sec wf-about">' + e.about.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
+      '<nav class="wf-jump" aria-label="Parts of this workflow">' + parts.map(function (p) { return '<button type="button" data-wf-jump="' + ids + p[0] + '">' + p[1] + '</button>'; }).join('') + '</nav>' +
+      '<button type="button" class="btn btn--sm wf-large" data-wf-large="' + esc(wf.id) + '">' + icon('expand', 14) + '<span>Open it large</span></button></div>');
+    steps.insertAdjacentHTML('beforebegin', '<div class="wf-stephead" id="' + ids + 'st">' + sectionLabel('Step by step', 'stack') + '<button type="button" class="btn btn--sm wf-all" data-wf-all aria-pressed="false">All details</button></div>');
+    if (docs) docs.id = ids + 'do';
+    [['hand', e.hand, wf.manual.steps], ['ai', e.ai, wf.ai.steps]].forEach(function (k) {
+      [].forEach.call(steps.querySelectorAll('.wf-col--' + k[0] + ' .wf-list > li'), function (li, i) {
+        if (!k[1][i]) return;
+        var id = ids + k[0].charAt(0) + i;
+        li.querySelector('.wf-list__t').insertAdjacentHTML('beforeend', ' <button type="button" class="wf-more" data-wf-more aria-expanded="false" aria-controls="' + id + '"><span>more</span><span class="sr-only"> about: ' + esc(k[2][i].text || k[2][i]) + '</span></button>');
+        li.insertAdjacentHTML('beforeend', '<p class="wf-detail" id="' + id + '" hidden>' + esc(k[1][i]) + '</p>');
+      });
+    });
+    steps.insertAdjacentHTML('afterend', exampleHTML(world, wf, e.example, ids + 'ca') + wrongHTML(e.wrong, ids + 'wr') + wordsHTML(e.words, ids + 'wo') + (e.real ? realHTML(e.real, ids + 're') : ''));
+    if (open) showAll(card, true);
+  }
+
+  function setMore(li, on) {
+    var b = li.querySelector('.wf-more');
+    if (!b) return;
+    b.setAttribute('aria-expanded', on ? 'true' : 'false');
+    b.firstChild.textContent = on ? 'less' : 'more';
+    li.querySelector('.wf-detail').hidden = !on;
+  }
+  function markAll(card) { var b = card.querySelector('.wf-all'); if (b) b.setAttribute('aria-pressed', card.querySelector('.wf-more[aria-expanded="false"]') ? 'false' : 'true'); }
+  function showAll(card, on) { [].forEach.call(card.querySelectorAll('.wf-list > li'), function (li) { setMore(li, on); }); markAll(card); }
+
+  function inSight(el) { [].forEach.call(el.querySelectorAll('.wf-detail'), function (d) { d.hidden = false; }); }   // the texts only: the buttons know already
+
+  /* fn changes what is inside el and its height glides along: js/ui/glide.js where the page has it, otherwise this short form.
+     back: puts what folds up in sight again, so that it can be seen going */
+  function glide(el, fn, back) {
+    if (OS.Glide) { OS.Glide.change(el, fn, back ? { undo: back } : {}); return; }
+    var was = el.getBoundingClientRect().height, a = el._wfGlide;
+    if (a) a.cancel();
+    fn();
+    if (!was || !el.animate || OS.reducedMotion()) return;
+    el.style.overflow = 'hidden';
+    a = el._wfGlide = el.animate([{ height: was + 'px' }, { height: el.getBoundingClientRect().height + 'px' }], { duration: 200, easing: 'cubic-bezier(0.3, 0.6, 0.3, 1)' });
+    a.onfinish = a.oncancel = function () { if (el._wfGlide === a) { el._wfGlide = null; el.style.overflow = ''; } };
+  }
+
+  /* called after every drawing of a view. The parts go in before a card opens when the file is here already, and as soon as it comes otherwise */
+  function inDepth(inst, open) {
+    var world = OS.world, at = 'now', cards = inst.root.querySelectorAll('.wf-card');
+    if (!world || !cards.length) return;
+    if (!inst.deep) { inst.deep = true; bindDepth(inst); }
+    W.cases(world.org.id, function (table, failed) {
+      var add = function () {
+        if (inst.dead || !inst.root.contains(cards[0])) return;     // drawn anew in the meantime: that drawing has asked for itself
+        [].forEach.call(cards, function (card) {
+          var id = card.getAttribute('data-wf'), wf = null, body = card.querySelector('.wf-card__body'), line = card.querySelector('.wf-nofile');
+          if (line) line.parentNode.removeChild(line);
+          world.org.departments.forEach(function (d) { d.workflows.forEach(function (w) { if (w.id === id) wf = w; }); });
+          if (failed) body.insertAdjacentHTML('afterbegin', '<p class="wf-nofile" role="status">' + icon('info', 14) + '<span>The detailed explanation could not be loaded. <button type="button" data-wf-again>Try again</button></span></p>');
+          else if (table && table[id] && wf && !card.querySelector('.wf-about')) deepen(world, card, wf, table[id], open || allDetails);
+        });
+      };
+      if (at === 'now') add(); else afterwards(inst, function () { steady(inst, add); });
+    });
+    at = 'later';
+  }
+  /* The panel can be on its way: in the walk view it is only just unfolding (and for a moment so narrow that every height in it is wrong),
+     or it glides to the workflow somebody asked for. fn comes when its width, its height and its place have been the same for some frames (2 s at the most) */
+  function whenStill(inst, frames, fn) {
+    var sc = scrollerOf(inst.container), last = '', still = 0, left = 120;
+    (function look() {
+      if (inst.dead) return;
+      var now = inst.container.offsetWidth + (sc ? ' ' + sc.scrollTop + ' ' + sc.scrollHeight : '');
+      still = now === last ? still + 1 : 0; last = now;
+      if (still >= frames || !left-- || document.hidden) fn(); else requestAnimationFrame(look);
+    })();
+  }
+  /* Glides to a place and looks whether it got there, because the ground can move on the way: a panel that has not yet begun to unfold stands
+     still too, but narrow and many times as high, and a line can break differently. want(sc) says where the panel should stand now. A smooth
+     way takes a few frames to begin, so only ten frames without a move count as arrived. Whoever scrolls meanwhile, or asks for another place, has the last word */
+  function glideTo(inst, want, then) {
+    var sc = scrollerOf(inst.container), way = inst.way = (inst.way || 0) + 1, left = 6, own = false, all = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    function hand() { own = true; }
+    function place() { return Math.min(Math.max(0, want(sc)), Math.max(0, sc.scrollHeight - sc.clientHeight)); }
+    function go(smooth) {
+      var top = place();
+      if (smooth && sc.scrollTo && !OS.reducedMotion()) sc.scrollTo({ top: top, behavior: 'smooth' }); else sc.scrollTop = top;
+      whenStill(inst, 10, function () {
+        if (!own && way === inst.way && left-- && Math.abs(place() - sc.scrollTop) > 2) { go(false); return; }
+        all.forEach(function (e) { sc.removeEventListener(e, hand); });
+        if (then) then();
+      });
+    }
+    if (!sc) { if (then) then(); return; }
+    all.forEach(function (e) { sc.addEventListener(e, hand, { passive: true }); });
+    go(true);
+  }
+  /* to a card that was asked for */
+  function comeTo(inst, card) {
+    inst.coming = true;
+    whenStill(inst, 3, function () {
+      glideTo(inst, function (sc) { return card.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8; }, function () { inst.coming = false; });
+    });
+  }
+  function afterwards(inst, fn) { whenStill(inst, 3, function () { if (inst.coming) afterwards(inst, fn); else fn(); }); }
+  /* fn adds something above: what the visitor is looking at stays where it is */
+  function steady(inst, fn) {
+    var sc = scrollerOf(inst.container), top = sc ? sc.getBoundingClientRect().top : 0, mark = null, was = 0;
+    if (sc) [].some.call(inst.root.querySelectorAll('.wf-card__h, .wf-trig, .wf-ba, .wf-list > li, .wf-meta, .wf-doc, .wf-mapbtn'), function (n) {
+      var head = n.classList.contains('wf-card__h'), r = (head ? n.parentNode : n).getBoundingClientRect();   // a pinned header says nothing about the place
+      if (!r.height || r.top < top - (head ? 40 : 0)) return false;   // at the start of a card, give or take a line: there the new text may push the rest down
+      mark = n; was = n.getBoundingClientRect().top; return true;
+    });
+    if (mark) sc.style.overflowAnchor = 'none';
+    fn();
+    if (!mark) return;
+    was = Math.max(0, sc.scrollTop + mark.getBoundingClientRect().top - was);
+    sc.scrollTop = was > 0 ? was - 1 : 1;   // the browser holds on to a place of its own and would correct a second time: any move makes it forget that place
+    sc.scrollTop = was;
+    requestAnimationFrame(function () { sc.style.overflowAnchor = ''; });
+  }
+  function bindDepth(inst) {
+    inst.on(inst.root, 'click', function (e) {
+      var t = e.target.closest('[data-wf-more],[data-wf-all],[data-wf-jump],[data-wf-large],[data-wf-again]');
+      if (!t || !inst.root.contains(t)) return;
+      var card = t.closest('.wf-card'), li, on;
+      if (t.hasAttribute('data-wf-more')) {
+        li = t.closest('li'); on = t.getAttribute('aria-expanded') !== 'true';
+        glide(li, function () { setMore(li, on); markAll(card); }, on ? null : function () { inSight(li); });
+      } else if (t.hasAttribute('data-wf-all')) {
+        on = t.getAttribute('aria-pressed') !== 'true'; allDetails = on;
+        glide(card.querySelector('.wf-steps'), function () { showAll(card, on); }, on ? null : function () { inSight(card); });
+        [].forEach.call(inst.root.querySelectorAll('.wf-card'), function (c) { if (c !== card) showAll(c, on); });
+      } else if (t.hasAttribute('data-wf-jump')) jump(inst, card, document.getElementById(t.getAttribute('data-wf-jump')));
+      else if (t.hasAttribute('data-wf-large')) W.openLarge(t.getAttribute('data-wf-large'));
+      else inDepth(inst);
+    });
+  }
+  /* to one of the parts, just under the pinned header; the keyboard goes along */
+  function jump(inst, card, part) {
+    var head = part && part.querySelector('.wf-lab');
+    if (!part) return;
+    glideTo(inst, function (sc) { return part.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - card.querySelector('.wf-card__h').offsetHeight - 10; });
+    if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+  }
+
+  /* one workflow alone, with all its details, in a window with room for two columns */
+  W.renderOne = function (container, wfId) {
+    var inst = mount(container, 'one');
+    if (!inst) return deadHandle();
+    function draw() {
+      var world = OS.world, html = '';
+      if (world) world.org.departments.forEach(function (d) { d.workflows.forEach(function (wf, i) { if (wf.id === wfId) html = cardHTML(world, wf, i, 'wf' + inst.uid + '-0', d.id); }); });
+      inst.root.innerHTML = html ? '<div class="wf-pad">' + html + '</div>' : emptyNote('This workflow is not part of the current organization.');
+      if (!html) return;
+      inst.root.querySelector('.wf-card').classList.add('is-open');
+      inst.root.querySelector('.wf-card__body').hidden = false;
+      inDepth(inst, true);
+    }
+    draw();
+    inst.off.push(OS.bus.on('world:built', function () { if (!inst.dead) draw(); }));
+    return { destroy: inst.destroy };
+  };
+  W.openLarge = function (wfId) {
+    var world = OS.world, box = document.createElement('div'), name = '', dept = '', view = null;
+    if (world) world.org.departments.forEach(function (d) { d.workflows.forEach(function (w) { if (w.id === wfId) { name = w.name; dept = d.name; } }); });
+    if (!name) return;
+    var win = OS.ui.overlay({ id: 'workflow', title: name, sub: dept + ', ' + world.org.company, body: box, onClose: function () { if (view) view.destroy(); } });
+    view = W.renderOne(box, wfId);
+    /* whoever asks for a person or for the map wants to see the building, not this window */
+    box.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-ref],[data-person],[data-wf-map],[data-wf-here]');
+      if (!t || t.disabled) return;
+      setTimeout(function () {
+        win.close();
+        if (t.hasAttribute('data-wf-map')) OS.showWorkflowOnMap(wfId);
+        else if (t.hasAttribute('data-wf-here') && OS.showWorkflowHere) OS.showWorkflowHere(wfId);
+      }, 0);
+    });
   };
 
   /* ---------- outside party view ---------- */

@@ -560,11 +560,11 @@ body.is-shadowing .hud[data-touch="1"] .hud-walk, body.is-shadowing .hud[data-si
    overview (data-card="org"); the quest folds to its next step in js/ui/game.js. The Panels button and H undo it. */
 .hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) { --hud-card-w: 0px; }
 .hud[data-fold="1"][data-card="org"]:not([data-size="narrow"]) .hud-card { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0s linear 0.26s; }
-/* the card keeps its width while its column closes, so it slides off the edge rather than being squeezed */
+/* the card keeps its width while its column closes or opens, so it slides rather than being squeezed (and what is asked for in it is where it will be) */
 .hud:not([data-size="narrow"]) { transition: grid-template-columns 0.26s ease; }
 .hud:not([data-size="narrow"]) .hud-card { transition: opacity 0.22s ease 0.06s, visibility 0s; }
-.hud[data-size="wide"][data-fold="1"][data-card="org"] .hud-card__panel { width: 340px; }
-.hud[data-size="mid"][data-fold="1"][data-card="org"] .hud-card__panel { width: 300px; }
+.hud[data-size="wide"][data-fold="1"] .hud-card__panel { width: 340px; }
+.hud[data-size="mid"][data-fold="1"] .hud-card__panel { width: 300px; }
 .hud[data-fold="1"][data-size="narrow"] .hud-legend { display: none; }
 
 /* ---------- the Workflows menu of the walk options: which documents fly between the desks ---------- */
