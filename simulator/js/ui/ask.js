@@ -338,7 +338,7 @@
     });
     var name = stemsIn(ix.roles.map(function (rec) { return rec.e.title; })), dep = stemsIn(ix.roles.map(function (rec) { return rec.e.deptName; })), glue = function (x) { return x !== 'and' && x !== 'of'; };
     ix.roles.forEach(function (rec, i) { rec.title = name[i].filter(glue); rec.dept = dep[i].filter(glue); rec.tw = {}; wordsOf(rec.e.title + ' ' + rec.e.deptName).forEach(function (w) { rec.tw[w] = 1; }); });
-    stemsIn(texts, ix.words).forEach(function (ss, i) {
+    if (texts.length) stemsIn(texts, ix.words).forEach(function (ss, i) {      // a company nobody has described yet has none
       var rec = put[i][0], q = put[i][1]; ss.forEach(function (x) { if (!(rec.q[x] >= q)) rec.q[x] = q; });
       if (put[i][2]) rec.lines.push({ t: texts[i], k: put[i][2], s: ss });
     });

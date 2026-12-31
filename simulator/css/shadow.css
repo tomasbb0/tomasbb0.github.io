@@ -42,7 +42,7 @@ body.is-laptop .sh-bubble { display: none; }
 }
 .sh-head__who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sh-head__who .kicker { color: var(--accent); }
-.sh-head__name { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 20px/0.95 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
+.sh-head__name { max-width: 26ch; margin-top: -0.2em; padding-top: 0.2em; /* room for the dots of a capital umlaut */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 20px/0.95 var(--font-display); letter-spacing: 0.02em; text-transform: uppercase; }
 .sh-head__facts { display: flex; margin: 0; }
 .sh-fact { display: flex; flex-direction: column; gap: 4px; padding: 1px 12px; border-left: 1px solid var(--rule); }
 .sh-fact[hidden] { display: none; }

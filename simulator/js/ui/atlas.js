@@ -416,6 +416,7 @@
     var h = '<div class="at-head__bar">'
       + '<span class="at-brand">' + mark(18) + '<b>Cutaway</b></span><span class="kicker at-head__kick">' + (M.start ? mark(14) : '') + '<span>' + (M.start ? 'Organization simulator' : 'Industry map') + '</span></span>'
       + '<span class="at-head__sp"></span>'
+      + (OS.MapCo && OS.MapCo.entry ? OS.MapCo.entry('map') : '')
       + '<button type="button" class="btn at-head__rank" data-at="rank" title="Every position of every industry, ranked by AI potential">' + ico('rank') + '<span>Ranking</span></button>' + (OS.Ask && OS.Ask.button ? OS.Ask.button('btn at-head__rank ask-map') : '')
       + (M.start ? '' : '<button type="button" class="btn btn--ghost at-head__close" data-at="close" title="Back to the building (Esc)" aria-label="Close the map and go back to the building">' + ico('close', 18) + '</button>')
       + '</div>';

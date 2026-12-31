@@ -183,7 +183,7 @@
   function renderTop() {
     var w = world(); if (!w) return;
     R.orgLabel.textContent = w.org.label;
-    R.orgSub.innerHTML = '<span class="hud-org__co">' + esc(w.org.company) + '</span><span class="hud-org__sz">' + esc(OS.SIZES[w.sizeIdx].name) + ' · ' + OS.fmtNum(w.staffCount) + ' people</span>';
+    R.orgSub.innerHTML = '<span class="hud-org__co">' + esc(w.org.company) + '</span><span class="hud-org__sz">' + esc(w.org.sizeName || OS.SIZES[w.sizeIdx].name) + ' · ' + OS.fmtNum(w.staffCount) + ' people</span>';
     R.org.title = w.org.label + ': ' + w.org.company + '. Change the organization type';
     pressed(R.size, String(w.sizeIdx));
   }
@@ -343,7 +343,7 @@
   function orgHtml() {
     var w = world(), o = w.org, avg = avgSaving();
     var h = '<div class="hud-sec hud-about">'
-      + '<div class="kicker">' + esc(o.label) + ' · ' + esc(OS.SIZES[w.sizeIdx].name) + '</div>'
+      + '<div class="kicker">' + esc(o.label) + ' · ' + esc(o.sizeName || OS.SIZES[w.sizeIdx].name) + '</div>'
       + '<h2 class="hud-title">' + esc(o.company) + '</h2>'
       + '<div class="hud-sub">' + esc(o.sector) + '</div>'
       + '<p class="hud-text">' + esc(o.summary) + '</p></div>';
