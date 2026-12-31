@@ -211,4 +211,84 @@
     g.box(0, h / 2, 0, w - 0.1, h - 0.16, 0.02, 'glassWall');
     return { opaque: m.bake(pal), glass: g.bake(pal) };
   };
+  /* ------------------------------------------------------------------ the lifts
+     Two cabins side by side in one shaft that reaches from the floor to the ceiling. Everything here is the same on every
+     floor, so js/render.js draws it once per floor from one shape. z = 0 is the middle of the front wall, the cabins lie
+     north of it (z < 0), the lobby south. js/core/layout.js knows the walls too, for walkers and for whoever looks that way.
+       x      the middle of the two openings        half, h   half the width and the height that is clear when a door is open
+       leaf   the width of one door leaf            slide     how far it moves: into the front wall, never out of the shaft
+       cab    the height of a cabin                 col       the four corner columns [x, z], as wide as colW */
+  var LIFT = (B.LIFT = { x: [-3.5, -1], x0: -4.75, x1: 0.25, deep: 3.25, half: 0.67, h: 3.2, leaf: 0.69, slide: 0.62, cab: 3.5, colW: 0.34, inner: 1.135 });
+  LIFT.col = [[LIFT.x0, 0], [LIFT.x1, 0], [LIFT.x0, -LIFT.deep], [LIFT.x1, -LIFT.deep]];
+  /* the shaft: its walls, the front with frames, number plates and call buttons, and the lining of the cabins. H: the ceiling
+     height. Returns { opaque, glow } */
+  B.liftShaft = function (H, pal) {
+    var m = new Mesh(), g = new Mesh(), top = H - 0.06, xm = (LIFT.x0 + LIFT.x1) / 2, zb = 0.18 - LIFT.deep, fr = 0.08, o = LIFT.half + fr, k, z, i;
+    var dark = pal.wallTop, lit = pal.white || '#ffffff', panel = mix(pal.metal, lit, 0.22), panel2 = mix(pal.metal, lit, 0.04), side = mix(pal.metal, pal.steel, 0.14), seam = mix(pal.metal, pal.steel, 0.75), rail = mix(pal.metal, lit, 0.7);
+    function pier(a, b) { m.box((a + b) / 2, (LIFT.h + fr) / 2, 0, b - a, LIFT.h + fr, 0.2, 'core'); }
+    pier(LIFT.x0 - 0.115, LIFT.x[0] - o); pier(LIFT.x[0] + o, LIFT.x[1] - o); pier(LIFT.x[1] + o, LIFT.x1 + 0.115);
+    m.box(xm, (LIFT.h + fr + top) / 2, 0, LIFT.x1 - LIFT.x0 + 0.23, top - LIFT.h - fr, 0.2, 'core'); m.box(xm, H - 0.04, 0, LIFT.x1 - LIFT.x0 + 0.25, 0.04, 0.22, 'wallTop');      // one lintel over both doors
+    [LIFT.x0, xm, LIFT.x1].forEach(function (x) { m.box(x, top / 2, -LIFT.deep / 2, 0.23, top, LIFT.deep - 0.16, 'core'); m.box(x, H - 0.04, -LIFT.deep / 2, 0.25, 0.04, LIFT.deep - 0.18, 'wallTop'); });
+    m.box(xm, top / 2, -LIFT.deep, LIFT.x1 - LIFT.x0 + 0.23, top, 0.36, 'core'); m.box(xm, H - 0.04, -LIFT.deep, LIFT.x1 - LIFT.x0 + 0.25, 0.04, 0.38, 'wallTop');
+    LIFT.x.forEach(function (x) {
+      // a slim frame, the sill, and a plate for the number of the floor
+      [-1, 1].forEach(function (s) { m.box(x + s * (LIFT.half + fr / 2), (LIFT.h + fr) / 2, 0.02, fr, LIFT.h + fr, 0.27, dark); });
+      m.box(x, LIFT.h + fr / 2, 0.02, 2 * LIFT.half, fr, 0.27, dark);
+      m.box(x, 0.034, 0, 2 * LIFT.half, 0.068, 0.24, 'steel');
+      m.box(x, 3.62, 0.108, 0.7, 0.46, 0.02, dark); m.box(x, 3.62, 0.116, 0.64, 0.4, 0.02, 'slab');
+      // The cabin: lined with metal panels on a dark skirting, a handrail on three sides. It belongs to the lamps' shape, so it
+      // is evenly lit from its own ceiling, like the rooms under theirs, and not as dark as a closed box would be.
+      for (k = -1; k <= 1; k++) g.box(x + k * 0.745, 1.8, zb + 0.012, 0.725, 3.36, 0.024, k ? panel : panel2);
+      g.box(x, 1.8, zb + 0.004, 2 * LIFT.inner, 3.36, 0.008, seam); g.box(x, 0.09, zb + 0.02, 2 * LIFT.inner, 0.14, 0.04, dark); g.box(x, 0.98, zb + 0.09, 1.96, 0.05, 0.05, rail);
+      [-0.7, 0.7].forEach(function (q) { g.box(x + q, 0.98, zb + 0.05, 0.05, 0.03, 0.08, rail); });
+      [-1, 1].forEach(function (s) {
+        var xs = x + s * LIFT.inner;
+        for (k = 0; k < 4; k++) { z = zb + 0.05 + (k + 0.5) * 0.725; g.box(xs - s * 0.012, 1.8, z, 0.024, 3.36, 0.705, side); }
+        g.box(xs - s * 0.004, 1.8, zb / 2 - 0.05, 0.008, 3.36, -zb - 0.1, seam); g.box(xs - s * 0.02, 0.09, zb / 2 - 0.05, 0.04, 0.14, -zb - 0.1, dark); g.box(xs - s * 0.09, 0.98, zb / 2 - 0.1, 0.05, 0.05, 2.3, rail);
+        [-0.85, 0.85].forEach(function (q) { g.box(xs - s * 0.05, 0.98, zb / 2 - 0.1 + q, 0.08, 0.03, 0.05, rail); });
+        g.box(x + s * (o + LIFT.inner) / 2, 1.8, -0.112, LIFT.inner - o - 0.01, 3.36, 0.024, side);
+      });
+      g.box(x, (LIFT.h + fr + LIFT.cab) / 2, -0.112, 2 * o, LIFT.cab - LIFT.h - fr, 0.024, side);
+      // inside, on the right hand of whoever looks out: the plate with the display and the buttons
+      var xp = x - (o + LIFT.inner) / 2;
+      g.box(xp, 1.42, -0.132, 0.3, 1.32, 0.02, mix(pal.black, pal.steel, 0.2)); g.box(xp, 1.84, -0.144, 0.26, 0.3, 0.008, 'black');
+      for (i = 0; i < 10; i++) g.box(xp + (i % 2 ? 0.055 : -0.055), 0.94 + Math.floor(i / 2) * 0.12, -0.146, 0.05, 0.05, 0.01, 'lamp');
+      // the ceiling of the cabin and its ring of light: seen from below only, so that one can still look into the shaft from above
+      g.under(x - LIFT.inner, zb, x + LIFT.inner, -0.1, LIFT.cab, 'ceil');
+      var a = LIFT.inner - 0.3, z0 = zb + 0.3, z1 = -0.4, w = 0.09, y = LIFT.cab - 0.012;
+      g.under(x - a, z0, x + a, z0 + w, y, 'ceilLight'); g.under(x - a, z1 - w, x + a, z1, y, 'ceilLight');
+      g.under(x - a, z0 + w, x - a + w, z1 - w, y, 'ceilLight'); g.under(x + a - w, z0 + w, x + a, z1 - w, y, 'ceilLight');
+    });
+    // one plate with two call buttons between the doors
+    m.box(xm, 1.14, 0.112, 0.2, 0.42, 0.024, dark);
+    [1.24, 1.04].forEach(function (yb) { m.b.box(xm, yb, 0.128, 0.12, 0.12, 0.014, 'metal', 0, 'cz'); g.b.box(xm, yb, 0.137, 0.07, 0.07, 0.012, 'lamp', 0, 'cz'); });
+    return { opaque: m.bake(pal), glow: g.bake(pal) };
+  };
+  /* One door leaf of brushed metal, from its closing edge at x = 0 to x = leaf, standing on the sill; front and back are alike,
+     so the other leaf is the same shape turned half round. The brushing is a soft play of light in the colours of the corners. */
+  B.liftLeaf = function (pal) {
+    var m = new Mesh(), w = LIFT.leaf, y0 = 0.07, h = LIFT.h - y0 + 0.02, t = 0.044, nx = 14, ny = 4;
+    m.box(w / 2 + 0.006, y0 + h / 2, 0, w - 0.012, h, t - 0.004, 'steel'); m.box(0.006, y0 + h / 2, 0, 0.012, h, t, 'black');
+    var o = m.bake(pal), v0 = o.position.length / 3, nv = 2 * (nx + 1) * (ny + 1), ni = 2 * nx * ny * 6;
+    var P = new Float32Array((v0 + nv) * 3), N = new Float32Array((v0 + nv) * 3), C = new Float32Array((v0 + nv) * 3), I = new Uint16Array(o.index.length + ni);
+    P.set(o.position); N.set(o.normal); C.set(o.color); I.set(o.index);
+    var a = OS.hexToRgb(pal.steel), b = OS.hexToRgb(pal.metal), c = OS.hexToRgb(pal.white || '#ffffff'), v = v0, ix = o.index.length;
+    [1, -1].forEach(function (s) {
+      var i, j, q, u, r, f, base = v;
+      for (j = 0; j <= ny; j++) for (i = 0; i <= nx; i++) {
+        u = i / nx; r = j / ny;
+        f = 0.5 + 0.34 * Math.cos((u * 0.95 - r * 0.5 + 0.12) * Math.PI * 2) + 0.16 * (((i * 7919) % 13) / 12 - 0.5);      // between steel and metal
+        for (q = 0; q < 3; q++) { var k = a[q] + (b[q] - a[q]) * f; C[v * 3 + q] = k + (c[q] - k) * 0.16 * Math.max(0, f - 0.4); }
+        P[v * 3] = 0.012 + u * (w - 0.012); P[v * 3 + 1] = y0 + r * h; P[v * 3 + 2] = s * t / 2; N[v * 3 + 2] = s; v++;
+      }
+      for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+        var p = base + j * (nx + 1) + i, e = p + 1, d = p + nx + 1, z = d + 1;
+        if (s > 0) { I[ix++] = p; I[ix++] = e; I[ix++] = z; I[ix++] = p; I[ix++] = z; I[ix++] = d; }
+        else { I[ix++] = p; I[ix++] = z; I[ix++] = e; I[ix++] = p; I[ix++] = d; I[ix++] = z; }
+      }
+    });
+    return { position: P, normal: N, color: C, index: I, count: I.length };
+  };
+  /* one corner column, one metre tall: js/render.js stretches it to the ceiling, or on to the floor above */
+  B.liftColumn = function (pal) { return new Mesh().box(0, 0.5, 0, LIFT.colW, 1, LIFT.colW, 'steel').bake(pal); };
 })(typeof window !== 'undefined' ? window : globalThis);

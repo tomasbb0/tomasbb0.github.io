@@ -505,7 +505,7 @@
      adds the new parts when the file is there. A workflow without an entry keeps its card as it is.
      Format and rules for the texts: handoff/cases/WRITING.md. Check: node tools/test-cases.js. */
 
-  var CASE_FILES = 'insurance bank';   // companies whose file is written, with a space in between; tools/test-cases.js compares the list with the files
+  var CASE_FILES = 'insurance bank lawfirm retailer software hospital';   // companies whose file is written, with a space in between; tools/test-cases.js compares the list with the files
   var CASE_DIR = (function () {   // js/data/cases/, seen from the page
     var s = document.currentScript, at = (s && s.getAttribute('src')) || '';
     return /ui\/workflows\.js/.test(at) ? at.replace(/ui\/workflows\.js.*$/, 'data/cases/') : 'js/data/cases/';
@@ -657,14 +657,15 @@
     at = 'later';
   }
   /* The panel can be on its way: in the walk view it is only just unfolding (and for a moment so narrow that every height in it is wrong),
-     or it glides to the workflow somebody asked for. fn comes when its width, its height and its place have been the same for some frames (2 s at the most) */
+     or it glides to the workflow somebody asked for. fn comes when its width, its height and its place have been the same for some frames, and then gets true. After 3 s it comes in
+     any case, and with false. (In time as well, because a frame is 16 ms on one screen and 8 on another.) */
   function whenStill(inst, frames, fn) {
-    var sc = scrollerOf(inst.container), last = '', still = 0, left = 120;
+    var sc = scrollerOf(inst.container), last = '', still = 0, from = performance.now(), since = from;
     (function look() {
       if (inst.dead) return;
-      var now = inst.container.offsetWidth + (sc ? ' ' + sc.scrollTop + ' ' + sc.scrollHeight : '');
-      still = now === last ? still + 1 : 0; last = now;
-      if (still >= frames || !left-- || document.hidden) fn(); else requestAnimationFrame(look);
+      var t = performance.now(), now = inst.container.offsetWidth + (sc ? ' ' + sc.scrollTop + ' ' + sc.scrollHeight : '');
+      if (now === last) still++; else { still = 0; since = t; last = now; }
+      if (still >= frames && t - since >= frames * 14) fn(true); else if (t - from > 3000 || document.hidden) fn(false); else requestAnimationFrame(look);
     })();
   }
   /* Glides to a place and looks whether it got there, because the ground can move on the way: a panel that has not yet begun to unfold stands
@@ -677,8 +678,8 @@
     function go(smooth) {
       var top = place();
       if (smooth && sc.scrollTo && !OS.reducedMotion()) sc.scrollTo({ top: top, behavior: 'smooth' }); else sc.scrollTop = top;
-      whenStill(inst, 10, function () {
-        if (!own && way === inst.way && left-- && Math.abs(place() - sc.scrollTop) > 2) { go(false); return; }
+      whenStill(inst, 10, function (still) {
+        if (!own && way === inst.way && left-- && (!still || Math.abs(place() - sc.scrollTop) > 2)) { go(false); return; }
         all.forEach(function (e) { sc.removeEventListener(e, hand); });
         if (then) then();
       });
@@ -694,7 +695,7 @@
       glideTo(inst, function (sc) { return card.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 8; }, function () { inst.coming = false; });
     });
   }
-  function afterwards(inst, fn) { whenStill(inst, 3, function () { if (inst.coming) afterwards(inst, fn); else fn(); }); }
+  function afterwards(inst, fn) { whenStill(inst, 3, function () { if (inst.coming && !document.hidden) afterwards(inst, fn); else fn(); }); }
   /* fn adds something above: what the visitor is looking at stays where it is */
   function steady(inst, fn) {
     var sc = scrollerOf(inst.container), top = sc ? sc.getBoundingClientRect().top : 0, mark = null, was = 0;

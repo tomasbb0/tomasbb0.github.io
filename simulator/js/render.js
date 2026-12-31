@@ -308,7 +308,7 @@
 
   function bakeTile(t) {
     var plan = t.plan, flat = new OS.Batch(), objs = new OS.Batch();
-    plan.batch.items.forEach(function (it) { (it[1] + it[4] / 2 <= 0.07 ? flat : objs).items.push(it); });
+    plan.batch.items.forEach(function (it) { if (it[8] !== 'x') (it[1] + it[4] / 2 <= 0.07 ? flat : objs).items.push(it); });      // 'x': the lift shaft, drawn with its doors
     var old = []; t.group.children.forEach(function (c) { if (c.userData.baked) old.push(c); });
     old.forEach(function (c) { t.group.remove(c); c.geometry.dispose(); });
     function add(b, mat, cast, recv, order) {
@@ -368,7 +368,7 @@
         });
       }
     });
-    placeLeaves(); showShell();
+    placeLeaves(); showShell(); lift.stale = true;
   }
   /* the mesh for one kind of staircase on a floor, made when it is first needed. Floors with the same stairwell share the shape */
   function stairMesh(t, key, H) {
@@ -441,6 +441,222 @@
     placeLeaves();
   }
   R.doorOpen = function () { return doorOpen; };
+
+  /* ------------------------------------------------------------------ the lifts
+     The shapes come from js/core/building.js (LIFT, liftShaft, liftLeaf, liftColumn). Each is one InstancedMesh for the whole
+     building, so the lifts cost the same few draw calls with two floors or with fifteen. Only floors on screen take up a place in
+     them (slot: which one, or -1):
+       shaft, glow   walls, frames and cabins, and their lamps: one instance per floor
+       leaves        the doors: four on each floor, the pair of the first lift, then the pair of the second
+       cols          the four corner columns: up to the ceiling, or on to the floor above when one stands straight overhead, so
+                     that one shaft can be followed through the whole building
+       shade         a plain box that nobody sees: it casts the shadow
+     ghost: the shaft and the doors of one floor as glass, while they stand between the view from behind and the player.
+     signs: the display inside the cabins of the player's floor.
+     R.rideLift is the ride: into the cabin, doors shut, the floor changes behind them, doors open. The doors themselves open for
+     the player like those of the entrance; nobody else uses the lifts. */
+  var lift = { stale: true, mesh: [], slot: [], open: [], was: [], glass: 0, at: -1, arm: 0, room: 0, cut: 0, near: false, stay: false, ride: null, px: 0, pz: 0, ptile: -1, shown: '' };
+  function put(mesh, i, x, y, z, sx, sy, sz, turned) {               // turned: half round about the upright
+    var a = mesh.instanceMatrix.array, o = i * 16, c = turned ? -1 : 1, k;
+    for (k = 0; k < 15; k++) a[o + k] = 0;
+    a[o] = sx * c; a[o + 5] = sy; a[o + 10] = sz * c; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  function buildLifts() {
+    var BB = OS.Building, F = BB.LIFT, H = L.floorH - 0.3, n = L.floors.length, sh = BB.liftShaft(H, pal), shaft = geo(sh.opaque), leaf = geo(BB.liftLeaf(pal)), col = geo(BB.liftColumn(pal));
+    lift.mesh.forEach(function (m) { scene.remove(m); m.geometry.dispose(); if (m.dispose) m.dispose(); });
+    lift.mesh = []; lift.was = []; lift.stale = false; lift.shown = '';
+    if (lift.L !== L) { lift.L = L; lift.open = []; lift.at = -1; lift.glass = 0; lift.stay = false; }
+    if (!mats.ghost) {
+      mats.shade = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: T.FrontSide });      // also what is inside it lies in the shade
+      mats.ghostDepth = new T.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      mats.ghost = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+    }
+    function add(m, order) { m.frustumCulled = false; if (order) { m.renderOrder = order; m.visible = false; } scene.add(m); lift.mesh.push(m); return m; }
+    function many(g, mat, count, order) { var m = new T.InstancedMesh(g, mat, count); m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.receiveShadow = mat === mats.opaque || mat === mats.ghost; return add(m, order); }
+    lift.shaft = many(shaft, mats.opaque, n); lift.glow = many(geo(sh.glow), mats.glow, n); lift.leaves = many(leaf, mats.opaque, n * 4); lift.cols = many(col, mats.opaque, n * 4);
+    lift.shade = many(new T.BoxGeometry(F.x1 - F.x0 + 0.1, H - 0.1, F.deep), mats.shade, n); lift.shade.castShadow = true; lift.shaft.name = 'lifts';
+    lift.shade.onBeforeRender = function () { this.count = 0; }; lift.shade.onAfterRender = function () { this.count = lift.shaft.count; };      // drawn for the shadows only
+    // the glass: first only its depth, then its nearest faces, so that the walls behind one another do not add up to a fog
+    lift.ghost = [many(shaft, mats.ghostDepth, 1, 998), many(leaf, mats.ghostDepth, 4, 998), many(col, mats.ghostDepth, 4, 998), many(shaft, mats.ghost, 1, 999), many(leaf, mats.ghost, 4, 999), many(col, mats.ghost, 4, 999)];
+    for (var q = 0; q < 3; q++) lift.ghost[q + 3].instanceMatrix = lift.ghost[q].instanceMatrix;
+    if (!lift.cv) { lift.cv = document.createElement('canvas'); lift.cv.width = 128; lift.cv.height = 148; mats.sign = new T.MeshBasicMaterial({ map: new T.CanvasTexture(lift.cv) }); }
+    staleShadows();
+    lift.signs = F.x.map(function () { var m = add(new T.Mesh(new T.PlaneGeometry(0.25, 0.289), mats.sign)); m.rotation.y = Math.PI; m.visible = false; return m; });
+  }
+  /* the display: the floor, and an arrow while the lift is on its way (dir 1 up, -1 down) */
+  function liftSign(text, dir) {
+    var key = text + '|' + dir; if (lift.shown === key) return; lift.shown = key;
+    var g = lift.cv.getContext('2d'), s = -dir * 13;
+    g.fillStyle = '#0B1622'; g.fillRect(0, 0, 128, 148); g.fillStyle = '#FFC45E'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = FONT.display(String(text).length > 2 ? 58 : 88); g.fillText(text, 64, dir ? 96 : 80);
+    if (dir) { g.beginPath(); g.moveTo(64, 28 + s); g.lineTo(86, 28 - s); g.lineTo(42, 28 - s); g.closePath(); g.fill(); }
+    mats.sign.map.needsUpdate = true;
+  }
+  /* everything of the lifts that stands still, wherever the floors are right now */
+  function placeLifts() {
+    var F = OS.Building.LIFT, H = L.floorH - 0.3, far = L.floorH * EXPLODE, k, n = 0;
+    L.floors.forEach(function (p, i) {
+      var t = tiles[p.tile], q = lift.slot[i] = t.shown ? n++ : -1; if (q < 0) return;
+      var pale = lift.glass > 0 && lift.at === i, s = pale ? 0 : 1, z = t.z + p.lift.zl, gap = guests ? 0 : gapAbove(i), up = H;      // guests: floors that are only on screen as neighbours of the one the player walks on
+      if (gap > H + 0.3) up = H + (gap - 0.3 - H) * OS.clamp(1 - (gap - far) / 3, 0, 1);      // floors that are lifted off for a look inside take leave of the columns
+      put(lift.shaft, q, t.x, t.y, z, s, s, s); put(lift.glow, q, t.x, t.y, z, s, s, s);
+      put(lift.shade, q, t.x + (F.x0 + F.x1) / 2, t.y + H / 2, z - F.deep / 2 - 0.04, 1, 1, 1);      // behind the doors: they get the sun
+      for (k = 0; k < 4; k++) {
+        put(lift.cols, q * 4 + k, t.x + F.col[k][0], t.y, z + F.col[k][1], s, up * s, s);
+        if (pale) put(lift.ghost[2], k, t.x + F.col[k][0], t.y, z + F.col[k][1], 1, up, 1);
+      }
+      if (pale) put(lift.ghost[0], 0, t.x, t.y, z, 1, 1, 1);
+      placeLiftDoors(i);
+    });
+    lift.shaft.count = lift.glow.count = lift.shade.count = n; lift.leaves.count = lift.cols.count = n * 4;
+  }
+  function placeLiftDoors(i) {
+    var F = OS.Building.LIFT, p = L.floors[i], t = tiles[p.tile], z = t.z + p.lift.zl, q = lift.slot[i], pale = lift.glass > 0 && lift.at === i, on = pale ? 0 : 1, c, s, x, o; if (!(q >= 0)) return;
+    for (c = 0; c < 2; c++) for (s = 0; s < 2; s++) {
+      o = OS.easeInOut(lift.open[i * 2 + c] || 0) * F.slide; x = t.x + F.x[c] + (s ? o : -o);
+      put(lift.leaves, q * 4 + c * 2 + s, x, t.y, z, on, on, on, !s);
+      if (pale) put(lift.ghost[1], c * 2 + s, x, t.y, z, 1, 1, 1, !s);
+    }
+  }
+  function liftsMoved() {
+    var ch = false;
+    L.floors.forEach(function (p, i) { var t = tiles[p.tile], w = lift.was[i]; if (!w || w[0] !== t.x || w[1] !== t.y || w[2] !== t.z || w[3] !== t.shown) { lift.was[i] = [t.x, t.y, t.z, t.shown]; ch = true; } });
+    return ch;
+  }
+  /* Is somebody at x, z (z counted from the front wall, south is positive) about to use the door at cx? Within 2.2 m of it now,
+     or on the way of the next half second: then it stands open in time also for someone who runs. */
+  function atLift(cx, x, z, vx, vz) {
+    var F = OS.Building.LIFT, dx = x - cx, l2 = vx * vx + vz * vz, k;
+    if (z < 0 ? Math.abs(dx) > F.inner + 0.05 : z < 2.7 && x < F.x0) return false;       // beside or behind the shaft, in the other cabin, in the room next door
+    k = l2 > 0.2 ? OS.clamp(-(dx * vx + z * vz) / l2, 0, 0.55) : 0; dx += vx * k; z += vz * k;
+    return dx * dx + z * z < 4.84;
+  }
+  function stepLiftDoors(dt) {
+    var F = OS.Building.LIFT, pl = OS.Sim && OS.Sim.player, t = pl && tiles[pl.tile], r = lift.ride, n = L.floors.length, here = -1, x = 0, z = 0, vx = 0, vz = 0, i, c, o, want, ch, slow = OS.reducedMotion() ? 0.16 : 1, hurry;
+    if (mode === 'walk' && pl && pl.active && t && t.shown && t.plan.lift) {
+      here = t.plan.index; x = pl.x; z = pl.z - t.plan.lift.zl;
+      if (lift.ptile === pl.tile && dt > 0.001) { vx = (x - lift.px) / dt; vz = (z - lift.pz) / dt; if (vx * vx + vz * vz > 900) vx = vz = 0; }
+      lift.px = x; lift.pz = z;
+    }
+    lift.ptile = here < 0 ? -1 : pl.tile; hurry = Math.max(1, (vx * vx + vz * vz) / 42);      // somebody flies in: the doors keep up
+    for (i = 0; i < n; i++) {
+      ch = false;
+      for (c = 0; c < 2; c++) {
+        o = lift.open[i * 2 + c] || 0;
+        want = i !== here ? 0 : r ? (r.c === c && r.doors ? 1 : 0) : Math.abs(pl.y || 0) < 2.6 && atLift(F.x[c], x, z, vx, vz) ? 1 : 0;
+        if (o === want) continue;
+        lift.open[i * 2 + c] = want > o ? Math.min(1, o + dt * hurry / (0.42 * slow)) : tiles[L.floors[i].tile].shown ? Math.max(0, o - dt / (0.46 * slow)) : 0;
+        ch = true;
+      }
+      if (ch) placeLiftDoors(i);
+    }
+    lift.signs.forEach(function (m, c) {
+      m.visible = here >= 0 && !xray.ids && !lift.glass && x > F.x0 - 1 && x < F.x1 + 1 && z < 5;
+      if (m.visible) m.position.set(t.x + F.x[c] - (F.half + 0.08 + F.inner) / 2, t.y + 1.84, t.z + t.plan.lift.zl - 0.153);
+    });
+    if (here >= 0 && !r) liftSign(L.floors[here].label, 0);
+  }
+
+  /* the ride. o: { labels, change: called once, behind shut doors, to move the player to the other floor, done: called when the doors open } */
+  R.rideLift = function (to, o) {
+    var pl = OS.Sim && OS.Sim.player, t = pl && tiles[pl.tile], F = OS.Building.LIFT, q = t && t.plan.lift, C = OS.Cam, quick = OS.reducedMotion();
+    if (lift.ride || mode !== 'walk' || !pl || !pl.active || !q || !L.floors[to] || !lift.shaft) return false;
+    var c = Math.abs(pl.x - F.x[0]) <= Math.abs(pl.x - F.x[1]) ? 0 : 1, inside = pl.z < q.zl - 0.15, eyes = pl.hide && !lift.near, z1 = q.zl - (eyes ? 1.9 : 1.1), way = Math.abs(pl.x - F.x[c]) + Math.abs(pl.z - z1), turn = Math.PI - C.state.yaw;
+    while (turn > Math.PI) turn -= Math.PI * 2; while (turn < -Math.PI) turn += Math.PI * 2;
+    lift.ride = { to: to, from: t.plan.index, o: o || {}, c: c, doors: !inside, ph: 'in', t: 0, tt: 0, quick: quick, x0: pl.x, z0: pl.z, x1: F.x[c], z1: z1, zm: Math.max(pl.z, q.zl + 0.9), inside: inside, L: L,
+      dur: quick ? 0.02 : OS.clamp(way / 5, inside ? 0.25 : 0.5, 0.7), yaw: C.state.yaw, turn: turn, pitch: C.state.pitch, pitch1: eyes ? 0.03 : 0.32 };
+    return true;
+  };
+  function endRide() { var r = lift.ride; lift.ride = null; if (r && r.o.done) r.o.done(); }
+  function stepRide(dt) {
+    var r = lift.ride, pl = OS.Sim && OS.Sim.player, C = OS.Cam, k, u, n, i, each; if (!r) return;
+    if (mode !== 'walk' || r.L !== L || !pl || !pl.active || !tiles[pl.tile] || !tiles[pl.tile].plan.lift) { endRide(); return; }      // called off: another view, another company
+    r.t += dt; r.tt += dt;
+    // the look turns to the doors while the player walks in and while they shut; after that the mouse is free again
+    k = r.quick ? 1 : Math.min(1, r.tt / (r.dur + 0.28)); if (r.turned !== 1) { u = OS.easeInOut(k); C.goal.yaw = C.state.yaw = r.yaw + r.turn * u; C.goal.pitch = C.state.pitch = r.pitch + (r.pitch1 - r.pitch) * u; r.turned = k; }
+    if (r.ph === 'in') {
+      if (!r.inside && r.t <= dt && (lift.open[r.from * 2 + r.c] || 0) < 0.5) { r.t = 0; }      // the doors first
+      k = OS.easeInOut(Math.min(1, r.t / r.dur)); u = pl.x; n = pl.z;
+      if (r.inside) { pl.x = r.x0 + (r.x1 - r.x0) * k; pl.z = r.z0 + (r.z1 - r.z0) * k; }
+      else { i = 1 - k; pl.x = i * i * r.x0 + (1 - i * i) * r.x1; pl.z = i * i * r.z0 + 2 * i * k * r.zm + k * k * r.z1; }      // a bend that goes through the middle of the opening
+      u = Math.abs(pl.x - u) + Math.abs(pl.z - n); r.steps = u > 0.002; pl.phase = (pl.phase || 0) + u * 3.4; pl.ry = r.inside ? 0 : Math.PI * (1 - OS.easeInOut(OS.clamp(k * 2 - 0.9, 0, 1)));
+      if (k > 0.8) r.doors = false;
+      if (k >= 1) { r.ph = 'shut'; pl.ry = 0; r.steps = false; if (r.quick) { C.state.tx = tiles[pl.tile].x + pl.x; C.state.tz = tiles[pl.tile].z + pl.z; } }      // no gliding where motion is not wanted
+    } else if (r.ph === 'shut') {
+      if (!(lift.open[r.from * 2 + r.c] > 0) && r.turned === 1 && ((pl.hide && !lift.near) || lift.arm >= 1)) { changeFloor(r); r.ph = 'run'; r.t = 0; }
+    }
+    if (r.ph === 'run') {
+      n = Math.abs(r.to - r.from); each = Math.min(0.15, 0.72 / n); i = r.quick ? n : Math.min(n, 1 + Math.floor(r.t / each));
+      liftSign(L.floors[r.from + (r.to > r.from ? i : -i)].label, r.to > r.from ? 1 : -1);
+      if (r.t >= (r.quick ? 0.3 : Math.max(0.5, n * each + 0.12))) { lift.stay = true; endRide(); }
+    }
+  }
+  /* The floor changes and nobody sees it: the player keeps the place in the cabin, and the view moves along at once instead of gliding there. */
+  function changeFloor(r) {
+    var pl = OS.Sim.player, C = OS.Cam, s = C.state, g = C.goal, a = tiles[pl.tile], ax = a.x, ay = a.y, az = a.z + a.plan.lift.zl, x = pl.x, z = pl.z - a.plan.lift.zl, look = [g.yaw, g.pitch, s.yaw, s.pitch], b;
+    if (r.o.change) r.o.change();
+    b = tiles[pl.tile]; if (!b.plan.lift) return;
+    pl.x = x; pl.z = b.plan.lift.zl + z; pl.y = 0; pl.ry = 0;
+    s.tx += b.x - ax; s.ty += b.y - ay; s.tz += b.z + b.plan.lift.zl - az;
+    g.yaw = look[0]; g.pitch = look[1]; s.yaw = look[2]; s.pitch = look[3];
+    lift.open[b.plan.index * 2] = lift.open[b.plan.index * 2 + 1] = 0; lift.ptile = -1;
+  }
+
+  /* does the line from the head at x, y, z (z from the front wall) to the view, len away, meet the shaft? c: the cabin the head is in, or -1 */
+  function shaftBetween(i, c, x, y, z, ux, uy, uz, len) {
+    var F = OS.Building.LIFT, H = L.floorH - 0.3, t0 = 0, t1 = len, k, a, b, box = [[F.x0 - 0.15, F.x1 + 0.15, x, ux], [0, H, y, uy], [-F.deep - 0.18, 0, z, uz]];
+    for (k = 0; k < 3; k++) {
+      if (Math.abs(box[k][3]) < 1e-6) { if (box[k][2] < box[k][0] || box[k][2] > box[k][1]) return false; continue; }
+      a = (box[k][0] - box[k][2]) / box[k][3]; b = (box[k][1] - box[k][2]) / box[k][3];
+      t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); if (t0 >= t1) return false;
+    }
+    if (c < 0) return true;
+    k = x + ux * t1 - F.x[c];                                        // from inside a cabin: out at the top, out through doors that stand open, or not out at all
+    if (Math.abs(k) < F.inner && (y + uy * t1 > H - 0.02 || (t1 >= len - 0.01 && z + uz * len > 0.1 - F.deep) || (z + uz * t1 > -0.02 && Math.abs(k) < F.half && y + uy * t1 < F.h && lift.open[i * 2 + c] > 0.7))) return false;
+    return true;
+  }
+  function reach(u, lo, hi) { return u > 1e-6 ? hi / u : u < -1e-6 ? lo / u : 1e9; }
+  /* The view from behind. While the lift is on its way it stays inside the closed cabin with the player, until they step out.
+     Otherwise it is where js/camera.js puts it, and a shaft that stands between it and the player turns to glass. With Walls the outer
+     wall stands right behind the lifts: there the view comes in as far as the back of the cabins (cut: metres), instead of lying
+     outside behind the beam over the windows. Too close behind the player (near) it looks past them. */
+  function liftView(dt) {
+    var F = OS.Building.LIFT, pl = OS.Sim && OS.Sim.player, t = pl && tiles[pl.tile], C = OS.Cam, on = mode === 'walk' && pl && pl.active && !pl.hide && t && t.shown && t.plan.lift && C, pale = 0, was = lift.glass, here = on ? t.plan.index : -1, lo = here > 0 && tiles[L.floors[here - 1].tile];
+    if (lo && lo.shown && lo.x === t.x && lo.z === t.z && C.state.ty < t.y - 0.1) { t = lo; here--; }      // on the last flight up they belong to the next floor already, but the shaft beside their head is still the one below
+    if (on) {
+      var s = C.state, p = camera.position, x = s.tx - t.x, y = s.ty - t.y, z = s.tz - t.z - t.plan.lift.zl, ux = p.x - s.tx, uy = p.y - s.ty, uz = p.z - s.tz, len = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1, c = -1, k, e, back = 0.3 - F.deep, out = 0;
+      ux /= len; uy /= len; uz /= len;
+      for (k = 0; k < 2; k++) if (Math.abs(x - F.x[k]) < F.inner && z < 0 && z > -F.deep) c = k;
+      if (c < 0 && !lift.ride) lift.stay = false;
+      if (R.ceilOn() && y > 0 && y < L.floorH && z > back && z + uz * len < back && x > F.x0 - 1 && x < F.x1 + 1) out = len - (back - z) / uz;
+      lift.cut += OS.clamp(out - lift.cut, -dt * 12, dt * 30); len = Math.max(0.3, len - lift.cut);
+      var inside = c >= 0 && (lift.ride || lift.stay || out > 0) ? 1 : 0;
+      lift.arm += OS.clamp(inside - lift.arm, -dt * 2.4, dt * (OS.reducedMotion() ? 20 : 3.4));
+      if (lift.arm > 0) {
+        if (c >= 0) lift.room = Math.max(0.5, Math.min(reach(ux, F.x[c] - F.inner + 0.1 - x, F.x[c] + F.inner - 0.1 - x), reach(uy, 0.2 - y, F.cab - 0.12 - y), reach(uz, back - z, -0.18 - z)));
+        e = OS.easeInOut(lift.arm); len += (Math.min(len, lift.room || len) - len) * e;
+        camera.fov += (68 - camera.fov) * e; camera.near = 0.08; camera.updateProjectionMatrix();
+      }
+      if (lift.arm > 0 || lift.cut > 0) p.set(s.tx + ux * len, s.ty + uy * len, s.tz + uz * len);
+      if ((lift.near = len < 0.85)) pl.hide = true;
+      if (!inside && !xray.ids && shaftBetween(here, c, x, y, z, ux, uy, uz, len)) pale = 1;
+    } else { lift.arm = lift.cut = 0; lift.near = false; if (!lift.ride) lift.stay = false; }
+    var other = here !== lift.at; if (other) { lift.at = here; lift.glass = 0; }
+    lift.glass += OS.clamp(pale - lift.glass, -dt * 4, dt * 6);
+    if ((was > 0) !== (lift.glass > 0) || (other && was > 0)) placeLifts();
+    lift.ghost.forEach(function (m) { m.visible = lift.glass > 0; });
+    mats.ghost.opacity = 1 - 0.8 * OS.easeInOut(lift.glass);
+  }
+  function stepLifts(dt) {
+    if (!L || !people) return;
+    if (lift.stale) buildLifts();
+    if (liftsMoved()) placeLifts();
+    if (lift.ride) OS.Sim.player.moving = !!lift.ride.steps;         // js/camera.js holds the player still during the ride, but not their legs on the way in
+    stepLiftDoors(dt); liftView(dt);
+  }
+  /* for the checks: how far the doors of a floor stand open, where the ride is, how tall the columns of a floor are, how pale the shaft is */
+  R.liftState = function (i) { return { open: [lift.open[i * 2] || 0, lift.open[i * 2 + 1] || 0], ride: lift.ride ? lift.ride.ph : '', col: !lift.cols || !(lift.slot[i] >= 0) ? 0 : lift.glass > 0 && lift.at === i ? lift.ghost[2].instanceMatrix.array[5] : lift.cols.instanceMatrix.array[lift.slot[i] * 64 + 5], glass: lift.glass, arm: lift.arm, cut: lift.cut, sign: lift.shown }; };
 
   /* The way up from floor i to the floor above it, as points { x, z, y, st } in the lower floor's own coordinates, y counted
      from its slab. st on a point: the number of steps of the flight that ends there. The last step of a flight is the edge of
@@ -997,7 +1213,7 @@
     applyTiles();
     return true;
   }
-  R.moving = function () { return trans.t < 1; };
+  R.moving = function () { return trans.t < 1 || !!lift.ride; };      // also while the lift carries the player
   /* which floor counts as the current one, without moving anything (used when the player flies between floors) */
   R.focusFloor = function (i) { floorSel = i; };
   function stacked() { return mode === 'stack' || (mode === 'walk' && R.walkAll); }
@@ -1343,8 +1559,9 @@
   R.frame = function (dt, time) {
     R.resize();
     var moved = stepTiles(dt) || guestsMoved; guestsMoved = false;
+    stepRide(dt);
     if (OS.Cam) OS.Cam.apply(camera, dt);
-    stepDoors(dt); indoorLight(dt);
+    stepDoors(dt); stepLifts(dt); indoorLight(dt);
     var flip = OS.Cam ? Math.cos(OS.Cam.state.yaw) < -0.15 : false;
     if (flip !== R._flip) { R._flip = flip; tiles.forEach(function (t) { if (t.decal) t.decal.visible = !flip; if (t.decalFlip) t.decalFlip.visible = flip; }); }
     camera.updateMatrixWorld();

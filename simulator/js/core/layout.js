@@ -306,20 +306,22 @@
 
   /* ------------------------------------------------------------------ core: two lifts and a stair */
   FP.core = function () {
-    var zN = this.zN, zF = this.zF, zL = zN + 3.25, i;
+    var zN = this.zN, zF = this.zF, zL = zN + 3.25;
     var h = 1.6;
-    // lift cabins
-    [-4.75, -2.25, 0.25].forEach(function (x) { this.wall(x, zN, x, zL, { h: h, color: 'core', t: 0.23 }); }, this);      // a little thicker than the room walls that stand in the same line, or the two flicker
-    this.wall(-4.75, zL, 0.25, zL, { h: h, color: 'core', gaps: [[-4.25, -2.75], [-1.75, -0.25]] });
-    for (i = 0; i < 2; i++) {
-      var cx = -3.5 + i * 2.5;
-      this.box(cx, 0.03, zN + 1.7, 2.1, 0.06, 2.7, 'metal');
-      this.box(cx, 0.9, zN + 0.42, 1.9, 1.7, 0.08, 'steel');
-      this.box(cx, 1.72, zL, 1.2, 0.12, 0.3, 'lamp', 0, 'e');
-      this.box(cx - 0.75, 0.75, zL + 0.02, 0.1, 1.5, 0.3, 'dark'); this.box(cx + 0.75, 0.75, zL + 0.02, 0.1, 1.5, 0.3, 'dark');
-    }
+    /* The lifts: one shaft from the floor to the ceiling, with two cabins, the same on every floor. Its shape comes from
+       js/core/building.js (liftShaft, liftLeaf, liftColumn) and js/render.js, which also moves the doors. Here stand only its
+       walls for whoever looks or walks that way (flag 'x': in the way, but drawn elsewhere), the cabin floors and the numbers. */
+    var LF = OS.Building.LIFT, H = OS.Layout.FLOOR_H - 0.3, xm = (LF.x0 + LF.x1) / 2;
+    [LF.x0, xm, LF.x1].forEach(function (x) { this.box(x, H / 2, (zN + zL) / 2, 0.23, H, 3.45, 'core', 0, 'x'); this.mark(this.occ, x - 0.05, zN, x + 0.05, zL, 1); }, this);
+    this.box(xm, H / 2, zN, LF.x1 - LF.x0 + 0.23, H, 0.36, 'core', 0, 'x');
+    [[-4.75, -4.25], [-2.75, -1.75], [-0.25, 0.25]].forEach(function (q) { this.mark(this.occ, q[0], zL - 0.05, q[1], zL + 0.05, 1); }, this);
+    LF.x.forEach(function (x) {
+      this.box(x, 0.03, zL - 1.6, 2.27, 0.06, 3, 'steel'); this.box(x, 0.033, zL - 1.6, 1.9, 0.066, 2.5, 'dark');
+      this.text(this.fl.label, x, zL + 0.128, 0.3, { f: 'display', a: 'center', c: 'ink', v: 3.62 });      // the number of the floor over the doors
+    }, this);
     this.mark(this.keep, -4.75, zL, 0.25, zF + 2.5, 1);
-    this.lift = { x: -2.25, z: (zL + zF) / 2 + 0.2, x0: -4.5, x1: 0, z0: zL + 0.3, z1: zF + 0.3 };
+    // x, z: where the lifts are for whoever draws a way to them; the rectangle: the cabins and a step in front of the doors
+    this.lift = { x: -2.25, z: (zL + zF) / 2 + 0.2, x0: -4.6, x1: 0.1, z0: zN + 0.2, z1: zL + 0.7, zn: zN, zl: zL, cabins: LF.x };
     this.lobby = { x: -2.25, z: zF + 1.2 };
     // stairs: up the west half, down the east half. The staircase itself is built by js/core/building.js and js/render.js,
     // because its shape depends on how far apart the floors stand; here is its place, and what cannot be walked on

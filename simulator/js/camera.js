@@ -171,6 +171,10 @@
         var ut = Rr.tile(pl.tile), under = ut && ut.plan.type === 'floor' ? ut.y + clearH() - 0.25 : 0;
         if (under && s.ty > ut.y && s.ty < under + 0.2 && over(ut, s.tx, s.tz) && s.ty + dist * sp > under) { dist = Math.min(dist, Math.max(2.2, (under - s.ty) / sp)); lid = Math.min(lid, under); }      // close under it the view flattens instead of going through
       }
+      if (kind === 'walk') {                                            // and inside the outer walls, as long as there is some room behind the player
+        var cutTo = drop || !Rr.ceilOn() ? 0 : Math.max(0, dist - Math.max(2.2, wallRoom(sy * cp, cy * cp)));
+        wallCut += OS.clamp(cutTo - wallCut, -14 * dt, 30 * dt); dist -= wallCut;
+      }
       distNow += (dist - distNow) * (dist < distNow ? 1 : k);
       cam.position.set(s.tx + distNow * sy * cp, Math.min(lid, s.ty + distNow * sp), s.tz + distNow * cy * cp);
       cam.up.set(-sy * sp, cp, -cy * sp);
@@ -288,6 +292,18 @@
      the ground floor. IN and OUT: how near to the glass the player comes on either side. STEP: the step at a door. */
   var IN = 0.4, OUT = 0.35, STEP = 0.42, PARAPET = 0.85;
   function clearH() { return OS.layout.floorH - SLAB; }              // from a slab to the ceiling above it
+  /* how far the view can go from the player in the direction vx, vz before it meets an outer wall of their floor; far when they are not inside */
+  var wallCut = 0;
+  function wallRoom(vx, vz) {
+    var t = R().tile(OS.Sim.player.tile), p = t && t.plan, x, z, hw, hd, room = 1e9; if (!p || p.type !== 'floor') return room;
+    x = s.tx - t.x; z = s.tz - t.z; hw = p.W / 2 - 0.35; hd = p.D / 2 - 0.35;
+    if (Math.abs(x) >= hw || Math.abs(z) >= hd || s.ty < t.y - 0.1 || s.ty > t.y + clearH()) return room;
+    if (Math.abs(vx) > 1e-6) room = Math.min(room, ((vx > 0 ? hw : -hw) - x) / vx);
+    if (Math.abs(vz) > 1e-6) room = Math.min(room, ((vz > 0 ? hd : -hd) - z) / vz);
+    return room;
+  }
+  /* the shaft of the lifts, with r metres around it: x and z on the floor. Its walls go up to the ceiling, all others end at WALL for whoever flies */
+  function atShaft(plan, x, z, r) { var q = plan.lift; return !!q && q.zl != null && x > q.x0 - r && x < q.x1 + r && z > q.zn - r && z < q.zl + r; }
   function roofed(t) { return t.plan.index === OS.layout.floors.length - 1 && R().roofOn(); }
   /* the opening in the front of the ground floor at x, high enough for somebody whose feet are at y. Both in the floor's own coordinates */
   function openingAt(t, x, y) {
@@ -405,7 +421,7 @@
       var led = Math.abs(lx - cx + t.tx) + Math.abs(lz - cz + t.tz) > 0.6, q = led ? 1 : 0.5, folk = onTile(t.plan.tile);
       // straight below: the nearest free spot that is nobody's back. Led in from outside: near the edge, where the floor lies open ahead and no head fills the view
       for (dx = led ? -8 : -3; dx <= (led ? 8 : 3); dx += q) for (dz = led ? -4 : -3; dz <= (led ? 4 : 3); dz += q) {
-        var px = lx + dx, pz = lz + dz; if (Math.abs(px) > W2 - 1 || Math.abs(pz) > D2 - 1 || nav.room(px, pz, 0.27) < 0.27) continue;
+        var px = lx + dx, pz = lz + dz; if (Math.abs(px) > W2 - 1 || Math.abs(pz) > D2 - 1 || nav.room(px, pz, 0.27) < 0.27 || atShaft(t.plan, px, pz, 0)) continue;      // free, and not inside a lift
         var sc = -Math.sqrt(dx * dx + dz * dz) * (led ? 0.5 : 1), see = 9;
         folk.forEach(function (e) { var ex = e.x - px, ez = e.z - pz, d = Math.sqrt(ex * ex + ez * ez); if (d < 1) sc -= 9; else if (led && d < 5 && Math.abs(OS.angleDelta(yaw, Math.atan2(-ex, -ez))) < 0.45) sc -= 7 - d; });
         if (led) { var on = nav.slide(px, pz, -Math.sin(yaw) * 3.5, -Math.cos(yaw) * 3.5, 0.27); sc += 1.5 * ((px - on[0]) * Math.sin(yaw) + (pz - on[1]) * Math.cos(yaw)); }      // room to walk straight on
@@ -565,7 +581,7 @@
         for (i = 0; i < floors.length; i++) {
           t = floors[i];
           var hitsSlab = ay < t.y - 0.02 && ay + BODY > t.y - SLAB;
-          var intoFloor = ay >= t.y - 0.02 && ay - t.y < WALL && !nav(t).openAt(nx - t.x, nz - t.z) && Math.abs(nx - t.x) < t.plan.W / 2 - 0.2 && Math.abs(nz - t.z) < t.plan.D / 2 - 0.2;
+          var intoFloor = ay >= t.y - 0.02 && ay - t.y < (atShaft(t.plan, nx - t.x, nz - t.z, 0.3) ? clearH() : WALL) && !nav(t).openAt(nx - t.x, nz - t.z) && Math.abs(nx - t.x) < t.plan.W / 2 - 0.2 && Math.abs(nz - t.z) < t.plan.D / 2 - 0.2;
           if (hitsSlab && t.y - ay <= STEP && nz > t.z && openingAt(t, nx - t.x, ay - t.y)) hitsSlab = false;      // the step at the entrance
           if (over(t, nx, nz) && ((hitsSlab && !over(t, ax, az)) || intoFloor)) { nx = ax; nz = az; break; }
         }

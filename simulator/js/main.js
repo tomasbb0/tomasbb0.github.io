@@ -563,10 +563,12 @@
       if (fade) { fade.classList.add('is-on'); setTimeout(function () { fade.classList.remove('is-on'); }, 300); }
       OS.setFloor(to, { keepPlayer: true }); R.arrange(st.mode, to, true);
     };
-    /* the lift arrives: the player stands in the car on the floor that was picked (the doors are the page's, js/hud.js) */
+    /* The lift arrives: the player stands in the cabin on the floor that was picked, in the one of the two they were nearer to,
+       and looks out. The doors, and the way in, are js/render.js (R.rideLift); nobody sees the floors change behind shut doors. */
     OS.takeLift = function (to) {
-      var plan = OS.layout && OS.layout.floors[to]; if (!plan || st.mode !== 'walk') return;
-      OS.setFloor(to, { keepPlayer: true }); C.placePlayer(to, plan.lift ? { x: plan.lift.x, z: plan.lift.z } : 'lobby');
+      var plan = OS.layout && OS.layout.floors[to], q = plan && plan.lift, x = S.player.x; if (!plan || st.mode !== 'walk') return;
+      OS.setFloor(to, { keepPlayer: true }); R.arrange(st.mode, to, true);
+      C.placePlayer(to, q ? { x: Math.abs(x - q.cabins[0]) <= Math.abs(x - q.cabins[1]) ? q.cabins[0] : q.cabins[1], z: q.zl - 1.9 } : 'lobby');
     };
     if (dbg.theme) document.documentElement.setAttribute('data-theme', dbg.theme);
     OS.setQuality(dbg.quality || OS.store.get('quality', 'default'), false);

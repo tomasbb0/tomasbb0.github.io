@@ -147,11 +147,10 @@
     h += '<div class="hud-menu panel" id="hud-menu" hidden></div>';
     h += '<div class="hud-coach" id="hud-coach" role="dialog" aria-label="Short tour" hidden></div><i class="hud-ring" id="hud-ring" hidden></i>';
     h += '<section class="hud-start" id="hud-start" aria-label="Start" hidden></section>';
-    h += '<div class="hud-doors" id="hud-doors" aria-hidden="true" hidden></div>';
     R.root.innerHTML = h;
 
     ['top', 'org', 'size', 'modes', 'filter', 'chart', 'badge', 'quality', 'theme', 'help', 'more', 'floors', 'card', 'legend', 'sheet', 'grab', 'peek', 'body',
-      'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey', 'lift', 'doors'].forEach(function (k) { R[k] = $('hud-' + k); });
+      'dock', 'hints', 'prompt', 'hint', 'tracker', 'view', 'menu', 'coach', 'ring', 'start', 'flowkey', 'lift'].forEach(function (k) { R[k] = $('hud-' + k); });
     R.floorList = $('hud-floor-list'); R.sheetX = $('hud-sheet-x'); R.sheetBar = $('hud-sheet-bar'); R.orgLabel = $('hud-org-label'); R.orgSub = $('hud-org-sub');
 
     // three layouts, and walking: on or off in whichever layout is showing
@@ -191,9 +190,9 @@
     Array.prototype.forEach.call(group.querySelectorAll('[data-v]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-v') === value ? 'true' : 'false'); });
   }
   /* ---------- the lift ----------
-     Stepping into the lift shows its floors. A click on one, or its number on the keyboard, shuts the doors over the
-     scene, moves the player (OS.takeLift) and opens them again on that floor. It keeps quiet after a ride until the
-     player has stepped out, so that arriving does not ask again. */
+     Stepping into the lift, or in front of its doors, shows its floors. A click on one, or its number on the keyboard, starts
+     the ride: js/render.js walks the player into the cabin, shuts the doors, and opens them again on that floor (R.rideLift).
+     It keeps quiet after a ride until the player has stepped out, so that arriving does not ask again. */
   function liftOpen() { return !!(R.lift && !R.lift.hidden); }
   function openLift() {
     var w = world(); if (!w || !R.lift || S.riding) return;
@@ -212,20 +211,12 @@
   }
   function closeLift() { if (R.lift && !R.lift.hidden) { R.lift.hidden = true; R.lift.innerHTML = ''; layoutSoon(); } clearTimeout(S.liftKeyT); S.liftKeys = ''; }
   function rideLift(to) {
-    var w = world(); if (!w || S.riding || !R.doors) return;
-    var from = state().floor; to = OS.clamp(to | 0, 0, w.floors.length - 1); if (to === from) return;
+    var w = world(); if (!w || S.riding) return;
+    to = OS.clamp(to | 0, 0, w.floors.length - 1); if (to === state().floor) return;
+    function arrived() { S.riding = false; R.root.setAttribute('data-riding', '0'); }
     S.riding = true; S.liftQuiet = true; closeLift(); R.root.setAttribute('data-riding', '1');
-    var lab = function (i) { return esc(w.floors[i] ? w.floors[i].label : String(i)); }, up = to > from;
-    R.doors.innerHTML = '<i class="hud-doors__l"></i><i class="hud-doors__r"></i><span class="hud-doors__n"><b class="num">' + lab(from) + '</b><em>' + (up ? 'Going up' : 'Going down') + '</em></span>';
-    R.doors.hidden = false; void R.doors.offsetWidth; R.doors.classList.add('is-shut');
-    var num = R.doors.querySelector('b'), at = from, step = up ? 1 : -1, n = Math.abs(to - from), each = Math.min(180, 620 / n);
-    setTimeout(function () {                                         // doors are shut: travel
-      if (OS.takeLift) OS.takeLift(to);
-      var tick = function () { at += step; if (num) num.textContent = w.floors[at] ? w.floors[at].label : String(at); if (at !== to) setTimeout(tick, each); };
-      tick();
-    }, 400);
-    setTimeout(function () { R.doors.classList.remove('is-shut'); }, 400 + Math.max(420, n * each + 160));
-    setTimeout(function () { R.doors.hidden = true; R.doors.innerHTML = ''; S.riding = false; R.root.setAttribute('data-riding', '0'); }, 400 + Math.max(420, n * each + 160) + 420);
+    if (OS.Render.rideLift(to, { change: function () { OS.takeLift(to); }, done: arrived })) return;
+    OS.takeLift(to); arrived();                                      // no cabin to be seen: straight there
   }
   /* a floor's number typed while the list is open: one digit, or two when the building has ten floors or more */
   function liftKey(k) {

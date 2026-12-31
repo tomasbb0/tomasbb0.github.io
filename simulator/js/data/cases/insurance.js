@@ -239,7 +239,7 @@
         },
         {
           who: 'Yorkshire Building Society',
-          year: '2026',
+          year: 'undated',
           went: 'well',
           did: 'At this British savings and mortgage mutual, one AI agent summarizes long complaints, another searches past cases and a third helps draft the final response. Staff stay in charge.',
           result: 'The society estimates about seven minutes saved per summary, and up to 26 minutes on a complex final response.',
