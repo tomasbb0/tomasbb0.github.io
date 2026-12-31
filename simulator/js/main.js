@@ -50,6 +50,7 @@
   OS.setOrg = function (orgId) { if (orgId !== st.orgId) { st.floor = 0; build(orgId, st.sizeIdx); } };
   OS.setSize = function (i) { i = OS.clamp(i | 0, 0, OS.SIZES.length - 1); if (i !== st.sizeIdx) build(st.orgId, i); };
 
+  var dropNext = false;                                              // Walk was picked: the player drops out of the view instead of starting in the lobby
   var talkNext = false;                                              // walking begins only because a talk does: the cursor stays free for it
   OS.setMode = function (mode) {
     if (['floor', 'stack', 'walk', 'map'].indexOf(mode) < 0 || !OS.world) return;
@@ -58,15 +59,16 @@
     // Walking is done in one of the three layouts: the floor plan, all floors, or the satellite map. It starts in the one that was showing.
     if (mode === 'walk' && st.mode !== 'walk') R.walkLayout = st.mode === 'stack' || st.mode === 'map' ? st.mode : 'floor';
     R.walkAll = mode === 'walk' && R.walkLayout === 'stack';
-    var was = st.mode, sel = st.selectedId != null ? OS.world.people[st.selectedId] : null, fl0 = st.floor;
+    var was = st.mode, sel = st.selectedId != null ? OS.world.people[st.selectedId] : null, fl0 = st.floor, falls = mode === 'walk' && dropNext, looked = R.peel || was === 'floor';
     if (sel && sel.floor >= 0 && mode === 'floor' && was !== 'floor') st.floor = sel.floor;      // whoever is selected stays in view: the floor plan opens on their floor
-    st.mode = mode;
-    R.peel = false;
+    st.mode = mode; dropNext = false;
+    var whole = !R.peel; R.peel = false;
     S.player.active = mode === 'walk';
-    if (mode === 'walk') C.placePlayer(st.floor, 'lobby');
+    if (mode === 'walk' && !falls) C.placePlayer(st.floor, 'lobby');
     C.showStick(mode === 'walk');
-    R.arrange(mode, st.floor);
-    C.preset(mode);
+    R.arrange(mode, st.floor, falls && whole);                       // walking keeps the layout, so nothing has to move, except the floors that were lifted off
+    if (falls) { st.floor = C.dropIn(looked ? st.floor : null); R.focusFloor(st.floor); }
+    else C.preset(mode);
     if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
     if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);   // what the Workflows menu picked stays from view to view
     Sat.refresh();
@@ -330,7 +332,7 @@
   };
   /* the view switch: a layout, or walking on and off. Walking keeps the layout; leaving it gives that layout seen from outside */
   OS.pickView = function (v) {
-    if (v === 'walk') OS.setMode(st.mode === 'walk' ? (R.walkLayout || 'floor') : 'walk');
+    if (v === 'walk') { dropNext = st.mode !== 'walk'; OS.setMode(dropNext ? 'walk' : R.walkLayout || 'floor'); dropNext = false; }
     else if (st.mode === 'walk') OS.setWalkLayout(v);
     else OS.setMode(v);
   };
@@ -434,6 +436,7 @@
     if (flow) { pickFlow(flow); return; }
     if (st.mode === 'walk') {
       if (C.walkState().locked) return;                             // mouse captured: handled above
+      if (R.xray && R.xray() && C.capture && C.capture()) return;   // a workflow is highlighted: the click only takes the mouse back, what is lit up stays (R, the cross on the bar or a click on nothing with the mouse locked ends it)
       dismiss();                                                    // away from the card: it lets go of what it was showing
       if (C.capture && C.capture()) return;                         // a click on the scene captures the mouse, as in a first-person game
       var gp = R.groundPoint(x, y, 0); if (gp) C.walkTo(gp.x, gp.z); return;

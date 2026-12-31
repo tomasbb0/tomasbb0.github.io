@@ -19,7 +19,7 @@
       hint: 'Click a floor to open it. Drag to move. Double-click and keep holding, then drag, to turn and tilt the building.',
       touch: 'Tap a floor to open it. Drag to move, twist two fingers to rotate, double-tap and drag to tilt.' },
     { id: 'walk', name: 'Walk', icon: 'walk', what: 'Go inside on foot',
-      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. {look} <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, <kbd>Space</kbd> twice lands. <kbd>F</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
+      hint: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>W</kbd> twice runs. {look} <kbd>Space</kbd> jumps, twice flies: <kbd>Space</kbd> up, <kbd>Shift</kbd> down, touching the floor ends it. <kbd>F</kbd> first person, <kbd>B</kbd> whole building, <kbd>E</kbd> stairs and lifts. <kbd>H</kbd> folds these panels.',
       touch: 'Stick to walk, push it past the rim to run. Up jumps, twice flies: hold Up to rise and Down to sink. View switches to first person. Drag to look, tap a person to talk.' },
     { id: 'map', name: 'Satellite', icon: 'satellite', what: 'Every document on the move',
       hint: 'Every arrow is a document on its way. Click a moving document to see what it is. Drag to move. Double-click and keep holding, then drag, to turn and tilt the map.',
@@ -136,7 +136,10 @@
       + '</div>';
 
     h += '<div class="hud-walk panel" id="hud-walk" role="group" aria-label="Moving">'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly: press Space twice. Then Space goes up, Shift goes down, and Space twice lands">' + ico('send', 16) + '<span>Fly</span><small class="hud-walk__k"><kbd>Space</kbd> twice</small></button>'
+      + '<div class="hud-walk__who" id="hud-walk-who" role="group" aria-label="The person you picked" hidden>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-shadow">' + ico('users', 16) + '<span>Shadow</span><small class="hud-walk__k"><kbd>T</kbd></small></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-wf" aria-pressed="false">' + ico('route', 16) + '<span>Workflows</span><small class="hud-walk__k"><kbd>R</kbd></small></button></div>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly: press Space twice. Then Space goes up and Shift goes down. Touching the floor ends it, Space twice starts it again">' + ico('send', 16) + '<span>Fly</span><small class="hud-walk__k"><kbd>Space</kbd> twice</small></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-view" aria-pressed="true" title="First person: you see with your own eyes. Off: you see yourself from behind (F)">' + ico('eye', 16) + '<span>First person</span><small class="hud-walk__k"><kbd>F</kbd></small></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-follow" aria-pressed="true" title="Auto follow: when you stand still, you follow the person you are shadowing">' + ico('locate', 16) + '<span>Auto follow</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="true" title="Lock mouse: moving the mouse turns the view, as in a game. Esc lends you the cursor. Off: the cursor stays free and dragging turns the view (L)">' + ico('lock', 16) + '<span>Lock mouse</span><small class="hud-walk__k"><kbd>L</kbd></small></button>'
@@ -160,7 +163,7 @@
       + '<button type="button" class="hud-modes__walls" data-hud="walls" aria-pressed="false" title="Walls: glass outer walls on every floor. In All floors the building closes up into a tower. Off: the building cut open (5)">' + ico('building') + '<span>Walls</span></button>';
     R.size.innerHTML = sizeButtons();
 
-    R.walk = $('hud-walk');
+    R.walk = $('hud-walk'); R.who = $('hud-walk-who');
     if (has('Atlas', 'mount')) safe(function () { OS.Atlas.mount($('hud-atlas')); });
     if (has('Ask', 'mount')) safe(function () { OS.Ask.mount(R.top.querySelector('.hud-top__tools')); });
     if (has('Music', 'mount')) safe(function () { OS.Music.mount($('hud-music')); });
@@ -541,6 +544,24 @@
     R.hint.innerHTML = '<span class="kicker hud-hint__mode">' + m.name + '</span><span class="hud-hint__text">' + (folded() ? FOLD_HINT.replace('{look}', S.hintLock ? FOLD_LOCK : FOLD_DRAG) : touch() ? m.touch : m.hint.replace('{look}', S.hintLock ? LOOK_LOCK : LOOK_DRAG)) + '</span>'
       + '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="hint-close" title="Hide this hint" aria-label="Hide this hint">' + ico('close', 14) + '</button>';
   }
+  /* on foot, with somebody picked: two more buttons in the walking menu, each with its key, so that they work with the mouse locked too */
+  function whoWalks() { var p = selected(); return p && state().mode === 'walk' && !S.start && !doc.body.classList.contains('is-shadowing') && !doc.body.classList.contains('is-laptop') ? p : null; }
+  function lit() { return !!(OS.Render && OS.Render.xray && OS.Render.xray()); }
+  function escLocks() { return lit() && state().mode === 'walk' && !doc.body.classList.contains('is-shadowing') && !!OS.camera && !touch() && mouseLocks(); }
+  function renderWho() {
+    var p = whoWalks(), x = R.card && R.card.querySelector('.hud-x'), was = R.who.hidden;
+    if (x) x.title = escLocks() ? 'Close' : 'Close (Esc)';
+    R.who.hidden = !p;
+    if (p) {
+      var bs = R.who.querySelector('[data-hud="walk-shadow"]'), bf = R.who.querySelector('[data-hud="walk-wf"]'), on = !!(OS.highlighted && OS.highlighted() === p.id);
+      bs.title = 'Shadow ' + p.first + ': hear about the job from the person who does it (T)'; bs.setAttribute('aria-label', 'Shadow ' + p.first);
+      bf.hidden = !!p.outside; bf.setAttribute('aria-pressed', on ? 'true' : 'false'); bf.setAttribute('aria-label', 'Workflows of ' + p.first);
+      bf.title = on ? 'Everything back to normal (R)' : 'The workflows of ' + p.first + ' light up, everything else turns to glass that you can walk through (R)';
+    }
+    if (was !== R.who.hidden) layoutSoon();
+  }
+  function shadowPicked() { var p = whoWalks(); if (p && OS.shadow) OS.shadow(p.id); }
+  function flowsOfPicked() { var p = whoWalks(); if (p && !p.outside && OS.highlightPerson && OS.highlightPerson(p.id) && OS.camera) OS.camera('capture'); }      // lit up: the mouse goes back to looking around
   function renderPrompt() {
     R.prompt.hidden = !S.prompt;
     R.prompt.innerHTML = S.prompt ? esc(S.prompt).replace(/\b(Press|Hold|Tap) ([A-Z][a-z]*|[A-Z])\b/, function (m, verb, key) { return verb + ' <kbd>' + key + '</kbd>'; }) : '';
@@ -576,8 +597,8 @@
     if (!show) return;
     var o = filterInfo(), f = state().flowFilter, map = mode === 'map', say = map || !!f;
     R.filter.setAttribute('data-say', say ? '1' : '0');
-    R.filter.innerHTML = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kicker || (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing')) + '</span><b>' + esc(o.label) + '</b></span>'
-        + '<span class="hud-filter__n num">' + (o.sub ? esc(o.sub) : OS.plural(o.n, 'document')) + '</span>'
+    R.filter.innerHTML = (say ? '<span class="hud-filter__what"><span class="kicker">' + (o.kicker || (o.kind ? 'Showing ' + o.kind.toLowerCase() : 'Showing')) + '</span><span class="hud-filter__name"><b>' + esc(o.label) + '</b>' + (o.sub ? '' : '<span class="hud-filter__n num">' + OS.plural(o.n, 'document') + '</span>') + '</span>'
+        + (o.sub ? '<span class="hud-filter__sub">' + esc(o.sub) + '</span>' : '') + '</span>'
         + (o.kind ? '<button type="button" class="btn btn--ghost btn--icon btn--sm" data-hud="filter-clear" title="' + (f && f.flowId != null ? 'Back to what was shown before' : map ? 'Show all documents' : 'Stop showing these documents') + '" aria-label="Stop showing these documents">' + ico('close', 14) + '</button>' : '') : '')
       + '<button type="button" class="btn btn--sm hud-filter__pick" data-hud="menu" data-v="flows" aria-haspopup="true" aria-expanded="' + (S.menu === 'flows' ? 'true' : 'false') + '" title="Workflows: which documents fly between the desks, how they are coloured, and how they pass between floors">' + ico('route', 14) + '<span>Workflows</span>' + ico('chevDown', 12) + '</button>';
   }
@@ -1110,7 +1131,9 @@
       case 'guide': closeMenu(false); openGuide(); break;
       case 'start': if (has('Atlas', 'openMap')) OS.Atlas.openMap({}); else Hud.showStart(); break;
       case 'shadow': p = selected(); if (p && OS.shadow) OS.shadow(p.id); break;
-      case 'highlight': p = selected(); if (p && OS.highlightPerson) OS.highlightPerson(p.id); break;
+      case 'highlight': p = selected(); if (p && OS.highlightPerson && OS.highlightPerson(p.id) && whoWalks() && OS.camera) OS.camera('capture'); break;
+      case 'walk-shadow': shadowPicked(); break;
+      case 'walk-wf': flowsOfPicked(); break;
       case 'walk-fly': if (OS.camera) OS.camera('fly'); break;
       case 'walk-view': if (OS.camera) OS.camera('view'); break;
       case 'walk-all': if (OS.setWalkAll && OS.Render) OS.setWalkAll(!OS.Render.walkAll); break;
@@ -1173,6 +1196,7 @@
       if (S.menu) closeMenu(true);
       else if (S.coach >= 0) endCoach(true);
       else if (S.start) { if (state().started) Hud.hideStart(); }
+      else if (escLocks()) OS.camera('lock');                         // a workflow is highlighted: Esc switches between looking around and the cursor, what is lit up stays
       else if (S.flow) { S.flow = null; bus.emit('flow:closed', {}); renderBody(false); }
       else if (state().selectedId != null || S.sel != null) OS.selectPerson(null);
       else if (S.sheet !== 'peek') setSheet('peek');
@@ -1190,6 +1214,8 @@
     else if (k === 'o' || k === 'O') { openChart(); e.preventDefault(); }
     else if (k === 'g' || k === 'G') { openGuide(); e.preventDefault(); }
     else if (k === '?') { help(); e.preventDefault(); }
+    else if ((k === 't' || k === 'T') && whoWalks()) { if (!e.repeat) shadowPicked(); e.preventDefault(); }
+    else if ((k === 'r' || k === 'R') && whoWalks()) { if (!e.repeat) flowsOfPicked(); e.preventDefault(); }
     else if ((k === 'h' || k === 'H') && state().mode === 'walk' && !doc.body.classList.contains('is-shadowing')) { setFold(!S.fold, true); e.preventDefault(); }
   }
 
@@ -1282,6 +1308,7 @@
     bus.on('walls:changed', function () { syncMode(); });
     bus.on('shadow:follow', function (m) { var b = R.walk && R.walk.querySelector('[data-hud="walk-follow"]'); if (b) b.setAttribute('aria-pressed', m && m.on ? 'true' : 'false'); });
     ['shadow:started', 'shadow:ended', 'laptop:opened', 'laptop:closed'].forEach(function (ev) { bus.on(ev, function () { setTimeout(layout, 60); }); });
+    ['person:selected', 'filter:changed', 'mode:changed', 'world:built', 'shadow:started', 'shadow:ended', 'laptop:opened', 'laptop:closed', 'walk:state'].forEach(function (ev) { bus.on(ev, function () { setTimeout(renderWho, 0); }); });
     bus.on('walk:prompt', function (m) { S.prompt = m && m.text ? String(m.text) : null; renderPrompt(); layoutSoon(); });
     bus.on('game:changed', function () { if (S.start) renderStart(); layoutSoon(); });
   }

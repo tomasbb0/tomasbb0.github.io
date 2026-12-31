@@ -28,6 +28,7 @@
      cursor's offset from the middle of the free part of the screen (-1..1); vx and vy the turn speed it gives. */
   var look = { on: true, active: false, x: 0, y: 0, vx: 0, vy: 0 };
   var lastTap = { t: -9999, x: 0, y: 0 };   // the last plain click, to recognise double-click-and-drag
+  var drop = null;                     // on the way down out of the view, after a click on Walk (C.dropIn)
   var EYE = 1.6, BODY = 1.78, SLAB = 0.3, WALL = 1.25, GROUND = -0.3;
   C.idle = false;
   C.onClick = null; C.onHover = null; C.onAim = null; C.onUse = null; C.onFloor = null; C.onStairFloor = null; C.onMove = null; C.onPress = null;
@@ -60,7 +61,7 @@
   C.preset = function (mode, instant) {
     var L = OS.layout; if (!L) return;
     var W = L.W, D = L.D;
-    auto = null; cine = null;
+    auto = null; cine = null; letGo();
     if (mode === 'map') {
       kind = 'top'; lim = { dmin: 14, dmax: 2000, pmin: 0.3, pmax: 1.555 };       // the same angle as the floor plan; it turns and tilts, down to flat from above
       var d = C.fitDist(L.mapSize.w / 2, 0, L.mapSize.d / 2, 0.92, 0);
@@ -100,6 +101,7 @@
     else if (cmd === 'fly') toggleFly();
     else if (cmd === 'look') C.setMouseLook(!C.walkState().mouseLook);
     else if (cmd === 'lock') { if (locked) unlock(); else C.lockPointer('esc'); }
+    else if (cmd === 'capture') C.capture();
   };
   C.setInsets = function (i) { if (i) inset = i; };
   C.insets = function () { return inset; };   // read by tests
@@ -157,7 +159,7 @@
         for (q = 1; q < cs.pts.length; q++) if (cs.pts[q].st && (climb.s > cs.len[q - 1] || on < 0)) on++;
         lid = Rr.tile(cs.lower).y + ry * (on + ((on % 2 === 1) === (cy >= 0) ? 3 : 2)) - 0.4;
         if (s.ty + dist * sp > lid) dist = Math.min(dist, Math.max(3.4, (lid - s.ty) / sp));
-      } else if (kind === 'walk' && Rr.walkAll && sp > 0.02) {
+      } else if (kind === 'walk' && !drop && (Rr.walkAll || Rr.guests()) && sp > 0.02) {
         var tl = Rr.tiles();
         for (var i = 0; i < tl.length; i++) {
           var ft = tl[i]; if (ft.plan.type !== 'floor' || !ft.shown) continue;
@@ -214,6 +216,7 @@
 
   /* ------------------------------------------------------------------ walking, jumping, flying */
   C.placePlayer = function (floorIdx, where) {
+    letGo();
     var plan = OS.layout.floors[floorIdx], pl = OS.Sim.player, q = where === 'stairUp' ? plan.stairUp : where === 'stairDown' ? plan.stairDown : null;
     if (where && typeof where === 'object') q = where;
     if (!q) q = plan.lobby;
@@ -258,6 +261,7 @@
   };
   function toggleFly() {
     if (kind !== 'walk') return;
+    letGo();                                                         // Space twice while dropping in: stay up here
     mv.fly = !mv.fly;
     if (mv.fly) { mv.vy = Math.max(mv.vy, 2.6); mv.grounded = false; mv.fall = false; auto = null; }
     else mv.fall = true;
@@ -339,11 +343,115 @@
     return path;
   }
   function startClimb(plan, up, manual) {
+    stepGuests(0, OS.Sim.player, plan.index + (up ? 1 : -1));         // the floor this flight leads to is there from the first step
     var pl = OS.Sim.player, path = climbPath(up ? plan.index : plan.index - 1, pl.x, pl.z, !up); if (!path) return;
     climb = { path: path, s: up ? 0 : path.L, way: up ? 1 : -1, dir: up ? 1 : -1, self: !manual, upper: !up, ex: pl.x, ez: pl.z };
     auto = null; setPrompt(null);
     OS.bus.emit('walk:stairs', { on: true, from: plan.index, to: plan.index + (up ? 1 : -1) });
   }
+  /* ---- the floors next door. With one floor on screen the ones above and below join it close to the stairs (R.setGuests in js/render.js),
+     so that a flight leads to a floor that is there, with no change of picture on the way. With Walls on the ceiling hides them everywhere
+     but in the stairwell; without, the floor above only comes for the climb and lifts off again when the player leaves the stairs below it. */
+  var lift = 0;                                                      // seconds the floor above has been lifting off
+  function stairsAway(plan, x, z) {
+    var d = plan.well, S = OS.Building.STAIR; if (!d) return 1e9;
+    var ex = Math.max(S.x0 - x, 0, x - S.x1), ez = Math.max(d.zl0 - z, 0, z - d.sz - 0.8);
+    return Math.sqrt(ex * ex + ez * ez);
+  }
+  /* want: a flight to that floor is about to begin */
+  function stepGuests(dt, pl, want) {
+    var Rr = R(), L = OS.layout, n = L.floors.length, gs = Rr.guests(), t = Rr.tile(pl.tile);
+    if (n < 2 || (Rr.walkLayout || 'floor') !== 'floor' || !t || t.plan.type !== 'floor') { if (gs) Rr.setGuests(null); return; }
+    var i = t.plan.index, H = L.floorH, path = climb ? climb.path : null, away = stairsAway(t.plan, pl.x, pl.z), walls = !!Rr.walls;
+    var near = walls ? 16 : 6;                                       // with Walls on one sees up through the stairwell from far away: from here on only the edge of the next slab
+    if (!gs && !path && want == null && away > near) return;
+    var at = gs ? gs.at : i, off = gs ? gs.off : 0, wasHi = gs ? gs.hi : i;
+    if (!path && at !== i) { off -= (i - at) * H; at = i; }          // the same places, counted from the floor the player is on now
+    // on the stairs the building goes down by as much as the feet go up; otherwise the player's floor comes to rest on the ground
+    var goal = path ? (i - at) * H + pl.y : 0, step = (goal - off) * (1 - Math.exp(-(path ? 16 : 7) * dt));
+    if (Math.abs(goal - off - step) < 0.003 || OS.reducedMotion()) step = goal - off;
+    off += step; s.ty -= step;                                       // the view goes along with the building
+    var lo = i - 1, hi = walls ? i + 2 : i, up = 0;
+    if (path) { lo = path.from - 1; hi = path.to + (walls ? 1 : 0); }
+    if (want != null) { lo = Math.min(lo, want); hi = Math.max(hi, want); }
+    if (!path && want == null && !walls && wasHi > i) {              // off the stairs, below: the floor above lifts off
+      lift += dt; hi = lift < 0.5 && !OS.reducedMotion() ? i + 1 : i; up = hi > i ? 180 * lift * lift : 0;
+    } else lift = 0;
+    if (!path && want == null && away > near + 3 && Math.abs(off) < 0.003 && hi <= i + (walls ? 2 : 0)) { Rr.setGuests(null); return; }
+    Rr.setGuests(at, off, Math.max(0, lo), Math.min(n - 1, hi), up);
+  }
+
+  /* ---- Walk: the player drops out of the view, from exactly where it is, as after Space twice in flight. ---- */
+  function letGo() { if (drop) { drop = null; R().setOpenTop(false); } }
+  C.dropping = function () { return !!drop; };
+  /* Where somebody who falls at (cx, cz) with the feet at cy lands. on: the floor that was looked at (one floor on screen, or the one the
+     others are lifted off); null: whatever stands below. Straight down where there is something to stand on; from further away the way down
+     leads to the nearest place that belongs to the picture. */
+  function landing(cx, cy, cz, yaw, on) {
+    var Rr = R(), L = OS.layout, tl = Rr.tiles(), n = L.floors.length, W2 = L.W / 2, D2 = L.D / 2, t = null, i, f;
+    if (on != null) t = tl[L.floors[on].tile];
+    else if (Rr.walkLayout === 'map') {                              // over the map: straight down, on a floor or between two; from outside: onto the nearest floor
+      var off = Math.abs(cx) > L.mapSize.w / 2 || Math.abs(cz) > L.mapSize.d / 2, near = 1e9;
+      for (i = 0; i < n; i++) {
+        f = tl[L.floors[i].tile]; var fx = Math.max(Math.abs(cx - f.tx) - W2, 0), fz = Math.max(Math.abs(cz - f.tz) - D2, 0), fd = Math.sqrt(fx * fx + fz * fz);
+        if (fd < near && (off || fd === 0)) { near = fd; t = f; }
+      }
+    } else if (Math.abs(cx) <= W2 && Math.abs(cz) <= D2) {
+      for (i = 0; i < n; i++) { f = tl[L.floors[i].tile]; if (f.ty <= cy + 0.4 && (!t || f.ty > t.ty)) t = f; }
+      if (t && Rr.walls && t.plan.index === n - 1 && cy >= t.ty + clearH()) return { tile: t.plan.tile, x: cx, z: cz, y: clearH() + 0.3 + (plantAt({ x: 0, z: 0, plan: t.plan }, cx, cz, 0.3) ? 2.2 : 0) };      // on the roof
+    }
+    if (t) {
+      var lx = OS.clamp(cx - t.tx, -W2 + 1.2, W2 - 1.2), lz = OS.clamp(cz - t.tz, -D2 + 1.2, D2 - 1.2), nav = t.plan.nav, best = null, bs = -1e9, dx, dz;
+      var led = Math.abs(lx - cx + t.tx) + Math.abs(lz - cz + t.tz) > 0.6, q = led ? 1 : 0.5, folk = onTile(t.plan.tile);
+      // straight below: the nearest free spot that is nobody's back. Led in from outside: near the edge, where the floor lies open ahead and no head fills the view
+      for (dx = led ? -8 : -3; dx <= (led ? 8 : 3); dx += q) for (dz = led ? -4 : -3; dz <= (led ? 4 : 3); dz += q) {
+        var px = lx + dx, pz = lz + dz; if (Math.abs(px) > W2 - 1 || Math.abs(pz) > D2 - 1 || nav.room(px, pz, 0.27) < 0.27) continue;
+        var sc = -Math.sqrt(dx * dx + dz * dz) * (led ? 0.5 : 1), see = 9;
+        folk.forEach(function (e) { var ex = e.x - px, ez = e.z - pz, d = Math.sqrt(ex * ex + ez * ez); if (d < 1) sc -= 9; else if (led && d < 5 && Math.abs(OS.angleDelta(yaw, Math.atan2(-ex, -ez))) < 0.45) sc -= 7 - d; });
+        if (led) { var on = nav.slide(px, pz, -Math.sin(yaw) * 3.5, -Math.cos(yaw) * 3.5, 0.27); sc += 1.5 * ((px - on[0]) * Math.sin(yaw) + (pz - on[1]) * Math.cos(yaw)); }      // room to walk straight on
+        if (led && OS.Sight && sc > bs - 10) { [-0.3, 0, 0.3].forEach(function (o) { see = Math.min(see, 9 * OS.Sight.free(t.plan, px, EYE, pz, px - Math.sin(yaw + o) * 9, EYE, pz - Math.cos(yaw + o) * 9)); }); sc += Math.min(see, 7) * 1.4; }
+        if (sc > bs) { bs = sc; best = [px, pz]; }
+      }
+      if (!best) { var c = nav.nearestOpen(lx, lz, 24); best = c ? [nav.cx(c[0]), nav.cz(c[1])] : [t.plan.lobby.x, t.plan.lobby.z]; }
+      return { tile: t.plan.tile, x: best[0], z: best[1], y: 0 };
+    }
+    var g0 = tl[L.floors[0].tile];                                   // the street
+    if (Rr.walkLayout !== 'map') {                                   // beside the building: at most 26 m from it, not in its wall, not in somebody's yard or a tree, and with nothing in front of it
+      var sx = cx < 0 ? -1 : 1, sz = cz < 0 ? -1 : 1, ox = Math.min(Math.abs(cx), W2), oz = Math.min(Math.abs(cz), D2), ex = Math.abs(cx) - ox, ez = Math.abs(cz) - oz, d = Math.sqrt(ex * ex + ez * ez);
+      if (d < 0.01) { ez = d = 0.01; } ex /= d; ez /= d;
+      var things = (Rr.outdoors || []).slice(1), clearAt = function (x, z, r) { return !things.some(function (b) { return x > b[0] - r && x < b[2] + r && z > b[1] - r && z < b[3] + r; }); };
+      for (d = OS.clamp(d, 1.2, 26); d > 7.5; d -= 0.5) { for (var w = d; w > 7.5 && clearAt(sx * (ox + ex * w), sz * (oz + ez * w), w === d ? 1.5 : 0.4); w -= 1) { /* on towards the building */ } if (w <= 7.5) break; }
+      cx = sx * (ox + ex * d); cz = sz * (oz + ez * d);
+    }
+    return { tile: g0.plan.tile, x: cx - g0.tx, z: cz - g0.tz, y: GROUND - g0.ty };
+  }
+  /* returns the floor it leads to */
+  C.dropIn = function (on) {
+    var Rr = R(), pl = OS.Sim.player, c = Rr.camera.position, yaw = s.yaw, pitch = s.pitch, cp = Math.cos(pitch), d0 = fp ? 0 : Math.min(s.dist, 9.5), eye = fp ? EYE : 1.45;
+    var px = c.x - d0 * Math.sin(yaw) * cp, py = c.y - d0 * Math.sin(pitch) - eye, pz = c.z - d0 * Math.cos(yaw) * cp;
+    var to = landing(px, py, pz, yaw, on), t = Rr.tile(to.tile), wy = t.ty + to.y, h = Math.max(0, py - wy);
+    C.placePlayer(t.plan.index, { x: to.x, z: to.z, yaw: yaw });
+    kind = 'walk'; auto = null; cine = null; walkLimits();
+    g.yaw = s.yaw = yaw; g.pitch = s.pitch = pitch; s.dist = distNow = fp ? 0.05 : d0; g.dist = fp ? 0.05 : 9.5;
+    s.tx = px; s.ty = py + eye; s.tz = pz;
+    drop = { to: to, x: px, y: Math.max(py, wy), z: pz, t: 0, T: OS.reducedMotion() ? 0 : Math.min(1.7, Math.sqrt(2 * h / 38)), pitch: pitch, level: fp ? 0.05 : 0.46, since: performance.now() };      // 38: how fast one falls out of flight (stepWalk)
+    mv.fall = true; mv.grounded = false;
+    if (to.y === 0) Rr.setOpenTop(true);
+    stepDrop(0, pl);
+    return t.plan.index;
+  };
+  function stepDrop(dt, pl) {
+    var o = drop, t = R().tile(o.to.tile), u, e, k; if (!t) { letGo(); return; }
+    o.t += dt; u = o.T > 0 ? Math.min(1, o.t / o.T) : 1; e = u * u * (3 - 2 * u);
+    var wx = OS.lerp(o.x, t.x + o.to.x, e), wz = OS.lerp(o.z, t.z + o.to.z, e), wy = OS.lerp(o.y, t.y + o.to.y, u * u);
+    pl.x = wx - t.x; pl.z = wz - t.z; pl.y = wy - t.y; pl.moving = false; pl.arms = 'fly'; pl.ry = s.yaw + PI;
+    if (lookAt < o.since) { k = OS.clamp((u - 0.25) / 0.75, 0, 1); g.pitch = o.pitch + (o.level - o.pitch) * k * k * (3 - 2 * k); }      // the eyes come level on the way, unless the mouse is turning them
+    if (C.onMove) C.onMove(wx, wy, wz);
+    if (u < 1) return;
+    letGo(); mv.fall = false; mv.grounded = true; mv.vy = 0; pl.y = o.to.y; pl.arms = 'idle';
+    OS.bus.emit('walk:state', C.walkState());
+  }
+
   C.onStairs = function () { return climb ? { from: climb.path.from, to: climb.path.to, at: climb.s / climb.path.L, upper: climb.upper, spread: climb.path.spread } : null; };
   function endClimb(pl) {
     var c = climb; climb = null; if (!c) return;
@@ -394,10 +502,17 @@
   }
   function stepWalk(dt) {
     var pl = OS.Sim.player, tl = R().tiles(), cur = tl[pl.tile];
+    if (drop && pl.active) { stepDrop(dt, pl); return; }
     if (!pl.active || !cur || R().moving()) { pl.moving = false; return; }
+    stepGuests(dt, pl);
     if (climb && stepClimb(dt, pl)) return;
     var ax = cur.x + pl.x, az = cur.z + pl.z, ay = cur.y + (pl.y || 0);
     var floors = floorsShown(), i, t;
+    /* A workflow is highlighted and everything else is glass: glass stops nobody. Only floors, ceilings, the stairwell and the
+       furniture that stays solid do (R.glassNav). When it turns solid again around the player, the step to a free spot below
+       takes them out, flying or not. */
+    var glass = !!(R().xray && R().xray()), nav = function (fl) { return (glass && R().glassNav(fl.plan)) || fl.plan.nav; };
+    if (glass) mv.glass = true;
     // the floor being walked on: feet close to its slab
     var wt = null;
     for (i = 0; i < floors.length; i++) { t = floors[i]; if (over(t, ax, az) && ay - t.y > -0.05 && ay - t.y < WALL) wt = t; }
@@ -427,35 +542,36 @@
     }
     // sideways: furniture and walls when on a floor, otherwise only the edges of slabs
     var nx = ax, nz = az, stuck = false;
-    if (wt && mv.grounded && !mv.fly) {                             // came down on a desk or a wall after a jump: step off to the nearest free spot
-      var slx = ax - wt.x, slz = az - wt.z, nv = wt.plan.nav;
+    if (wt && ((mv.grounded && !mv.fly) || (mv.glass && !glass))) {      // came down on a desk or a wall after a jump: step off to the nearest free spot
+      var slx = ax - wt.x, slz = az - wt.z, nv = nav(wt);
       if (!nv.openAt(slx, slz) && Math.abs(slx) < wt.plan.W / 2 - 0.3 && Math.abs(slz) < wt.plan.D / 2 - 0.3) {
         var oc = nv.nearestOpen(slx, slz, 16);
         if (oc) { var ox = nv.cx(oc[0]) - slx, oz = nv.cz(oc[1]) - slz, ol = Math.sqrt(ox * ox + oz * oz) || 1, os = Math.min(ol, 7 * dt); nx = ax + ox / ol * os; nz = az + oz / ol * os; stuck = true; }
       }
     }
+    if (!glass && !stuck) mv.glass = false;
     if (!stuck && (dx || dz)) {
       if (wt) {
         var lx = ax - wt.x, lz = az - wt.z, W2 = wt.plan.W / 2, D2 = wt.plan.D / 2;
         var tx2 = lx + dx, tz2 = lz + dz, np;
         var leaving = Math.abs(tx2) > W2 - 0.3 || Math.abs(tz2) > D2 - 0.3;
-        if (leaving && wt.plan.nav.openAt(OS.clamp(lx, -W2 + 0.1, W2 - 0.1), OS.clamp(lz, -D2 + 0.1, D2 - 0.1)) && (Math.abs(lx) > W2 - 0.55 || Math.abs(lz) > D2 - 0.55)) np = [tx2, tz2];
-        else if (auto && !manual && wt.plan.nav.openAt(tx2, tz2)) np = [tx2, tz2];      // on a planned path: go where the path goes
+        if (leaving && nav(wt).openAt(OS.clamp(lx, -W2 + 0.1, W2 - 0.1), OS.clamp(lz, -D2 + 0.1, D2 - 0.1)) && (Math.abs(lx) > W2 - 0.55 || Math.abs(lz) > D2 - 0.55)) np = [tx2, tz2];
+        else if (auto && !manual && nav(wt).openAt(tx2, tz2)) np = [tx2, tz2];      // on a planned path: go where the path goes
         else if (!mv.grounded && !mv.fly && ay - wt.y > 0.22) np = [OS.clamp(tx2, -W2 + 0.3, W2 - 0.3), OS.clamp(tz2, -D2 + 0.3, D2 - 0.3)];   // in a jump nothing that stands on the floor is in the way
-        else np = wt.plan.nav.slide(lx, lz, dx, dz, 0.27);
+        else np = nav(wt).slide(lx, lz, dx, dz, 0.27);
         nx = wt.x + np[0]; nz = wt.z + np[1];
       } else {
         nx = ax + dx; nz = az + dz;
         for (i = 0; i < floors.length; i++) {
           t = floors[i];
           var hitsSlab = ay < t.y - 0.02 && ay + BODY > t.y - SLAB;
-          var intoFloor = ay >= t.y - 0.02 && ay - t.y < WALL && !t.plan.nav.openAt(nx - t.x, nz - t.z) && Math.abs(nx - t.x) < t.plan.W / 2 - 0.2 && Math.abs(nz - t.z) < t.plan.D / 2 - 0.2;
+          var intoFloor = ay >= t.y - 0.02 && ay - t.y < WALL && !nav(t).openAt(nx - t.x, nz - t.z) && Math.abs(nx - t.x) < t.plan.W / 2 - 0.2 && Math.abs(nz - t.z) < t.plan.D / 2 - 0.2;
           if (hitsSlab && t.y - ay <= STEP && nz > t.z && openingAt(t, nx - t.x, ay - t.y)) hitsSlab = false;      // the step at the entrance
           if (over(t, nx, nz) && ((hitsSlab && !over(t, ax, az)) || intoFloor)) { nx = ax; nz = az; break; }
         }
       }
     }
-    if (R().walls) { var kept = contain(floors, ax, az, nx, nz, ay); nx = kept[0]; nz = kept[1]; }
+    if (R().walls && !glass) { var kept = contain(floors, ax, az, nx, nz, ay); nx = kept[0]; nz = kept[1]; }
     // up and down
     if (mv.fly) {
       var v = ((keys.space || btn.up) ? 1 : 0) - ((keys.shift || btn.down) ? 1 : 0);
@@ -470,13 +586,16 @@
       if (R().ceilOn()) {
         var under = t.y + clearH() - BODY - 0.05, rt = t.y + clearH() + 0.3, pt = rt + 2.2;
         if (ay > t.y - 0.05 && ay <= under + 0.05) ceil = Math.min(ceil, under);
-        if (roofed(t)) { if (rt <= ay + 0.4) support = Math.max(support, rt); if (pt <= ay + 0.4 && plantAt(t, nx, nz, 0.3)) support = Math.max(support, pt); }
+        if (roofed(t)) { if (rt <= ay + 0.4) support = Math.max(support, rt); if (!glass && pt <= ay + 0.4 && plantAt(t, nx, nz, 0.3)) support = Math.max(support, pt); }
       }
       if (t.y <= ay + 0.4 && t.y > support) support = t.y;
       if (t.y - SLAB >= ay + 1.0 && t.y - SLAB - BODY - 0.05 < ceil) ceil = t.y - SLAB - BODY - 0.05;
     }
     var wasGrounded = mv.grounded;
-    if (ny <= support) { ny = support; if (mv.vy < 0) mv.vy = 0; mv.grounded = true; mv.fall = false; }
+    if (ny <= support) {
+      if (mv.fly && mv.vy < 0.05) { mv.fly = false; wasGrounded = null; }      // feet on a floor, the roof or the street: flying is over until Space is pressed twice again
+      ny = support; if (mv.vy < 0) mv.vy = 0; mv.grounded = true; mv.fall = false;
+    }
     else mv.grounded = false;
     if (ny > ceil) { ny = ceil; if (mv.vy > 0) mv.vy = 0; }
     if (mv.grounded !== wasGrounded) OS.bus.emit('walk:state', C.walkState());
@@ -670,22 +789,27 @@
   /* ------------------------------------------------------------------ input */
   function typing(e) { var t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
   function blocked() { return OS.ui && OS.ui.overlayOpen && OS.ui.overlayOpen(); }
-  var locked = false, lockFails = 0, lockHow = '', lockTells = false, lockHover = 0, lockLeft = -1e9;
+  var locked = false, lockFails = 0, lockHow = '', lockTells = false, lockHover = 0, lockLeft = -1e9, lockWait = 0, lockAgain = false;
   /* how: 'hand' = L or the button, 'esc' = the Esc key, '' = by itself on a step or a click on the scene */
-  C.lockPointer = function (how) {
+  C.lockPointer = function (how, again) {
     if (!canvas || !canvas.requestPointerLock) return false;
-    lockHow = how || ''; lockTells = false;
-    try { var r = canvas.requestPointerLock(); if (r && r.catch) { lockTells = true; r.catch(function (e) { refused(e && e.name); }); } } catch (e) { return false; }
+    lockHow = how || ''; lockTells = false; lockAgain = !!again; clearTimeout(lockWait);
+    try { var r = canvas.requestPointerLock(); if (r && r.catch) { lockTells = true; r.catch(refused); } } catch (e) { return false; }
     return true;
   };
   /* The browser said no. Where it always will (a frame without the permission, or three times without a good reason) the page says
      so and dragging turns the view. Right after Esc, to the Esc key itself and while another window is in front every browser says
-     no for the moment: that does not count, the next step or click on the scene asks again. */
-  function refused(why) {
-    var how = lockHow, was = lockFails, since = performance.now() - lockLeft, never = why === 'SecurityError' || why === 'NotSupportedError';
+     no for the moment: that does not count, the next step or click on the scene asks again. Chrome gives both a SecurityError; only
+     the time and its words ("... after the user has exited the lock") tell them apart. */
+  function refused(e) {
+    var why = e && e.name || '', how = lockHow, was = lockFails, since = performance.now() - lockLeft, early = since < 1400 || /exited/i.test(e && e.message || '');
+    var never = why === 'NotSupportedError' || (why === 'SecurityError' && !early);
     lockHow = '';
     if (never) lockFails = 3; else if (how !== 'esc' && since > 2500 && why !== 'WrongDocumentError') lockFails++;
-    if (!never && how && since < 1400 && mayLock()) { setTimeout(function () { if (mayLock() && OS.state.selectedId == null) C.lockPointer(how); }, 1420 - since); return; }      // too soon after Esc: once more when the browser allows it again
+    var sel = OS.state.selectedId;
+    if (!never && early && !lockAgain && (how || look.on) && mayLock()) {      // too soon after Esc: once more when the browser allows it again, unless somebody else is picked meanwhile
+      lockWait = setTimeout(function () { if (mayLock() && OS.state.selectedId === sel) C.lockPointer(how, true); }, since < 1400 ? 1420 - since : 1300); return;
+    }
     if (how || (lockFails >= 3 && was < 3)) OS.bus.emit('walk:lockrefused', { never: lockFails >= 3 });
     OS.bus.emit('walk:state', C.walkState());
   }
@@ -703,12 +827,12 @@
     canvas = cv;
     cv.style.touchAction = 'none';
     cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    document.addEventListener('pointerlockerror', function () { if (!lockTells) refused(''); });      // browsers that give no reason
+    document.addEventListener('pointerlockerror', function () { if (!lockTells) refused(); });      // browsers that give no reason
     OS.bus.on('shadow:ended', function () { setTimeout(function () { OS.bus.emit('walk:state', C.walkState()); }, 0); });      // the menu shows the walking switches again
     document.addEventListener('pointerlockchange', function () {
       var was = locked; locked = document.pointerLockElement === cv; lookOff();
       if (locked && !was && !lockHow && document.body.classList.contains('is-shadowing')) { unlock(); return; }      // granted a moment too late: a talk has begun, which needs the cursor
-      if (locked) lockFails = 0; else if (was) lockLeft = performance.now();
+      if (locked) { lockFails = 0; clearTimeout(lockWait); } else if (was) lockLeft = performance.now();
       OS.bus.emit('walk:lock', { locked: locked }); OS.bus.emit('walk:state', C.walkState());
     });
     OS.bus.on('person:selected', function (m) { if (m && m.id != null) unlock(); });      // their card and its buttons need the cursor

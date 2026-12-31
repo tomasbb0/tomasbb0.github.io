@@ -389,8 +389,8 @@
   function showShell() {
     if (!L) return;
     staleShadows();
-    var still = trans.t >= 1, n = L.floors.length, real = L.floorH * R.gap(), open = false;
-    function joined(i) { return still && stacked() && Math.abs(gapAbove(i) - real) < 0.02; }
+    var still = trans.t >= 1, n = L.floors.length, real = guests ? L.floorH : L.floorH * R.gap(), open = false;
+    function joined(i) { return still && (stacked() || guests) && Math.abs(gapAbove(i) - real) < 0.02; }
     tiles.forEach(function (t) {
       var p = t.plan; if (p.type !== 'floor') return;
       ['link', 'cut', 'well', 'lite'].forEach(function (k) { if (t[k]) t[k].visible = false; });
@@ -409,10 +409,14 @@
       t.ceil.castShadow = mode === 'walk';                          // indoors is in the shade of its ceiling; on the floor plan the light comes in
       if (t.roof) t.roof.visible = R.roofOn();
     });
-    if (!open) hole.value.set(1, 1, 0, 0);
+    if (guests) hole.value.set(-L.W / 2, -L.D / 2, L.W / 2, L.D / 2);      // the floor below stands under the ground: no ground inside the building
+    else if (!open) hole.value.set(1, 1, 0, 0);
   }
   /* The roof lies on the building seen from outside and on foot. On the floor plan nobody could look into the top floor. */
-  R.roofOn = function () { return !!R.walls && (mode === 'stack' || (mode === 'walk' && !flatLay(mode))); };
+  R.roofOn = function () { return !!R.walls && !R.openTop && (mode === 'stack' || (mode === 'walk' && !flatLay(mode))); };
+  /* While somebody drops in through the top of the building (js/camera.js, C.dropIn), the roof is off. */
+  R.openTop = false;
+  R.setOpenTop = function (on) { if (R.openTop === !!on) return; R.openTop = !!on; showShell(); };
   /* Ceilings belong to a building that stands. Laid flat (the satellite, and walking in it) every floor stays open from above, also with Walls on: the owner's rule. */
   R.ceilOn = function () { return !!R.walls && !flatLay(mode); };
   R.setWalls = function (on) { R.walls = !!on; showShell(); };
@@ -445,7 +449,7 @@
      spread: both floors are on screen, one above the other. */
   R.stairPath = function (i) {
     var lo = L && L.floors[i], hi = L && L.floors[i + 1]; if (!lo || !hi || !lo.stairUp || !lo.well) return null;
-    var S = OS.Building.STAIR, d = lo.well, gap = stacked() ? gapAbove(i) : 0, both = gap > L.floorH - 0.02 && gap < L.floorH * EXPLODE + 0.02;
+    var S = OS.Building.STAIR, d = lo.well, gap = stacked() || guests ? gapAbove(i) : 0, both = gap > L.floorH - 0.02 && gap < L.floorH * EXPLODE + 0.02;
     var H = both ? gap : L.floorH, f = OS.Building.flights(H), st = S.risers, more = st * S.tread - S.run, P = [], y = 0, sw = 0, k, zm = d.sz + S.deep / 2, zn = (d.zl0 + d.zl1) / 2;
     function add(x, z, yy, n) { P.push({ x: x, z: z, y: yy, st: n || 0 }); }
     add(S.xw, d.sz + 0.5, 0); add(S.xw, d.sz, 0);
@@ -601,6 +605,7 @@
       else { var xx = x > 0 ? hw : -hw; road(xx, z, x > 0 ? x - 8 : x + 8, z); blocked.push([Math.min(xx, x) - RW, z - RW, Math.max(xx, x) + RW, z + RW]); }
     });
     function free(x, z, r) { for (var k = 0; k < blocked.length; k++) { var q = blocked[k]; if (x > q[0] - r && x < q[2] + r && z > q[1] - r && z < q[3] + r) return false; } return true; }
+    R.outdoors = blocked;                                            // [x0, z0, x1, z1] of what stands outside: first the building with its ring road, then plots, their roads and trees (js/camera.js lands beside them)
     // trees
     var span = Math.max(hw, hd) + 62, placed = 0;
     for (i = 0; i < 900 && placed < 90; i++) {
@@ -685,7 +690,7 @@
      When one workflow is being followed, everything turns pale glass so that its path can be seen through floors and
      walls; only the people who take part, and the desks and chairs they sit at, stay solid. R.setXray(ids) with the
      ids of those people turns it on, R.setXray(null) off. Solids are extra meshes on top of the pale originals. */
-  var xray = { ids: null, key: '', solid: null, meshes: [], colored: false };
+  var xray = { ids: null, key: '', solid: null, meshes: [], colored: false, items: {}, navs: {} };
   R.setXray = function (ids) {
     var key = ids && ids.length ? ids.slice().sort(function (a, b) { return a - b; }).join(',') : '';
     if (key === xray.key) return;
@@ -694,6 +699,25 @@
     applyXray();
   };
   R.xray = function () { return xray.ids ? xray.ids.slice() : null; };
+  /* What the player can still bump into while everything else is glass (js/camera.js): the grid of that floor with only the solid
+     furniture in it, and the stairwell, where there is no floor to stand on. null when nothing is highlighted. */
+  R.glassNav = function (plan) {
+    if (!xray.ids || !plan || !plan.nav) return null;
+    var had = xray.navs[plan.tile]; if (had && had.of === plan.nav) return had;
+    var g = plan.nav.g, b = new Uint8Array(g.blocked.length), i, j, k;
+    (xray.items[plan.tile] || []).forEach(function (it) {
+      if (it[1] - it[4] / 2 > 1.2 || it[1] + it[4] / 2 < 0.25) return;      // hangs above the head, or lies flat on the floor
+      var c = Math.abs(Math.cos(it[7])), s = Math.abs(Math.sin(it[7])), hx = (it[3] * c + it[5] * s) / 2, hz = (it[3] * s + it[5] * c) / 2;
+      for (j = Math.max(0, plan.nav.cj(it[2] - hz)); j <= Math.min(g.rows - 1, plan.nav.cj(it[2] + hz)); j++)
+        for (i = Math.max(0, plan.nav.ci(it[0] - hx)); i <= Math.min(g.cols - 1, plan.nav.ci(it[0] + hx)); i++) { k = j * g.cols + i; if (g.blocked[k]) b[k] = 1; }
+    });
+    (plan.well && plan.index > 0 ? OS.Building.holes(plan.well, plan.index === OS.layout.floors.length - 1) : []).forEach(function (q) {      // the hole over the stairs: nothing to stand on
+      for (j = Math.max(0, plan.nav.cj(q[1])); j <= Math.min(g.rows - 1, plan.nav.cj(q[3] - 0.01)); j++)
+        for (i = Math.max(0, plan.nav.ci(q[0])); i <= Math.min(g.cols - 1, plan.nav.ci(q[2] - 0.01)); i++) { k = j * g.cols + i; if (g.blocked[k]) b[k] = 1; }
+    });
+    var nav = new OS.Nav({ cols: g.cols, rows: g.rows, cell: g.cell, ox: g.ox, oz: g.oz, blocked: b }); nav.of = plan.nav;
+    return (xray.navs[plan.tile] = nav);
+  };
   function clearXraySolids() {
     xray.meshes.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }); xray.meshes = [];
     if (xray.solid) { scene.remove(xray.solid); xray.solid.dispose(); xray.solid = null; }
@@ -709,7 +733,7 @@
     mats.glow.transparent = on; mats.glow.opacity = on ? 0.16 : 1; mats.glow.depthWrite = !on; mats.glow.needsUpdate = true;      // screens and lamps too
     if (mats.decal) mats.decal.opacity = on ? 0.14 : 1;
     if (sun) { sun.castShadow = on ? false : shadowsOn; renderer.shadowMap.needsUpdate = true; }
-    clearXraySolids();
+    clearXraySolids(); xray.items = {}; xray.navs = {};
     if (!on || !world || !people) return;
     if (!mats.solid) { mats.solid = new T.MeshLambertMaterial({ vertexColors: true }); mats.peopleSolid = new T.MeshLambertMaterial({ color: 0xffffff }); }
     var home = OS.layout && OS.layout.home, byTile = {};
@@ -721,6 +745,7 @@
         if (it[1] + it[4] / 2 <= 0.07 || it[3] > 3.4 || it[5] > 3.4) return;      // not the floor, not walls: the furniture at the desk
         for (var i = 0; i < hs.length; i++) { var dx = it[0] - hs[i].x, dz = it[2] - hs[i].z; if (dx * dx + dz * dz < 2.9) { b.items.push(it); break; } }
       });
+      xray.items[k] = b.items.filter(function (it) { return !/[ge]/.test(it[8] || ''); });      // glass and lamps stay see-through, so they stop nobody
       var baked = b.bake(pal);
       if (baked.opaque && baked.opaque.count) { var m = new T.Mesh(geo(baked.opaque), mats.solid); m.userData.xray = true; m.renderOrder = 1; t.group.add(m); xray.meshes.push(m); }
     });
@@ -914,8 +939,31 @@
     if (p.index === fsel) return [0, 0, 0, true];
     return [0, (p.index - fsel) * 60, 0, false];
   }
+  /* Walking on one floor, close to the stairs: the floors above and below stand where they belong, so that stairs are simply stairs
+     (js/camera.js, stepGuests, asks for them and moves them). guests = { at: the floor that rests at y 0, off: how far the building has
+     sunk below that, lo, hi: the floors on screen, up: how far
+     the ones above have lifted off again }. On the stairs off follows the feet: the player climbs, the building goes down
+     under them, the street stays where it is, and the floor they arrive on is the one that rests on the ground. */
+  var guests = null, guestsMoved = false;
+  R.guests = function () { return guests; };
+  R.setGuests = function (at, off, lo, hi, up) {
+    if (!L || (at == null && !guests)) return;
+    var was = guests; guests = at == null ? null : { at: at, off: off, lo: lo, hi: hi, up: up || 0 };
+    tiles.forEach(function (t) {
+      var p = t.plan; if (p.type !== 'floor') return;
+      var on = guests ? p.index >= lo && p.index <= hi : p.index === floorSel, y0 = t.y;
+      if (on !== t.shown) guestsMoved = true;
+      t.y = t.ty = t.fy = on ? (guests ? (p.index - at) * L.floorH - off + (p.index > at ? guests.up : 0) : 0) : (p.index - floorSel) * 60;
+      t.x = t.z = t.tx = t.tz = t.fx = t.fz = 0; t.shown = t.willShow = on;
+      if (Math.abs(t.y - y0) > 1e-6) guestsMoved = true;
+      t.group.position.set(0, t.y, 0); t.group.visible = on;
+    });
+    if (!was || !guests || was.lo !== lo || was.hi !== hi || !was.up !== !guests.up) showShell();
+  };
+  /* a floor that is only on screen as a neighbour of the one the player walks on: its people keep their titles to themselves, and lines still go by the lift */
+  R.guest = function (t) { return !!guests && t.plan.type === 'floor' && t.plan.index !== floorSel; };
   R.arrange = function (m, fsel, instant) {
-    mode = m; floorSel = fsel;
+    mode = m; floorSel = fsel; guests = null;
     if (!tiles.length) return;
     tiles.forEach(function (t) {
       var g = targetFor(t, m, fsel);
@@ -1024,7 +1072,7 @@
     var S = OS.Sim; if (!S || !S.ents) return null;
     var best = null, bs = 1e9, ents = S.ents;
     for (var i = 0; i < ents.length; i++) {
-      var e = ents[i]; if (!e.vis) continue;
+      var e = ents[i]; if (!e.vis || (guests && R.guest(tiles[e.tile]))) continue;
       var h = e.pose === 'lie' ? (e.lieH || 0.6) + 0.15 : e.pose === 'sit' ? 0.95 : 1.0;
       if (!R.project(e.wx, e.wy + h, e.wz, pr)) continue;
       var rad = Math.max(13, R.ppm(pr.d) * 0.62), dx = pr.x - cx, dy = pr.y - cy, d = Math.sqrt(dx * dx + dy * dy);
@@ -1081,12 +1129,12 @@
     cands.length = 0;
   }
   /* where the titles of the people who matter right now are on screen: the names on the lines keep clear of them */
-  var named = [], namedAt = { x: 0, y: 0, d: 0 };
+  var named = [], namedAt = { x: 0, y: 0, d: 0 }, frameNo = 0;
   R.namedRects = function () { return named; };
   function personLabels(time) {
     var S = OS.Sim, ents = S.ents, n = ents.length, cam = camera.position, sid = sel.id, hov = sel.hover;
     var walk = mode === 'walk', map = mode === 'map', stack = mode === 'stack';
-    named.length = 0;
+    named.length = 0; frameNo++;
     var selP = sid != null ? world.people[sid] : null;
     for (var i = 0; i < n; i++) {
       var e = ents[i]; if (!e.vis) continue;
@@ -1095,6 +1143,7 @@
       if (xray.set && !inv && i !== sid && i !== hov) { e.lv = 0; continue; }       // see-through building: only those who take part are named
       var near = inv || i === sid || i === hov || (selP && (p.managerId === sid || selP.managerId === i));
       if (stack && !near && p.floor >= 0 && p.floor !== floorSel) { e.lv = 0; continue; }
+      if (guests && R.guest(tiles[e.tile])) { e.lv = 0; continue; }
       var top = e.pose === 'lie' ? (e.lieH || 0.6) + 0.5 : e.pose === 'sit' ? (e.seatH || 0.46) + 1.0 : 1.82;
       var dx = e.wx - cam.x, dy = e.wy - cam.y, dz = e.wz - cam.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
       var ppm = R.ppm(dist);
@@ -1104,11 +1153,125 @@
       if (a <= 0.02 || (!inv && stacked() && underSlab(e.wx, e.wy + 1, e.wz))) { e.lv = 0; continue; }
       var sc = near ? 1.08 : OS.clamp(ppm / 26, 0.72, 1);
       if (near && p._cell && a > 0.3 && R.project(e.wx, e.wy + top, e.wz, namedAt)) named.push({ x0: namedAt.x - p._cell.w * sc / 2 - 3, x1: namedAt.x + p._cell.w * sc / 2 + 3, y0: namedAt.y - 5 - p._cell.h * sc - 2, y1: namedAt.y - 3 });
-      want(e, p._cell, e.wx, e.wy + top, e.wz, sc, a, i === sid ? 100 : i === hov ? 95 : near ? 80 : 50 - p.levelIdx * 5 - dist * 0.01);
+      var lx = e.wx, ly = e.wy + top, lz = e.wz;
+      if (walk && R.walkAll && !flatLay(mode) && !xray.ids && i !== sid && i !== hov && tiles[e.tile] && tiles[e.tile].plan.type === 'floor') {
+        var ft = tiles[e.tile], u = entry(ft, lx, ly, lz);
+        if (u > 0) {
+          var ox = cam.x + (lx - cam.x) * u, oy = cam.y + (ly - cam.y) * u, oz = cam.z + (lz - cam.z) * u;
+          if (e.inSight == null || (i + frameNo) % 20 === 0) e.inSight = OS.Sight.free(ft.plan, ox - ft.x, oy - ft.y, oz - ft.z, lx - ft.x, ly - ft.y, lz - ft.z) > 0.97;      // looked up now and then: it is a walk past every box of the floor
+          if (!e.inSight) { e.lv = 0; continue; }
+          u = front(ft, lx, ly, lz, p._cell.w * sc, p._cell.h * sc, 5, u);
+          lx = cam.x + (lx - cam.x) * u; ly = cam.y + (ly - cam.y) * u; lz = cam.z + (lz - cam.z) * u;
+        } else e.inSight = null;
+      }
+      if (walk && !near && behind(lx, ly, lz)) { e.lv = 0; continue; }
+      if (walk && !xray.ids && i !== sid && i !== hov && lx === e.wx && lz === e.wz) { var pane = outlook(e, lx, ly, lz, p._cell.w * sc, p._cell.h * sc, 5); if (pane === false && !near) { e.lv = 0; continue; } if (pane) { lx = pane.x; ly = pane.y; lz = pane.z; } }
+      want(e, p._cell, lx, ly, lz, sc, a, i === sid ? 100 : i === hov ? 95 : near ? 80 : 50 - p.levelIdx * 5 - dist * 0.01);
       if (p.isYou && p._youCell) (walk && lab2.pos ? R.labelBehind : R.label)(p._youCell, e.wx, e.wy + top, e.wz, 1, Math.max(a, OS.clamp((ppm * 1.7 - 6) / 8, 0, 1)), 30);
     }
     var pl = S.player;
     if (pl && pl.active && !pl.hide) R.label(R.youCell, pl.wx, pl.wy + 1.85, pl.wz, 1, 1);
+  }
+  /* On foot and in flight the sign of a floor stands beside the building, where that floor ends on the left of the picture, or on the
+     right when its left end is out of sight: clear of its own post and railing, which used to bury half of it. Null: no end is in view. */
+  var camR = new T.Vector3(), camF = new T.Vector3();
+  function signSpot(t, y, w) {
+    var p = t.plan, hw = p.W / 2 + 0.55, hd = p.D / 2 + 0.55, c = camera.position, lo = null, hi = null, loEnd = true, hiEnd = true, k, unit = R.ppm(1);
+    camR.setFromMatrixColumn(camera.matrixWorld, 0); camF.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    for (k = 0; k < 4; k++) {
+      var x = t.x + (k & 1 ? hw : -hw), z = t.z + (k & 2 ? hd : -hd), vx = x - c.x, vy = y - c.y, vz = z - c.z;
+      var r = vx * camR.x + vy * camR.y + vz * camR.z, f = vx * camF.x + vy * camF.y + vz * camF.z;
+      if (f < 0.4) { if (r < 0) loEnd = false; else hiEnd = false; continue; }      // that corner is behind us: on this side the floor goes on past the edge of the picture
+      if (!lo || r / f < lo.s) lo = { s: r / f, x: x, z: z, f: f };
+      if (!hi || r / f > hi.s) hi = { s: r / f, x: x, z: z, f: f };
+    }
+    function fits(e, dir, ends) { if (!e || !ends) return false; var X = size.w / 2 + e.s * unit; return dir < 0 ? X - w - 10 > 4 && X < size.w + w : X + w + 10 < size.w - 4 && X > -w; }
+    var a = fits(lo, -1, loEnd), b = fits(hi, 1, hiEnd), dir = a && b ? (t.side || -1) : a ? -1 : b ? 1 : 0, e = dir < 0 ? lo : hi;
+    if (!dir) return null;
+    if (t.side && t.side !== dir) t.lv = 0;                            // the other end now: it fades in there
+    t.side = dir;
+    var off = dir * (w / 2 + 8) / (unit / e.f);
+    return { x: e.x + camR.x * off, y: y + camR.y * off, z: e.z + camR.z * off };
+  }
+  /* A name seen from outside its floor is drawn where the look enters that floor, in front of the posts, the railing and the edges of the
+     slabs, so that nothing cuts it in half; when something inside stands between, it is not drawn at all. u: how far along the look. */
+  function entry(t, x, y, z) {
+    var o = camera.position, lo = [t.x - t.plan.W / 2 - 0.55, t.y - 0.5, t.z - t.plan.D / 2 - 0.55], hi = [t.x + t.plan.W / 2 + 0.55, t.y + L.floorH + 0.05, t.z + t.plan.D / 2 + 0.55];
+    var a = [o.x, o.y, o.z], d = [x - o.x, y - o.y, z - o.z], u = 0, i, q0, q1;
+    if (a[0] > lo[0] && a[0] < hi[0] && a[1] > lo[1] && a[1] < hi[1] && a[2] > lo[2] && a[2] < hi[2]) return 0;      // on the same floor
+    for (i = 0; i < 3; i++) { if (Math.abs(d[i]) < 1e-9) continue; q0 = (lo[i] - a[i]) / d[i]; q1 = (hi[i] - a[i]) / d[i]; u = Math.max(u, Math.min(q0, q1)); }
+    return u < 1 ? u : 0;
+  }
+  /* The same for the whole width of the name: seen at an angle the near corner of the building stands in front of one half of it, so it is drawn at the depth where the first
+     of its corners meets the building. All its floors, unless we are between them. w, h, up: its size and its lift in pixels; u: what entry() gave for its foot. */
+  var camU = new T.Vector3(), camR2 = new T.Vector3(), camF2 = new T.Vector3();
+  function front(t, x, y, z, w, h, up, u) {
+    var c = camera.position, hw = t.plan.W / 2 + 0.55, hd = t.plan.D / 2 + 0.55, lo = Infinity, hi = -Infinity, k;
+    for (k = 0; k < tiles.length; k++) if (tiles[k].shown && tiles[k].plan.type === 'floor') { lo = Math.min(lo, tiles[k].y - 0.5); hi = Math.max(hi, tiles[k].y + L.floorH + 0.6); }
+    if (Math.abs(c.x - t.x) < hw && Math.abs(c.z - t.z) < hd && c.y > lo && c.y < hi) { lo = t.y - 0.5; hi = t.y + L.floorH + 0.05; }
+    camR2.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF2.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    var m = ((x - c.x) * camF2.x + (y - c.y) * camF2.y + (z - c.z) * camF2.z) / R.ppm(1);      // metres to a pixel where the name belongs
+    for (k = 0; k < 5; k++) {
+      var ox = k === 4 ? 0 : (k & 1 ? 1 : -1) * (w / 2 + 4) * m, oy = k === 4 ? 0 : (k & 2 ? up + h + 3 : up - 3) * m;
+      var dx = x + camR2.x * ox + camU.x * oy - c.x, dy = y + camR2.y * ox + camU.y * oy - c.y, dz = z + camR2.z * ox + camU.z * oy - c.z, a = 0, b = 1, q0, q1;
+      if (Math.abs(dx) > 1e-9) { q0 = (t.x - hw - c.x) / dx; q1 = (t.x + hw - c.x) / dx; a = Math.max(a, Math.min(q0, q1)); b = Math.min(b, Math.max(q0, q1)); } else if (Math.abs(c.x - t.x) > hw) continue;
+      if (Math.abs(dy) > 1e-9) { q0 = (lo - c.y) / dy; q1 = (hi - c.y) / dy; a = Math.max(a, Math.min(q0, q1)); b = Math.min(b, Math.max(q0, q1)); } else if (c.y < lo || c.y > hi) continue;
+      if (Math.abs(dz) > 1e-9) { q0 = (t.z - hd - c.z) / dz; q1 = (t.z + hd - c.z) / dz; a = Math.max(a, Math.min(q0, q1)); b = Math.min(b, Math.max(q0, q1)); } else if (Math.abs(c.z - t.z) > hd) continue;
+      if (a <= b && a > 0 && a < u) u = a;
+    }
+    return u;
+  }
+  /* The name of a document on its line (js/satellite.js): where to draw it so that the building does not cut it, or null when it is not behind the glass of a floor, or
+     when something in the room stands in front of it. o keeps the answer to that for a third of a second. */
+  var spotAt = { x: 0, y: 0, z: 0 };
+  R.front = function (o, x, y, z, w, h, up) {
+    if (mode !== 'walk' || flatLay(mode) || xray.ids) return null;
+    if (behind(x, y, z)) return false;
+    var pane = outlook(o, x, y, z, w, h, up); if (pane !== null || !R.walkAll) return pane;
+    var c = camera.position, t = null, k, u;
+    for (k = 0; k < tiles.length && !t; k++) { var q = tiles[k]; if (q.shown && q.plan.type === 'floor' && Math.abs(x - q.x) < q.plan.W / 2 && Math.abs(z - q.z) < q.plan.D / 2 && y > q.y - 0.4 && y < q.y + L.floorH) t = q; }
+    if (!t || !(u = entry(t, x, y, z))) return null;
+    if (o.frontOn !== t || frameNo - o.frontAt > 20 || frameNo < o.frontAt) { o.frontOn = t; o.frontAt = frameNo; o.frontOk = OS.Sight.free(t.plan, c.x + (x - c.x) * u - t.x, c.y + (y - c.y) * u - t.y, c.z + (z - c.z) * u - t.z, x - t.x, y - t.y, z - t.z) > 0.97; }
+    if (!o.frontOk) return null;
+    u = front(t, x, y, z, w, h, up, u);
+    spotAt.x = c.x + (x - c.x) * u; spotAt.y = c.y + (y - c.y) * u; spotAt.z = c.z + (z - c.z) * u; return spotAt;
+  };
+  /* On foot outside: does the building stand between us and this spot, which is outside too? Names seen through it, in pieces between two rows of posts, only clutter it. */
+  function behind(x, y, z) {
+    if (mode !== 'walk' || flatLay(mode) || xray.ids) return false;
+    var c = camera.position, hw = L.W / 2, hd = L.D / 2, lo = Infinity, hi = -Infinity, k, f = null, a = 0, b = 1, d, q0, q1;
+    for (k = 0; k < tiles.length; k++) if (tiles[k].shown && tiles[k].plan.type === 'floor') { f = tiles[k]; lo = Math.min(lo, f.y); hi = Math.max(hi, f.y + (R.walls ? L.floorH : 1.2)); }
+    if (!f || (Math.abs(c.x - f.x) < hw && Math.abs(c.z - f.z) < hd) || (Math.abs(x - f.x) < hw && Math.abs(z - f.z) < hd)) return false;
+    d = x - c.x; if (Math.abs(d) > 1e-9) { q0 = (f.x - hw - c.x) / d; q1 = (f.x + hw - c.x) / d; a = Math.max(a, Math.min(q0, q1)); b = Math.min(b, Math.max(q0, q1)); } else if (Math.abs(c.x - f.x) > hw) return false;
+    d = z - c.z; if (Math.abs(d) > 1e-9) { q0 = (f.z - hd - c.z) / d; q1 = (f.z + hd - c.z) / d; a = Math.max(a, Math.min(q0, q1)); b = Math.min(b, Math.max(q0, q1)); } else if (Math.abs(c.z - f.z) > hd) return false;
+    d = y - c.y; if (Math.abs(d) > 1e-9) { q0 = (lo - c.y) / d; q1 = (hi - c.y) / d; a = Math.max(a, Math.min(q0, q1)); b = Math.min(b, Math.max(q0, q1)); } else if (c.y < lo || c.y > hi) return false;
+    return a < b;
+  }
+  /* From a room, through its windows: a name that belongs outside is drawn just inside the glass, whole, instead of in pieces between the posts. False: something in
+     the room or the ceiling would cut it, so it does not show at all. Null: we are not on a floor, or the name is on this same floor. */
+  function outlook(o, x, y, z, w, h, up) {
+    var c = camera.position, t = null, k; if (mode !== 'walk' || flatLay(mode)) return null;
+    for (k = 0; k < tiles.length && !t; k++) { var q = tiles[k]; if (q.shown && q.plan.type === 'floor' && Math.abs(c.x - q.x) < q.plan.W / 2 && Math.abs(c.z - q.z) < q.plan.D / 2 && c.y > q.y && c.y < q.y + L.floorH) t = q; }
+    if (!t) return null;
+    var hw = t.plan.W / 2 - 0.3, hd = t.plan.D / 2 - 0.3; if (Math.abs(x - t.x) < hw + 0.6 && Math.abs(z - t.z) < hd + 0.6) return null;
+    camR2.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF2.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    var m = ((x - c.x) * camF2.x + (y - c.y) * camF2.y + (z - c.z) * camF2.z) / R.ppm(1), u = 1; if (m <= 0) return null;
+    var up2 = R.walls ? L.floorH - 0.5 : R.walkAll && t.plan.index < L.floors.length - 1 ? L.floorH * R.gap() - 0.5 : 1e9;      // the ceiling, or the slab of the next floor
+    for (k = 0; k < 4; k++) {
+      var ox = (k & 1 ? 1 : -1) * (w / 2 + 4) * m, oy = (k & 2 ? up + h + 3 : up - 3) * m, dx = x + camR2.x * ox + camU.x * oy - c.x, dy = y + camR2.y * ox + camU.y * oy - c.y, dz = z + camR2.z * ox + camU.z * oy - c.z;
+      if (Math.abs(dx) > 1e-9) u = Math.min(u, (t.x + (dx > 0 ? hw : -hw) - c.x) / dx);
+      if (Math.abs(dz) > 1e-9) u = Math.min(u, (t.z + (dz > 0 ? hd : -hd) - c.z) / dz);
+      if (Math.abs(dy) > 1e-9) { var v = (dy > 0 ? t.y + up2 - c.y : t.y + 0.05 - c.y) / dy; if (v > 0 && v < u) return false; }      // it would lie in the ceiling or in the floor: no window there
+    }
+    if (u <= 0 || u >= 1) return null;
+    spotAt.x = c.x + (x - c.x) * u; spotAt.y = c.y + (y - c.y) * u; spotAt.z = c.z + (z - c.z) * u;
+    if (o.paneOn !== t || !(frameNo - o.paneAt < 20)) { o.paneOn = t; o.paneAt = frameNo; o.paneOk = true;
+      for (k = -1; k <= 1 && o.paneOk; k++) {                          // its left end, its middle, its right end
+        var sx = k * w / 2 * m * u, sy = (up + h / 2) * m * u;
+        o.paneOk = OS.Sight.free(t.plan, c.x - t.x, c.y - t.y, c.z - t.z, spotAt.x + camR2.x * sx + camU.x * sy - t.x, spotAt.y + camR2.y * sx + camU.y * sy - t.y, spotAt.z + camR2.z * sx + camU.z * sy - t.z) > 0.97;
+      }
+    }
+    return o.paneOk ? spotAt : false;
   }
   function tileLabels() {
     var cam = camera.position;
@@ -1128,7 +1291,14 @@
       if (sc < 0.72 && t.cellShort) { cell = t.cellShort; sc = OS.clamp(room / cell.w, 0.5, 1); }
       var a = p.type === 'floor' ? 1 : OS.clamp((R.ppm(d) * 16 - 30) / 30, 0, 1);
       if (stacked() && p.type !== 'floor' && underSlab(x, y, z)) a = 0;
-      if (mode === 'walk' && !flat && p.type === 'floor' && (inside || underSlab(x, y + 0.4, z))) a = 0;
+      if (mode === 'walk' && !flat && p.type === 'floor') {
+        var spot = inside ? null : signSpot(t, y, cell.w * sc);
+        if (!spot && !inside && t.cellShort) { spot = signSpot(t, y, t.cellShort.w); if (spot) { cell = t.cellShort; sc = 1; } }
+        if (!spot || underSlab(spot.x, y + 0.4, spot.z)) a = 0; else { x = spot.x; y = spot.y; z = spot.z; }
+        t.sign = a ? { x: x, y: y, z: z, w: cell.w * sc, h: cell.h * sc } : null;      // read by t-signs.js
+      }
+      if (mode === 'walk' && !flat && p.type !== 'floor' && a > 0.02 && behind(x, y, z)) a = 0;
+      if (mode === 'walk' && !flat && p.type !== 'floor' && a > 0.02) { var pane = outlook(t, x, y, z, cell.w * sc, cell.h * sc, 4); if (pane === false) a = 0; if (pane) { x = pane.x; y = pane.y; z = pane.z; } }
       if (mode === 'walk' && flat && p.type === 'floor') a = OS.clamp((d - 9) / 8, 0, 1);            // on foot among the plates: a floor's name shows from a little way off
       want(t, cell, x, y, z, sc, a, p.type === 'floor' ? (p.index === floorSel ? 78 : 72) : 64, p.type === 'floor' && mode !== 'map' ? -10 : 4);
     });
@@ -1172,7 +1342,7 @@
 
   R.frame = function (dt, time) {
     R.resize();
-    var moved = stepTiles(dt);
+    var moved = stepTiles(dt) || guestsMoved; guestsMoved = false;
     if (OS.Cam) OS.Cam.apply(camera, dt);
     stepDoors(dt); indoorLight(dt);
     var flip = OS.Cam ? Math.cos(OS.Cam.state.yaw) < -0.15 : false;

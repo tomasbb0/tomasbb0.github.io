@@ -198,12 +198,11 @@
   function endpoint(id, otherId, out) {
     var S = OS.Sim, e = S.ents[id], R = Rr(), t = R.tile(e.tile), h = isFinite(e.x) && isFinite(e.z) ? e : e.home;
     out.via = false;
-    if (t && t.shown && !R.moving()) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
-    if (t && t.shown) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
+    if (t && t.shown && !(R.guest && R.guest(t))) { out.x = t.x + h.x; out.y = t.y; out.z = t.z + h.z; out.ok = true; return; }
     if (laid()) { out.ok = false; return; }                          // the floors lie side by side: nothing goes by the lift, the line starts once its floor is there
     // hidden floor: go through the lift of the floor the other end is on
     var o = S.ents[otherId], ot = R.tile(o.tile);
-    if (!ot || !ot.shown || ot.plan.type !== 'floor' || !ot.plan.lift) { out.ok = false; return; }
+    if (!ot || !ot.shown || (R.guest && R.guest(ot)) || ot.plan.type !== 'floor' || !ot.plan.lift) { out.ok = false; return; }
     out.x = ot.x + ot.plan.lift.x; out.y = ot.y; out.z = ot.z + ot.plan.lift.z - 1.2; out.ok = true; out.via = true;
   }
   /* Between two floors that are both on screen a document can take the lift instead of cutting through the slabs:
@@ -481,7 +480,10 @@
         if (trails) shots.push({ it: it, t: r.t, dur: r.dur, sz: sz * pop, px: (it.hot ? 7.5 : 6.5) * (0.6 + 0.4 * calm), str: (it.hot ? 1 : 0.85) * (0.3 + 0.7 * calm) });
         act.push({ it: it, x: q.x, y: top ? q.y : foot + sz * 0.64 * pop, z: q.z, w: sz * pop, h: sz * 1.28 * pop });
         var la = it.hot ? 1 : OS.clamp((R.ppm(d) * 1.7 - 9) / 8, 0, 1);
-        if (la > 0.02 && !it.tOn) (over ? R.label : (R.labelBehind || R.label))(it.cell, q.x, q.y + 0.3, q.z, it.hot ? 1 : 0.9, la, 12);
+        if (la > 0.02 && !it.tOn) {
+          var ls = it.hot ? 1 : 0.9, lp = !over && it.cell && R.front ? R.front(it, q.x, q.y + 0.3, q.z, it.cell.w * ls, it.cell.h * ls, 12) : null;
+          if (lp !== false) (over ? R.label : (R.labelBehind || R.label))(it.cell, lp ? lp.x : q.x, lp ? lp.y : q.y + 0.3, lp ? lp.z : q.z, ls, la, 12);
+        }
       }
       if (r.t >= 1.12) { for (j = 0; j < shots.length; j++) if (grp.indexOf(shots[j].it) >= 0) { after.push(shots[j]); shots.splice(j--, 1); } r.t = 0; r.k = (r.k + 1) % r.orders.length; r.wait = r.k === 0 ? (focus ? 0.9 : 2.2) : 0.12; }
     }

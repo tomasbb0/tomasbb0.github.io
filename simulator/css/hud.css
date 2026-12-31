@@ -124,9 +124,13 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
   min-height: 40px; padding: 4px 5px 4px 12px;
 }
 .hud-top:not([data-rows="1"]) .hud-filter { left: 0; transform: none; }
-.hud-filter__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.hud-filter__what b { font: 600 13px/1.2 var(--font-body); overflow-wrap: anywhere; }
-.hud-filter__n { font: 500 10.5px/1 var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+.hud-filter__what { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; padding: 3px 0; }      /* never narrower than its longest word, and never by a percentage: the frame is as wide as what is in it, and would not count that */
+.hud-filter__name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }                    /* how many documents: beside the name, below it when there is no room */
+.hud-filter__what .kicker { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-filter__what b { font: 600 13px/1.2 var(--font-body); overflow-wrap: break-word; }
+.hud-filter__sub { font: 500 11px/1.35 var(--font-body); color: var(--ink-2); overflow-wrap: break-word; }      /* from whom to whom: under the name, over two lines when the titles are long */
+@media (max-width: 760px) { .hud-filter__what .kicker { contain: inline-size; } }
+.hud-filter__n { font: 500 10.5px/1.2 var(--font-mono); color: var(--ink-3); white-space: nowrap; }
 .hud-filter__pick { flex: none; }
 
 /* ---------- floor picker: reads like a section through the building ---------- */
@@ -525,6 +529,8 @@ claude-people:not(:defined), claude-comment:not(:defined), claude-share:not(:def
 .hud-walk .btn[aria-pressed="true"] .hud-walk__k { color: inherit; }
 .hud-walk .btn[aria-pressed="true"] kbd { background: transparent; border-color: currentColor; color: inherit; }
 .hud[data-size="narrow"] .hud-walk__k, .hud[data-touch="1"] .hud-walk__k { display: none; }
+.hud-walk__who { display: flex; flex-direction: column; gap: 2px; margin-bottom: 2px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }      /* Shadow and Workflows, for the person picked on foot */
+.hud-walk__who[hidden], .hud-walk__who [hidden], body.is-shadowing .hud-walk__who { display: none; }
 body.is-shadowing .hud-walk__k { padding-left: 4px; }
 @media (max-width: 1279px) { body.is-shadowing .hud-walk__k { display: none; } }
 .hud[data-size="narrow"] .hud-walk .btn span, .hud[data-touch="1"] .hud-walk .btn span { display: none; }

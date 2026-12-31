@@ -116,19 +116,24 @@
     return seen;
   };
 
-  /* move a circle of radius r from (x, z) by (dx, dz), sliding along blocked cells. Returns [x, z]. */
+  /* the distance from (x, z) to the nearest blocked cell; r when there is none closer than that */
+  Nav.prototype.room = function (x, z, r) {
+    var g = this.g, i0 = this.ci(x - r), i1 = this.ci(x + r), j0 = this.cj(z - r), j1 = this.cj(z + r), near = r * r;
+    for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
+      if (this.open(i, j)) continue;
+      var dx = x - OS.clamp(x, g.ox + i * g.cell, g.ox + (i + 1) * g.cell), dz = z - OS.clamp(z, g.oz + j * g.cell, g.oz + (j + 1) * g.cell);
+      near = Math.min(near, dx * dx + dz * dz);
+    }
+    return near < r * r ? Math.sqrt(near) : r;
+  };
+
+  /* move a circle of radius r from (x, z) by (dx, dz), sliding along blocked cells. Somebody who already stands closer to something than r
+     (landed beside a desk) can walk as well, as long as that does not bring them any closer. Returns [x, z]. */
   Nav.prototype.slide = function (x, z, dx, dz, r) {
-    var self = this;
+    var self = this, now = self.room(x, z, r);
     function hit(px, pz) {
-      var i0 = self.ci(px - r), i1 = self.ci(px + r), j0 = self.cj(pz - r), j1 = self.cj(pz + r);
-      for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
-        if (self.open(i, j)) continue;
-        var nx = OS.clamp(px, self.g.ox + i * self.g.cell, self.g.ox + (i + 1) * self.g.cell);
-        var nz = OS.clamp(pz, self.g.oz + j * self.g.cell, self.g.oz + (j + 1) * self.g.cell);
-        var ddx = px - nx, ddz = pz - nz;
-        if (ddx * ddx + ddz * ddz < r * r) return true;
-      }
-      return false;
+      var d = self.room(px, pz, r); if (d < r && !(d > now || (now > 0 && d > now - 1e-9))) return true;
+      now = Math.max(now, d); return false;
     }
     var steps = Math.max(1, Math.ceil(Math.sqrt(dx * dx + dz * dz) / (r * 0.5)));
     var sx = dx / steps, sz = dz / steps;
