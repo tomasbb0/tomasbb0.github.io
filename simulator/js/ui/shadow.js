@@ -1712,9 +1712,10 @@
     var ax = q.ax != null ? q.ax : q.x, az = q.az != null ? q.az : q.z;
     return (s.room = { name: name, dest: { x: ax, z: az, ry: q.ax != null ? Math.atan2(q.x - ax, q.z - az) : (q.ry || 0), pose: 'stand', prop: null } });
   }
+  function handsOn(p) { try { return !!(OS.Laptop && OS.Laptop.kindOf && OS.Laptop.kindOf(p) === 'hands'); } catch (e) { return false; } }
   function openLaptop(beat) {
     var s = S; if (!s || s.lapOpen || !s.lapWanted) return;
-    if (has('Render', 'moving') && OS.Render.moving()) s.deskPending = true; else hook('Cam', 'deskView', s.id);
+    if (has('Render', 'moving') && OS.Render.moving()) s.deskPending = true; else hook('Cam', 'deskView', s.id, { hands: handsOn(s.p) });
     var wfId = beat && beat.lap ? beat.lap.wfId : s.script.workflows[0] ? s.script.workflows[0].id : null;
     s.lapOpen = true; s.lapWf = wfId; s.lapMode = null; s.lapStep = null; s.lapMine = true;
     hook('Laptop', 'open', s.id, { wfId: wfId, mode: beat && beat.lap ? beat.lap.mode : 'manual', focus: false });
@@ -1873,7 +1874,7 @@
       s.moveT += dt;
       if (s.moveT >= WALK_MAX) { s.moveToken++; s.moving = false; s.loc = s.goal; if (s.goal === 'laptop') openLaptop(s.beat && s.beat.lap ? s.beat : s.goalBeat); }   // waited long enough: say it anyway
     }
-    if (s.deskPending && s.lapOpen && !OS.Render.moving()) { s.deskPending = false; hook('Cam', 'deskView', s.id); }
+    if (s.deskPending && s.lapOpen && !OS.Render.moving()) { s.deskPending = false; hook('Cam', 'deskView', s.id, { hands: handsOn(s.p) }); }
     if (followOn && OS.state && OS.state.mode !== 'walk' && !s.lapOpen) {
       s.focusT = (s.focusT || 0) + dt;
       if ((s.moving && s.focusT > 700) || (s.wasMoving && !s.moving)) { s.focusT = 0; focusGuide(s); }

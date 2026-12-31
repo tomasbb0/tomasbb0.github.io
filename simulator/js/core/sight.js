@@ -1,6 +1,7 @@
 /* Cutaway: what can be seen from where on a floor, for views through the eyes (first person).
    OS.Sight.open(plan, x, z, people)             the direction to look when walking starts: far, and with people in it (a camera yaw)
    OS.Sight.beside(plan, who, others)            where to stand to talk to somebody and see their face: { x, z, yaw, pitch, dist, off } or null
+   OS.Sight.round(plan, who, others, inside, now) from where to film somebody at work, face and hands in the picture: { yaw, pitch, dist }
    OS.Sight.face(who)                            height of their eyes over the floor
    A yaw looks along (-sin, -cos), as in js/camera.js; a person with ry faces (sin, cos). Plain arithmetic on the floor's boxes,
    so it also runs in node (tools/test-sight.js). */
@@ -84,6 +85,27 @@
       if ((others || []).some(function (p) { var ex = p.x - x, ez = p.z - z; return p !== who && ex * ex + ez * ez < 0.55; })) continue;
       if (free(list, x, EYE, z, who.x - dx / d * 0.16, fy - 0.1, who.z - dz / d * 0.16) < 1) continue;       // as far as the near side of the head, at the height of the mouth
       bs = score; best = { x: x, z: z, yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(EYE - fy + 0.02, d), dist: d, off: off };
+    }
+    return best;
+  };
+  /* Round somebody who works with their hands: from in front or from the side, two or three steps away and a little from above, where no
+     curtain, shelf, machine or colleague stands between. inside: the camera stays within the outer walls. now: where it looks from at the
+     moment, for somebody who is walking: rather no swing than a slightly better picture. */
+  var ROUND = [0.7, -0.7, 0.45, -0.45, 1.05, -1.05, 1.4, -1.4, 0.2, -0.2, 1.8, -1.8, 2.3, -2.3, 2.75, -2.75], AWAY = [3.3, 2.8, 2.3, 1.9], TILT = 0.3;
+  Sight.round = function (plan, who, others, inside, now) {
+    var list = around(solids(plan), who.x, who.z, 3.8), fy = Sight.face(who), ry = who.ry || 0, best = null, bs = -1e9;
+    for (var r = 0; r < AWAY.length; r++) for (var i = 0; i < ROUND.length; i++) {
+      var yaw = ry + ROUND[i], d = AWAY[r], sx = Math.sin(yaw), sz = Math.cos(yaw), x = who.x + sx * Math.cos(TILT) * d, z = who.z + sz * Math.cos(TILT) * d, y = 1.02 + Math.sin(TILT) * d;
+      if (inside && (Math.abs(x) > plan.W / 2 - 0.3 || Math.abs(z) > plan.D / 2 - 0.3)) continue;
+      var nx = who.x + sx * 0.2, nz = who.z + sz * 0.2, score = -i * 0.03 - r * 0.12 - (now == null ? 0 : Math.abs(turn(yaw - now)) * 0.35);
+      score += 3 * free(list, x, y, z, nx, fy - 0.05, nz) + 1.6 * free(list, x, y, z, nx, fy - 0.5, nz);
+      score += 0.5 * free(list, x + sz * 0.35, y, z - sx * 0.35, nx, fy - 0.3, nz) + 0.5 * free(list, x - sz * 0.35, y, z + sx * 0.35, nx, fy - 0.3, nz);      // and nothing at the edge of the picture either
+      (others || []).forEach(function (p) {
+        if (p === who) return; var ox = p.x - x, oz = p.z - z, along = -(ox * sx + oz * sz), side = Math.abs(ox * sz - oz * sx);
+        if (along > 0.1 && along < d * 0.9 && side < 0.45) score -= (0.45 - side) * 5;
+        if (along > -0.4 && along < d * 0.8 && side - 0.3 < Math.max(along, 0) * 0.4) score -= 1.6 * (1 - Math.max(along, 0) / d);      // a head right beside the camera fills half the picture
+      });
+      if (score > bs) { bs = score; best = { yaw: yaw, pitch: TILT, dist: d }; }
     }
     return best;
   };

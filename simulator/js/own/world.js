@@ -88,7 +88,7 @@
       var fl = flowsOf[p.key], open = M.isOpen(c, p), hours = 0, best = null, tools = p.tools.slice();
       fl.forEach(function (f) { var a = est[f.key]; hours += a.hoursBack; if (a.first >= 0 && (!best || a.steps[a.first].saved * a.week > best.v)) best = { v: a.steps[a.first].saved * a.week, s: a.steps[a.first] }; f.steps.forEach(function (s) { if (s.tool && tools.indexOf(s.tool) < 0) tools.push(s.tool); }); });
       var g = best ? M.ing(best.s.text) : null, pain = p.pain || fl.map(function (f) { return f.pain; }).filter(Boolean)[0] || '';
-      var r = { id: rid(p.key), title: title(p), level: p.level, sizes: [1, 1, 1], station: station(p, t.kind), tasks: tasksOf(c, p, fl), salary: null,
+      var r = { id: rid(p.key), title: title(p), level: p.level, sizes: [1, 1, 1], station: station(p, t.kind), hands: !!p.hands, tasks: tasksOf(c, p, fl), salary: null,
         about: open ? 'I have not described my job yet, so this part of the map is still open.' : p.about ? text(firstPerson(p.about) ? end(p.about) : 'My job in my own words: ' + end(p.about), 420) : 'I work here as ' + title(p) + '. The rest of my job is still open on this map.',
         day: p.day.map(function (d) { return text(end(d)); }), pain: text(end(pain)), tools: tools.slice(0, 6).map(function (x) { return text(x, 44); }),
         ai: best && hours > 0 ? { hours: Math.min(32, round1(hours)), first: text(g || 'the step "' + best.s.text + '"', 110) } : null };

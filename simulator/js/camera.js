@@ -138,7 +138,7 @@
     if (kind === 'walk') {
       var t = Rr.tile(pl.tile);
       if (t) { g.tx = t.x + pl.x; g.ty = t.y + (pl.y || 0) + (fp ? EYE : 1.45); g.tz = t.z + pl.z; }
-    }
+    } else if (kind === 'cine' && cine && cine.who != null) watch(dt);
     s.tx += (g.tx - s.tx) * k; s.ty += (g.ty - s.ty) * k; s.tz += (g.tz - s.tz) * k;
     s.yaw += (g.yaw - s.yaw) * k; s.pitch += (g.pitch - s.pitch) * k; s.dist += (g.dist - s.dist) * k;
     var cp = Math.cos(s.pitch), sp = Math.sin(s.pitch), sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
@@ -675,7 +675,8 @@
       if (follow.key !== at) {
         follow.key = at;
         var off = Math.abs(OS.angleDelta(e.ry || 0, Math.atan2(-ddx, -ddz)));
-        if (d > 2.7 || d < 1.1 || off > 1.75) {
+        var up = OS.Sight.face(e) - 0.1, hid = d > 0.3 && OS.Sight.free(wt.plan, pl.x, EYE, pl.z, e.x - ddx / d * 0.16, up, e.z - ddz / d * 0.16) < 1;      // a curtain or a cupboard between the two
+        if (d > 2.7 || d < 1.1 || off > 1.75 || hid) {
           var b = OS.Sight.beside(wt.plan, e, onTile(pl.tile).filter(function (o) { return o !== e; })), way = b && wt.plan.nav.path(pl.x, pl.z, b.x, b.z, 30000);
           if (way && way.length > 1) { auto = { pts: way, i: 1, fast: d > 5 }; return; }
         }
@@ -720,8 +721,9 @@
     follow.id = id == null ? null : +id; follow.t = 0; follow.next = 0; follow.swing = true; follow.key = null;
     OS.bus.emit('walk:state', C.walkState());
   };
-  /* a close shot over a person's shoulder at their desk. null goes back to what was before. */
-  C.deskView = function (id) {
+  /* a close shot over a person's shoulder at their desk. o.hands: somebody who works with their hands, filmed from where face and hands
+     are in sight, and along when they walk on (watch). null goes back to what was before. */
+  C.deskView = function (id, o) {
     if (id == null) {
       if (!cine) return;
       kind = cine.kind; lim = cine.lim; fp = cine.fp;
@@ -732,12 +734,21 @@
     var e = OS.Sim.ents[id], t = e && R().tile(e.tile); if (!t) return;
     if (!cine) cine = { kind: kind, lim: lim, fp: fp, g: { tx: g.tx, ty: g.ty, tz: g.tz, yaw: g.yaw, pitch: g.pitch, dist: g.dist } };
     kind = 'cine'; lim = { dmin: 1, dmax: 30, pmin: 0.05, pmax: 1.5 };
-    var h = e.at || e.home, x = t.x + h.x, z = t.z + h.z, ry = h.ry || 0;
+    cine.who = o && o.hands && OS.Sight ? +id : null; cine.at = null; cine.next = 0; if (cine.who != null) { watch(0); return; }
+    var h = !e.at ? e.home : isFinite(e.at.x) ? e.at : e, x = t.x + h.x, z = t.z + h.z, ry = h.ry || 0;      // whoever is on their rounds has a place without a desk: where they stand
     var yaw = ry + PI + 0.42;
     while (yaw - s.yaw > PI) yaw -= 2 * PI; while (yaw - s.yaw < -PI) yaw += 2 * PI;
     g.tx = x + Math.sin(ry) * 0.55; g.tz = z + Math.cos(ry) * 0.55; g.ty = t.y + 1.02;
     g.yaw = yaw; g.pitch = 0.36; g.dist = 3.3;
   };
+  function watch(dt) {
+    var e = OS.Sim.ents[cine.who], t = e && R().tile(e.tile); if (!t || !isFinite(e.x + e.z)) return;
+    var at = e.tile + ' ' + e.x.toFixed(1) + ' ' + e.z.toFixed(1) + ' ' + (e.ry || 0).toFixed(1); cine.next -= dt;
+    g.tx = t.x + e.x; g.tz = t.z + e.z; g.ty = t.y + 1.02;
+    if (cine.at === at || cine.next > 0) return;
+    var b = OS.Sight.round(t.plan, e, onTile(e.tile).filter(function (o) { return o !== e; }), !!R().walls, e.moving ? g.yaw : null);
+    cine.at = at; cine.next = 0.6; if (b) { g.yaw = nearYaw(b.yaw); g.pitch = b.pitch; g.dist = b.dist; }
+  }
   C.walkTo = function (x, z) {
     var pl = OS.Sim.player, plan = OS.layout.tiles[pl.tile];
     if (!plan || !plan.nav || !plan.nav.nearestOpen(x, z, 4) || !mv.grounded) return false;
