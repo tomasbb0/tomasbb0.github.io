@@ -153,10 +153,19 @@
     if (!got) { if (!job.due) job.due = now() + (N.state === 'ready' ? 4000 + c.say.length * 60 : 8000); return; }
     job.due = 0; play(job, c, got);
   }
+  /* how loud the voice is at this moment, for the mouth of whoever speaks (js/ui/acting.js): everything that is said goes through here */
+  var ear = null, wave = null, loudest = 0.08;
+  function listen(x) { if (!ear) { ear = x.createAnalyser(); ear.fftSize = 1024; wave = new Float32Array(1024); ear.connect(x.destination); } return ear; }
+  Voice.level = function () {                                             // 0 to 1, or null when this voice says nothing: the computer's own voice cannot be measured
+    if (!cur || !ear) return null;
+    if (held || !cur.src) return 0;
+    var i, s = 0; ear.getFloatTimeDomainData(wave); for (i = 0; i < 1024; i++) s += wave[i] * wave[i];
+    s = Math.sqrt(s / 1024); loudest = Math.max(0.05, s, loudest * 0.9992); return Math.min(1, Math.pow(s / loudest, 0.8));
+  };
   function play(job, c, got) {
     var x = audio(), s = x.createBufferSource();
     if (!got.buf) { got.buf = x.createBuffer(1, got.pcm.length, RATE); got.buf.getChannelData(0).set(got.pcm); }
-    if (!job.gain) { job.gain = x.createGain(); job.gain.gain.value = job.o.volume == null ? 1 : clamp(+job.o.volume || 0, 0, 1); job.gain.connect(x.destination); }
+    if (!job.gain) { job.gain = x.createGain(); job.gain.gain.value = job.o.volume == null ? 1 : clamp(+job.o.volume || 0, 0, 1); job.gain.connect(listen(x)); }
     s.buffer = got.buf; s.playbackRate.value = job.tone; s.connect(job.gain);
     job.src = s; job.t0 = Math.max(x.currentTime + 0.015, job.next); job.len = got.pcm.length / RATE / job.tone; job.marks = marksOf(c); job.mi = 0;
     s.onended = function () { if (cur === job && job.src === s) said(job, c); };

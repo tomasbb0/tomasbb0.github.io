@@ -6,7 +6,7 @@
   var OS = window.OS, T = window.THREE;
   var R = (OS.Render = {});
 
-  var PARTS = 13;                      // boxes per person: 2 legs, 2 shins, torso, 2 arms, head, hair, 2 eyes, 2 hands
+  var PARTS = 15;                      // boxes per person: 2 legs, 2 shins, torso, 2 arms, head, hair, 2 eyes, 2 hands, long hair, bust
   var EXPLODE = 2.15;                  // vertical spread of the floors in the "all floors" view
   var SEAT_H = { tableStudio: 0.72, stool: 0.72, forklift: 0.95, gatehouse: 0.5, wheelchair: 0.52, sofa: 0.42, armchair: 0.42, beanbag: 0.3, waitingBench: 0.45 };
   var LIE_H = { bedPatient: 0.62, examTable: 0.8, gurney: 0.84, operatingTable: 0.95, scanner: 0.86, bed: 0.62, displayBed: 0.55 };
@@ -20,7 +20,7 @@
   var tiles = [];                      // { plan, group, x, y, z, fx, fy, fz, tx, ty, tz, shown, willShow }
   var trans = { t: 1, dur: 0.9 };
   var mats = {};
-  var people = null, peopleCap = 0, moverBase = 0, movers = [];
+  var people = null, peopleCap = 0, moverBase = 0, movers = [], looks = [], actBase = 0, actShown = [];      // from actBase on: the extra boxes of the people who act (js/ui/acting.js)
   var decalAtlas = null, labelAtlas = null, labelCells = {}, labelMesh = null, labelCap = 2600, labelN = 0;
   var lab = { pos: null, uv: null, dim: null };
   var lab2 = { pos: null, uv: null, dim: null }, labelMesh2 = null, label2Cap = 2600, labelN2 = 0;
@@ -965,24 +965,30 @@
       var baked = b.bake(pal);
       if (baked.opaque && baked.opaque.count) { var m = new T.Mesh(geo(baked.opaque), mats.solid); m.userData.xray = true; m.renderOrder = 1; t.group.add(m); xray.meshes.push(m); }
     });
-    xray.solid = new T.InstancedMesh(people.geometry, mats.peopleSolid, (xray.ids.length + 1) * PARTS);      // the people who take part, and the player
+    xray.solid = new T.InstancedMesh(people.geometry, mats.peopleSolid, (xray.ids.length + 1) * (PARTS + actParts()));      // the people who take part, and the player
     xray.solid.instanceMatrix.setUsage(T.DynamicDrawUsage); xray.solid.frustumCulled = false; xray.solid.renderOrder = 1;
     scene.add(xray.solid);
   }
   /* each frame: the solid copies of the people who take part, and of the player, stand exactly where the pale originals stand */
   function updateXray() {
     if (!xray.solid || !people || !world) return;
-    var src = people.instanceMatrix.array, dst = xray.solid.instanceMatrix.array, sc = people.instanceColor ? people.instanceColor.array : null, c = new T.Color(), k, q, id, n = xray.ids.length;
+    var src = people.instanceMatrix.array, dst = xray.solid.instanceMatrix.array, sc = people.instanceColor ? people.instanceColor.array : null, c = new T.Color(), k, q, id, n = xray.ids.length, X = actParts(), all = PARTS + X, s, at;
     for (k = 0; k <= n; k++) {
       id = k < n ? xray.ids[k] : world.people.length;                // the last one is the player
-      dst.set(src.subarray(id * PARTS * 16, (id + 1) * PARTS * 16), k * PARTS * 16);
-      if (sc) for (q = 0; q < PARTS; q++) { c.fromArray(sc, (id * PARTS + q) * 3); xray.solid.setColorAt(k * PARTS + q, c); }
+      dst.set(src.subarray(id * PARTS * 16, (id + 1) * PARTS * 16), k * all * 16);
+      if (sc) for (q = 0; q < PARTS; q++) { c.fromArray(sc, (id * PARTS + q) * 3); xray.solid.setColorAt(k * all + q, c); }
+      if (!X) continue;
+      s = OS.Act.slot(id); at = actBase + s * X;                     // face, lower arms and fingers, if they act
+      if (s < 0) { hide(dst, (k * all + PARTS) * 16, X); continue; }
+      dst.set(src.subarray(at * 16, (at + X) * 16), (k * all + PARTS) * 16);
+      if (sc) for (q = 0; q < X; q++) { c.fromArray(sc, (at + q) * 3); xray.solid.setColorAt(k * all + PARTS + q, c); }
     }
     if (xray.solid.instanceColor) xray.solid.instanceColor.needsUpdate = true;
     xray.solid.instanceMatrix.needsUpdate = true;
   }
 
   /* ------------------------------------------------------------------ people */
+  function actParts() { return OS.Act ? OS.Act.EXTRA : 0; }
   function buildPeople() {
     if (xray.ids || xray.solid) { xray.ids = null; xray.key = ''; applyXray(); }     // a new world: back to solid before the old figures go
 
@@ -993,7 +999,9 @@
     });
     var n = world.people.length + 1;
     moverBase = n * PARTS;
-    peopleCap = moverBase + movers.length;
+    actBase = moverBase + movers.length; actShown = [];
+    peopleCap = actBase + (OS.Act ? OS.Act.MAX : 0) * actParts();
+    looks = world.people.map(look); if (OS.Act) OS.Act.reset(world.people.length);
     people = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), mats.people, peopleCap);
     people.instanceMatrix.setUsage(T.DynamicDrawUsage);
     people.castShadow = quality.every > 0; people.receiveShadow = true; people.frustumCulled = false;
@@ -1045,9 +1053,9 @@
     function paint(i, clothes, seed) {
       var b = i * PARTS, pants = pal[seed % 3 === 0 ? 'pantsB' : 'pants'], skin = pal[SKIN[seed % SKIN.length]], hair = pal[HAIR[(seed >> 3) % HAIR.length]];
       c.set(pants); people.setColorAt(b, c); people.setColorAt(b + 1, c); people.setColorAt(b + 2, c); people.setColorAt(b + 3, c);
-      c.set(clothes); people.setColorAt(b + 4, c); people.setColorAt(b + 5, c); people.setColorAt(b + 6, c);
+      c.set(clothes); people.setColorAt(b + 4, c); people.setColorAt(b + 5, c); people.setColorAt(b + 6, c); people.setColorAt(b + 14, c);
       c.set(skin); people.setColorAt(b + 7, c); people.setColorAt(b + 11, c); people.setColorAt(b + 12, c);
-      c.set(hair); people.setColorAt(b + 8, c);
+      c.set(hair); people.setColorAt(b + 8, c); c.multiplyScalar(0.93); people.setColorAt(b + 13, c);
       c.set(pal.eye); people.setColorAt(b + 9, c); people.setColorAt(b + 10, c);
     }
     for (var i = 0; i < n; i++) { var p = world.people[i]; paint(i, p.outside ? OS.OUTSIDE.color : OS.LEVELS[p.levelIdx].color, p.seed); }
@@ -1055,6 +1063,7 @@
     c.set(pal.cardboard);
     for (var k = 0; k < movers.length; k++) people.setColorAt(moverBase + k, c);
     people.instanceColor.needsUpdate = true;
+    if (OS.Act) OS.Act.repaint();
   }
   R.setPlayerColor = function (hex) { R.playerColor = hex; if (people && world) colorPeople(); };
 
@@ -1070,20 +1079,38 @@
   }
   function hide(a, o, n) { for (var i = 0; i < n * 16; i++) a[o + i] = 0; }
 
-  function figure(a, b, X, Y, Z, e, time) {
-    var c = Math.cos(e.ry), s = Math.sin(e.ry), seed = e.seed || 0, hairLong = seed % 5 === 1, bald = seed % 17 === 3;
+  /* How somebody looks goes with the voice they speak with, person.voice (js/core/expand.js), and with nothing else: 'f' has long hair and a
+     woman's figure, 'm' short hair or none. Clothes and colours are the same for all, they say the level.
+     Hair is one or two boxes in the space of the head, y from the neck up: [x, y, z, width, height, depth, pitch, roll]. The second one hangs down:
+     hang 0 it turns with the head, 1 it lies on the back, 2 it is a ponytail. Whoever is near enough to act (js/ui/acting.js) has more of it: front, a strand
+     over each shoulder down to the chest: [how far out, how wide, how long], and back, the part that lies on the back where hang is 0. */
+  var SHORT = { f: false, hair: [0, 0.27, -0.05, 0.33, 0.18, 0.26, 0, 0], long: null, hang: 0 }, BALD = { f: false, hair: null, long: null, hang: 0 }, LONG = [
+    { f: true, name: 'straight, with a fringe', hair: [0, 0.307, -0.004, 0.37, 0.112, 0.332, 0, 0], long: [0, 0.13, -0.035, 0.39, 0.41, 0.25, 0, 0], hang: 0, back: [0, -0.1, -0.128, 0.35, 0.36, 0.05], front: [[0.13, 0.09, 0.32], [0.13, 0.09, 0.32]] },
+    { f: true, name: 'down the back', hair: [0, 0.165, -0.032, 0.388, 0.395, 0.262, 0, 0], long: [0, -0.17, -0.128, 0.31, 0.42, 0.05, 0, 0], hang: 1, front: [[0.13, 0.09, 0.35], [0.132, 0.085, 0.28]] },
+    { f: true, name: 'a ponytail', hair: [0, 0.172, -0.042, 0.354, 0.381, 0.226, 0, 0], long: [0, -0.05, -0.198, 0.13, 0.6, 0.094, 0, 0], hang: 2, front: [[0.128, 0.1, 0.34], [0.14, 0.05, 0.17]] },
+    { f: true, name: 'wavy, parted at the side', hair: [0.014, 0.312, -0.008, 0.352, 0.12, 0.336, 0, 0.19], long: [0, 0.1, -0.035, 0.42, 0.44, 0.255, 0, 0], hang: 0, back: [0, -0.1, -0.13, 0.38, 0.32, 0.07], front: [[0.128, 0.105, 0.33], [0.134, 0.09, 0.25]] }];
+  function look(p) { var s = p && p.seed || 0; return p && p.voice === 'f' ? LONG[(s >>> 6) % LONG.length] : s % 17 === 3 ? BALD : SHORT; }
+  R.look = look;
+
+  /* one stiff figure. L: how they look */
+  function figure(a, b, X, Y, Z, e, time, L) {
+    var c = Math.cos(e.ry), s = Math.sin(e.ry), seed = e.seed || 0, f = L.f, h = L.hair, l = L.long, ax = f ? 0.258 : 0.295, aw = f ? 0.115 : 0.13, ad = f ? 0.135 : 0.15;
     var k = b * 16;
     if (e.pose === 'lie') {
       var H = e.lieH || 0.62;
       part(a, k, X, Y, Z, c, s, -0.105, H + 0.09, -0.62, 0, 0, 0, 0.17, 0.17, 0.82, 0);
       part(a, k + 16, X, Y, Z, c, s, 0.105, H + 0.09, -0.62, 0, 0, 0, 0.17, 0.17, 0.82, 0);
       hide(a, k + 32, 2);
-      part(a, k + 64, X, Y, Z, c, s, 0, H + 0.11, 0.05, 0, 0, 0, 0.46, 0.22, 0.58, 0);
-      part(a, k + 80, X, Y, Z, c, s, -0.295, H + 0.08, 0.02, 0, 0, 0, 0.13, 0.14, 0.52, 0);
-      part(a, k + 96, X, Y, Z, c, s, 0.295, H + 0.08, 0.02, 0, 0, 0, 0.13, 0.14, 0.52, 0);
+      part(a, k + 64, X, Y, Z, c, s, 0, H + 0.11, 0.05, 0, 0, 0, f ? 0.338 : 0.46, 0.22, 0.58, 0);
+      part(a, k + 80, X, Y, Z, c, s, -ax, H + 0.08, 0.02, 0, 0, 0, aw, 0.14, 0.52, 0);
+      part(a, k + 96, X, Y, Z, c, s, ax, H + 0.08, 0.02, 0, 0, 0, aw, 0.14, 0.52, 0);
       part(a, k + 112, X, Y, Z, c, s, 0, H + 0.14, 0.5, 0, 0, 0, 0.3, 0.26, 0.3, 0);
-      if (bald) hide(a, k + 128, 1); else part(a, k + 128, X, Y, Z, c, s, 0, H + 0.15, 0.64, 0, 0, 0, 0.32, 0.22, 0.12, 0);
+      if (!h) hide(a, k + 128, 1); else part(a, k + 128, X, Y, Z, c, s, 0, H + 0.15, 0.64, 0, 0, 0, 0.32, 0.22, 0.12, 0);
       hide(a, k + 144, 4);
+      if (f) {                                                            // the hair lies on the pillow
+        part(a, k + 208, X, Y, Z, c, s, 0, H + 0.045, 0.49, 0, 0, 0, 0.45, 0.07, 0.42, 0);
+        part(a, k + 224, X, Y, Z, c, s, 0, H + 0.205, 0.16, 0, 0, 0, 0.32, 0.08, 0.17, 0);
+      } else hide(a, k + 208, 2);
       return;
     }
     var sit = e.pose === 'sit', H2 = sit ? (e.seatH || 0.46) : 0, dy = sit ? H2 - 0.74 : 0;
@@ -1105,35 +1132,45 @@
       part(a, k + 16, X, Y, Z, c, s, 0.105, 0.8, 0, 0, -0.4, 0, 0.17, 0.8, 0.2, -sw * 0.6);
       hide(a, k + 32, 2);
     }
-    part(a, k + 64, X, Y, Z, c, s, 0, 1.09 + dy, 0, 0, 0, 0, 0.46, 0.58, 0.26, 0);
-    part(a, k + 80, X, Y, Z, c, s, -0.295, 1.34 + dy, 0, 0, -0.27, 0, 0.13, 0.54, 0.15, armL);
-    part(a, k + 96, X, Y, Z, c, s, 0.295, 1.34 + dy, 0, 0, -0.27, 0, 0.13, 0.54, 0.15, armR);
+    part(a, k + 64, X, Y, Z, c, s, 0, 1.09 + dy, 0, 0, 0, 0, f ? 0.32 : 0.46, 0.58, f ? 0.215 : 0.26, 0);
+    part(a, k + 80, X, Y, Z, c, s, -ax, 1.34 + dy, 0, 0, -0.27, 0, aw, 0.54, ad, armL);
+    part(a, k + 96, X, Y, Z, c, s, ax, 1.34 + dy, 0, 0, -0.27, 0, aw, 0.54, ad, armR);
     part(a, k + 112, X, Y, Z, c, s, 0, 1.55 + dy, 0, 0, 0, 0, 0.3, 0.3, 0.3, 0);
-    if (bald) hide(a, k + 128, 1);
-    else if (hairLong) part(a, k + 128, X, Y, Z, c, s, 0, 1.58 + dy, -0.08, 0, 0, 0, 0.34, 0.36, 0.2, 0);
-    else part(a, k + 128, X, Y, Z, c, s, 0, 1.67 + dy, -0.05, 0, 0, 0, 0.33, 0.18, 0.26, 0);
+    if (h) part(a, k + 128, X, Y, Z, c, s, h[0], 1.4 + h[1] + dy, h[2], 0, 0, 0, h[3], h[4], h[5], h[6]); else hide(a, k + 128, 1);
+    if (l) part(a, k + 208, X, Y, Z, c, s, l[0], 1.4 + l[1] + l[4] / 2 + dy, l[2], 0, -l[4] / 2, 0, l[3], l[4], l[5], L.hang === 2 ? Math.abs(sw) * 0.1 : 0); else hide(a, k + 208, 1);
+    if (f) part(a, k + 224, X, Y, Z, c, s, 0, 1.24 + dy, 0.014, 0, 0, 0, 0.39, 0.25, 0.225, -0.12); else hide(a, k + 224, 1);
     // eyes (they blink) and hands
     var blink = ((time * 0.9 + (seed % 97) * 0.37) % 4.2) < 0.11 ? 0.012 : 0.062;
     part(a, k + 144, X, Y, Z, c, s, -0.075, 1.575 + dy, 0.151, 0, 0, 0, 0.05, blink, 0.02, 0);
     part(a, k + 160, X, Y, Z, c, s, 0.075, 1.575 + dy, 0.151, 0, 0, 0, 0.05, blink, 0.02, 0);
-    part(a, k + 176, X, Y, Z, c, s, -0.295, 1.34 + dy, 0, 0, -0.6, 0, 0.115, 0.13, 0.135, armL);
-    part(a, k + 192, X, Y, Z, c, s, 0.295, 1.34 + dy, 0, 0, -0.6, 0, 0.115, 0.13, 0.135, armR);
+    part(a, k + 176, X, Y, Z, c, s, -ax, 1.34 + dy, 0, 0, -0.6, 0, aw - 0.015, 0.13, ad - 0.015, armL);
+    part(a, k + 192, X, Y, Z, c, s, ax, 1.34 + dy, 0, 0, -0.6, 0, aw - 0.015, 0.13, ad - 0.015, armR);
   }
 
   function updatePeople(time) {
     var S = OS.Sim; if (!people || !S || !S.ents) return;
-    var a = people.instanceMatrix.array, ents = S.ents, n = ents.length, i, e, t;
+    var a = people.instanceMatrix.array, ents = S.ents, n = ents.length, i, e, t, act = OS.Act, X = actParts(), s, top = 0;
     for (i = 0; i < n; i++) {
       e = ents[i]; t = tiles[e.tile];
-      if (!t || !t.shown) { hide(a, i * PARTS * 16, PARTS); e.vis = false; continue; }
+      if (!t || !t.shown) { e.vis = false; continue; }
       e.vis = true; e.wx = t.x + e.x; e.wy = t.y; e.wz = t.z + e.z;
-      figure(a, i * PARTS, e.wx, e.wy, e.wz, e, time);
     }
     var pl = S.player;
     if (pl && pl.active && tiles[pl.tile]) {
       t = tiles[pl.tile]; pl.wx = t.x + pl.x; pl.wy = t.y + (pl.y || 0); pl.wz = t.z + pl.z;
-      if (pl.hide) hide(a, n * PARTS * 16, PARTS); else figure(a, n * PARTS, pl.wx, pl.wy, pl.wz, pl, time);
+      if (pl.hide) hide(a, n * PARTS * 16, PARTS); else figure(a, n * PARTS, pl.wx, pl.wy, pl.wz, pl, time, SHORT);
     } else hide(a, n * PARTS * 16, PARTS);
+    if (act) act.frame(time, camera.position);                       // who acts now, and how; the others are stiff figures
+    for (i = 0; i < n; i++) {
+      e = ents[i]; if (!e.vis) { hide(a, i * PARTS * 16, PARTS); continue; }
+      figure(a, i * PARTS, e.wx, e.wy, e.wz, e, time, looks[i] || SHORT);
+      if (act && (s = act.slot(i)) >= 0) act.draw(a, i * PARTS * 16, (actBase + s * X) * 16, s, e, looks[i] || SHORT);
+    }
+    if (act) for (s = 0; s < act.MAX; s++) {
+      if ((i = act.idAt(s)) >= 0) { actShown[s] = true; top = s + 1; if (act.fresh(s)) { act.tint(people.instanceColor.array, i * PARTS, actBase + s * X, s); people.instanceColor.needsUpdate = true; } }
+      else if (actShown[s]) { actShown[s] = false; hide(a, (actBase + s * X) * 16, X); }
+    }
+    people.count = actBase + top * X;
     for (i = 0; i < movers.length; i++) {
       var mv = movers[i], m = mv.m, tt = tiles[mv.tile], o = (moverBase + i) * 16;
       if (!tt.shown) { hide(a, o, 1); continue; }

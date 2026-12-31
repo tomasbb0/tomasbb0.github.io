@@ -192,7 +192,8 @@
       var nm = name();
       var p = { id: people.length, name: nm[0], first: nm[1], last: nm[2], roleId: ro.id, title: ro.title, level: ro.level, levelIdx: ro.levelIdx,
         deptId: ro.deptId, floor: 0, managerId: null, reports: [], isExec: false, isHead: false, outside: false,
-        station: 'desk', tasks: (ro.raw && ro.raw.tasks) || [], task: '', activity: 'working', seed: r.int(1, 1e9) };
+        station: 'desk', tasks: (ro.raw && ro.raw.tasks) || [], task: '', activity: 'working', seed: r.int(1, 1e9),
+        voice: OS.voiceOf(nm[1]) };                          // 'f' or 'm', everybody has it: the spoken voice, the pitch of mumbling, and how they look (js/render.js)
       if (ro.raw && !ro.stakeholder) { p.salary = ro.raw.salary || null; p.about = ro.raw.about || ''; p.day = ro.raw.day || []; p.pain = ro.raw.pain || ''; p.tools = ro.raw.tools || []; p.ai = ro.raw.ai || null; }
       if (extra) for (var k in extra) p[k] = extra[k];
       p.task = p.tasks.length ? OS.fillTask(p.tasks[p.seed % p.tasks.length], OS.rng(p.seed)) : '';
@@ -212,7 +213,6 @@
       });
     });
     var staffCount = people.length;
-    people.forEach(function (q) { q.voice = OS.voiceOf(q.first || String(q.name || '').split(' ')[0]); });   // 'f' or 'm': pitch of mumbling, spoken voice
     if (org.you && roles[org.you.role] && roles[org.you.role].people.length) { var me = people[roles[org.you.role].people[0]]; me.isYou = true; me.youNote = org.you.note || 'Your future seat'; }
 
     // ---- reporting lines

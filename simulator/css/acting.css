@@ -1,0 +1,18 @@
+/* People act while they talk (js/ui/acting.js). Where the head of the speaker is too small on the screen to see the face, a live close-up
+   of it stands at the left of their speech bubble (css/shadow.css). */
+.sh-face { display: none; position: absolute; left: 0; bottom: 0; width: 96px; height: 112px; border-radius: 0 0 0 12px; }
+.sh-bubble.has-face { max-width: min(404px, calc(100vw - 24px)); }
+.sh-bubble.has-face .sh-bubble__in { min-height: 115px; padding-left: 108px; }
+.sh-bubble.has-face .sh-bubble__in::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 96px;
+  background: linear-gradient(var(--panel-2), var(--rule)); border-radius: 12px 0 0 12px;
+}
+.sh-bubble.has-face .sh-face { display: block; }
+.sh-bubble.has-face .sh-bubble__tail { left: max(var(--sh-tail, 50%), 114px); }      /* the tail never hangs from the picture */
+@media (max-width: 640px) {
+  .sh-face { width: 72px; height: 84px; }
+  .sh-bubble.has-face { max-width: min(312px, calc(100vw - 24px)); }
+  .sh-bubble.has-face .sh-bubble__in { min-height: 87px; padding-left: 82px; }
+  .sh-bubble.has-face .sh-bubble__in::before { width: 72px; }
+  .sh-bubble.has-face .sh-bubble__tail { left: max(var(--sh-tail, 50%), 90px); }
+}

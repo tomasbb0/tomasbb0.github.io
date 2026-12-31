@@ -2490,6 +2490,7 @@
   };
   Shadow.stop = function () { if (!S) return false; end(false); return true; };
   Shadow.active = function () { return !!S; };
+  Shadow.live = function () { return S; };      // for js/ui/acting.js, every frame and without a copy: read only (but bW = 0 has the bubble measured again)
   Shadow.state = function () {
     var s = S; if (!s) return { active: false };
     return { active: true, id: s.id, personId: s.id, orgId: s.orgId, roleId: s.roleId, name: s.script.name,
