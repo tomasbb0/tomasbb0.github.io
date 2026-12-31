@@ -23,9 +23,10 @@
         var p = fn(opts || {}, rng || OS.rng(OS.hash(name)));
         p.name = name;
         p.boxes = p.boxes || []; p.foot = p.foot || []; p.anchors = p.anchors || [];
-        if (p.w == null || p.d == null || p.h == null) {
+        if (p.w == null || p.d == null || p.h == null) {                    // a rug under a table does not make the table bigger
           var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y1 = 0;
           p.boxes.forEach(function (b) {
+            if ((b[6] === 'rug' || b[6] === 'rugO') && p.boxes.length > 1) return;
             var r = Math.max(b[3], b[5]) / 2;
             var hw = b[7] ? r : b[3] / 2, hd = b[7] ? r : b[5] / 2;
             x0 = Math.min(x0, b[0] - hw); x1 = Math.max(x1, b[0] + hw); z0 = Math.min(z0, b[2] - hd); z1 = Math.max(z1, b[2] + hd); y1 = Math.max(y1, b[1] + b[4] / 2);

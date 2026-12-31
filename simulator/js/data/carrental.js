@@ -359,7 +359,7 @@
               time: { value: 5, unit: 'min', per: 'request' }
             },
             saving: { pct: 67, perWeek: 'about 4 hours per rental sales agent' },
-            basis: 'Estimate. Based on one large US renter that pilots reservation changes and extensions through its Decagon agent (November 2026) and says AI handles nearly three quarters of its US inbound chats and calls. No resolution rate is published.',
+            basis: 'Estimate. Based on one large US renter that pilots reservation changes and extensions through its Decagon agent (November 2026) and said a year earlier that AI serves 72% of its US inbound chats. No resolution rate is published.',
             flows: [
               { doc: 'Upgrade and exchange policy', from: 'counter_head', to: 'counter_bm', what: 'When an upgrade or a replacement car is free and when it is charged, by car group.' },
               { doc: 'Extension request', from: 'sh_renter', to: 'counter_agent', what: 'The renter asks for more days on an open rental agreement.' },
@@ -687,7 +687,7 @@
               time: { value: 3, unit: 'min', per: 'contact' }
             },
             saving: { pct: 63, perWeek: 'about 14 hours per telesales agent' },
-            basis: 'Estimate. One large US renter says AI handles nearly three quarters of its US inbound chats and calls (earnings call, November 2025). Vendors report 50% to 76% resolution and independent reviews are lower, so 5 of 8 minutes is assumed saved.',
+            basis: 'Estimate. One large US renter says AI serves 72% of its US inbound chats (earnings call, November 2025; it gave no share for calls). Vendors report 50% to 76% resolution and independent reviews are lower, so 5 of 8 minutes is assumed saved.',
             flows: [
               { doc: 'Booking request', from: 'sh_renter', to: 'svc_sales', what: 'Dates, pick-up and return branch, car group and extras the customer wants.' },
               { doc: 'Broker voucher', from: 'sh_ota', to: 'svc_sales', what: 'A prepaid booking sold on a comparison site, showing what the customer already paid for.' },

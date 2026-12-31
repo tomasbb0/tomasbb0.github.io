@@ -505,7 +505,7 @@
      adds the new parts when the file is there. A workflow without an entry keeps its card as it is.
      Format and rules for the texts: handoff/cases/WRITING.md. Check: node tools/test-cases.js. */
 
-  var CASE_FILES = 'insurance bank lawfirm retailer software hospital consulting manufacturer';   // companies whose file is written, with a space in between; tools/test-cases.js compares the list with the files
+  var CASE_FILES = 'insurance bank lawfirm retailer software hospital consulting manufacturer logistics carrental';   // companies whose file is written, with a space in between; tools/test-cases.js compares the list with the files
   var CASE_DIR = (function () {   // js/data/cases/, seen from the page
     var s = document.currentScript, at = (s && s.getAttribute('src')) || '';
     return /ui\/workflows\.js/.test(at) ? at.replace(/ui\/workflows\.js.*$/, 'data/cases/') : 'js/data/cases/';

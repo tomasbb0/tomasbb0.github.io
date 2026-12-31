@@ -67,6 +67,7 @@
     mats.grid = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
 
     openGround(mats.ground); openGround(mats.grid);
+    madeOf(mats.flat, true); madeOf(mats.opaque, false); screens(mats.glow);
     ground = new T.Mesh(new T.PlaneGeometry(3000, 3000), mats.ground);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.34; ground.receiveShadow = true;
     scene.add(ground);
@@ -306,21 +307,195 @@
     return g;
   }
 
+  /* ------------------------------------------------------------------ what floors, walls and things are made of
+     Everything is still plain boxes. A box whose color key stands for a material (pal.finish, MADE) carries a number for it on its
+     corners, and the material draws the pattern in the shader, in the coordinates of the floor: oak boards, terrazzo,
+     carpet, wooden slats, leaves, a picture on a screen. Patterns that get too small for the screen melt into their color.
+     Rugs are boxes too; the shader rounds their corners. */
+  var FIN = { oak: 1, chevron: 2, terrazzo: 3, concrete: 4, carpet: 5, vinyl: 6, slat: 7, leaf: 8, grain: 9, town: 10, rug: 20, rugO: 21, screen: 30 };
+  var MADE = { leaf: 'leaf', leaf2: 'leaf', leaf3: 'leaf', leaf4: 'leaf', plant: 'leaf', tree: 'leaf', tree2: 'leaf', skyline: 'town', wood: 'grain', woodDark: 'grain', rug: 'rug', rugO: 'rugO', screen: 'screen' };
+  var tint = { uChip1: { value: new T.Color() }, uChip2: { value: new T.Color() }, uChip3: { value: new T.Color() }, uRug2: { value: new T.Color() }, uTown: { value: new T.Color() } };
+  var NOISE = 'float h21(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\n'
+    + 'float soft(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }\n';
+  function finishCode(key) { return FIN[(pal.finish && pal.finish[key]) || MADE[key]] || 0; }
+  function madeOf(mat, rugs) {
+    mat.onBeforeCompile = function (sh) {
+      Object.keys(tint).forEach(function (k) { sh.uniforms[k] = tint[k]; });
+      sh.vertexShader = 'attribute float aMat; varying float vMat; varying vec3 vAt; varying vec3 vFace;\n' + (rugs ? 'attribute vec4 aRug; varying vec4 vRug;\n' : '')
+        + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vAt = position; vFace = normal;' + (rugs ? ' vRug = aRug;' : ''));
+      sh.fragmentShader = 'varying float vMat; varying vec3 vAt; varying vec3 vFace; uniform vec3 uChip1; uniform vec3 uChip2; uniform vec3 uChip3; uniform vec3 uRug2; uniform vec3 uTown;\n' + (rugs ? 'varying vec4 vRug;\n' : '') + NOISE + [
+        // a thin line of width w at distance d, when a pixel is px wide: it gets paler instead of flickering
+        'float hair(float d, float w, float px){ return clamp((w + px) * 0.5 - d, 0.0, min(w, px)) / px; }',
+        'float side(float v, float w){ return (0.5 - abs(fract(v / w) - 0.5)) * w; }',
+        'vec3 boards(vec3 c, vec2 p, float w, float len, vec2 px){',
+        '  float r = floor(p.y / w), o = h21(vec2(r, 3.7)) * len, t = h21(vec2(r, floor((p.x + o) / len) + 0.5));',
+        '  float see = clamp(1.7 - px.y / w * 3.0, 0.0, 1.0), near = clamp(1.4 - px.y * 90.0, 0.0, 1.0);',
+        '  float s = max(hair(side(p.y, w), 0.007, px.y), hair(side(p.x + o, len), 0.007, px.x));',
+        '  return c * (1.0 + (t - 0.5) * 0.17 * see + (soft(vec2(p.x * 1.3 + t * 40.0, p.y * 42.0)) - 0.5) * 0.075 * near) * (1.0 - 0.34 * s); }',
+        'vec3 chevron(vec3 c, vec2 p, vec2 px){',
+        '  float cw = 0.62, w = 0.125, k = floor(p.x / cw), f = fract(p.x / cw), q = p.y + (mod(k, 2.0) < 0.5 ? f : 1.0 - f) * cw * 0.8, e = px.y + px.x * 0.8;',
+        '  float t = h21(vec2(floor(q / w), k + 0.5)), see = clamp(1.7 - e / w * 2.4, 0.0, 1.0), near = clamp(1.4 - e * 80.0, 0.0, 1.0);',
+        '  float s = max(hair(side(q, w), 0.007, e), hair(side(p.x, cw), 0.007, px.x)), up = (mod(k, 2.0) < 0.5 ? 1.0 : -1.0);',
+        '  return c * (1.0 + ((t - 0.5) * 0.2 + up * 0.028) * see + (soft(vec2(p.x * 2.0 + t * 30.0, q * 44.0)) - 0.5) * 0.08 * near) * (1.0 - 0.36 * s); }',
+        'float chip(vec2 p, float s, float px, out float h){',
+        '  vec2 id = floor(p / s), f = fract(p / s) - 0.5; h = h21(id); float g = h21(id + 17.3), a = h * 6.283; f -= (vec2(h, g) - 0.5) * 0.42;',
+        '  f = vec2(cos(a) * f.x - sin(a) * f.y, sin(a) * f.x + cos(a) * f.y); f.y *= 1.3 + g; float r = 0.1 + 0.19 * h21(id + 5.1), d = max(abs(f.x) * 0.86 + abs(f.y) * 0.5, abs(f.y)) - r;',
+        '  return (1.0 - smoothstep(-px / s, px / s, d)) * step(0.24, g) * clamp(1.6 - px / s * 3.4, 0.0, 1.0); }',
+        'vec3 terrazzo(vec3 c, vec2 p, float px){ float h, k, a = chip(p, 0.115, px, h), b = chip(p + 3.1, 0.05, px, k);',
+        '  c *= 1.0 + (soft(p * 0.7) - 0.5) * 0.03; c = mix(c, k < 0.5 ? c * 0.86 : uChip3, b * 0.5);',
+        '  return mix(c, h < 0.36 ? uChip1 : h < 0.68 ? uChip2 : uChip3, a * 0.62); }',
+        'vec3 concrete(vec3 c, vec2 p, vec2 px){ float n = soft(p * 0.55) * 0.6 + soft(p * 2.3 + 9.0) * 0.4, s = max(hair(side(p.x, 3.0), 0.008, px.x), hair(side(p.y, 3.0), 0.008, px.y));',
+        '  return c * (0.955 + 0.09 * n + (soft(p * 60.0) - 0.5) * 0.03 * clamp(1.3 - px.x * 70.0, 0.0, 1.0)) * (1.0 - 0.16 * s); }',
+        'vec3 carpet(vec3 c, vec2 p, float px){ float t = h21(floor(p / 0.5)), near = clamp(1.5 - px * 150.0, 0.0, 1.0);',
+        '  return c * (1.0 + (t - 0.5) * 0.05 * clamp(1.6 - px * 5.0, 0.0, 1.0) + (h21(floor(p * vec2(170.0, 90.0))) - 0.5) * 0.12 * near); }',
+        'vec3 vinyl(vec3 c, vec2 p, float px){ return c * (1.0 + (soft(p * 0.8) - 0.5) * 0.028 + (h21(floor(p * 120.0)) - 0.5) * 0.045 * clamp(1.4 - px * 110.0, 0.0, 1.0)); }',
+        'vec3 made(vec3 c, float m, vec3 at, vec3 face){',
+        '  vec2 p = at.xz; vec2 px = max(fwidth(p), vec2(0.0004)); float e = max(px.x, px.y);',
+        '  if (m < 6.5) { if (abs(face.y) < 0.5) return c;',
+        '    if (m < 1.5) return boards(c, p, 0.2, 2.4, px); if (m < 2.5) return chevron(c, p, px); if (m < 3.5) return terrazzo(c, p, e); if (m < 4.5) return concrete(c, p, px); if (m < 5.5) return carpet(c, p, e); return vinyl(c, p, e); }',
+        '  if (m < 7.5) { if (face.y > 0.5) return c; float a = abs(face.x) + abs(face.y) > 0.5 ? at.z : at.x, w = 0.08, q = max(fwidth(a), 0.0004), gone = clamp(q / w * 2.0 - 0.7, 0.0, 1.0);',
+        '    return c * (1.0 + (h21(vec2(floor(a / w), 1.5)) - 0.5) * 0.14 * (1.0 - gone)) * (1.0 - 0.5 * mix(hair(side(a, w), 0.022, q), 0.27, gone)); }',
+        '  if (m < 8.5) { vec2 q = (abs(face.y) > 0.5 ? at.xz : abs(face.x) > 0.5 ? at.zy : at.xy) * 9.0; float d = max(fwidth(q.x), fwidth(q.y)), see = clamp(1.5 - d, 0.0, 1.0);',
+        '    q += floor(at.yy * 3.0); return c * (1.0 + (h21(floor(q)) - 0.5) * 0.3 * see + (h21(floor(q * 0.5) + 7.0) - 0.5) * 0.14 * see); }',
+        '  if (m < 9.5) { vec2 q = abs(face.y) > 0.5 ? at.xz : abs(face.x) > 0.5 ? at.zy : at.xy; float near = clamp(1.4 - max(fwidth(q.x), fwidth(q.y)) * 60.0, 0.0, 1.0);',
+        '    return c * (1.0 + (soft(vec2(q.x * 1.6, q.y * 34.0)) - 0.5) * 0.09 * near); }',
+        // the city far away: some windows show, and in the evening they are lit
+        '  if (m < 10.5) { if (abs(face.y) > 0.5) return c; vec2 q = vec2(dot(at.xz, vec2(-face.z, face.x)) / 5.5, at.y / 4.2), i = floor(q), f = fract(q); float see = clamp(1.7 - max(fwidth(q.x), fwidth(q.y)) * 2.0, 0.0, 1.0);',
+        '    return mix(c, uTown, see * step(0.68, h21(i)) * step(0.22, f.x) * step(f.x, 0.78) * step(0.25, f.y) * step(f.y, 0.75) * (0.35 + 0.65 * h21(i + 3.3))); }',
+        '  return c; }',
+        rugs ? 'float rugCut = 1.0;' : ''].join('\n') + '\n'
+        + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (vMat > 0.5) {\n' + (rugs ? [
+          '  if (vMat > 19.5) { vec2 h = vRug.zw; float r = vMat > 20.5 ? min(h.x, h.y) : min(0.55, min(h.x, h.y)); vec2 q = abs(vRug.xy) - h + r; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r, px = max(fwidth(d), 0.0005);',
+          '    rugCut = clamp(0.5 - d / px, 0.0, 1.0); if (rugCut < 0.02) discard;',
+          '    float near = clamp(1.5 - max(fwidth(vRug.x), fwidth(vRug.y)) * 90.0, 0.0, 1.0);',
+          '    diffuseColor.rgb = mix(diffuseColor.rgb, uRug2, clamp(hair(abs(d + 0.16), 0.07, px) + 0.0, 0.0, 1.0));',
+          '    diffuseColor.rgb *= 1.0 + (h21(floor(vRug.xy * vec2(120.0, 60.0))) - 0.5) * 0.12 * near; } else'].join('\n') : '')
+          + '  diffuseColor.rgb = made(diffuseColor.rgb, vMat, vAt, vFace);\n}')
+          .replace('#include <dithering_fragment>', '#include <dithering_fragment>' + (rugs ? '\ngl_FragColor.a *= rugCut;' : ''));
+    };
+    mat.customProgramCacheKey = function () { return 'made' + rugs; };
+    if (rugs) mat.alphaToCoverage = true;                             // smooth edges for the rugs
+  }
+  /* screens show something: a head line, a list, text or a chart, different from screen to screen. Nothing on them can be read */
+  function screens(mat) {
+    mat.onBeforeCompile = function (sh) {
+      sh.vertexShader = 'attribute float aMat; attribute vec4 aRug; varying float vMat; varying vec4 vRug;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vRug = aRug;');
+      sh.fragmentShader = 'varying float vMat; varying vec4 vRug;\n' + NOISE + [
+        'vec3 page(vec3 c, vec2 p, vec2 s, float seed){',
+        '  float u = clamp(s.y / 11.0, 0.026, 0.2), px = max(fwidth(p.x), fwidth(p.y)), see = clamp(1.5 - px / u * 1.6, 0.0, 1.0); vec2 g = p / u, n = s / u; float id = floor(seed * 97.0);',
+        '  vec3 back = c * 0.21 + vec3(0.02, 0.028, 0.036), col = back; float top = n.y - g.y;',
+        '  if (top < 1.3) col = mix(back, c, 0.22 + 0.5 * step(0.35, top) * step(top, 0.95) * step(0.6, g.x) * step(g.x, 3.4));',
+        '  else { float split = n.x * 0.3; bool left = g.x < split && n.x > 9.0;',
+        '    if (left) { float r = floor(top - 1.6), w = 0.35 + 0.5 * h21(vec2(r, id)); col = mix(back * 1.5, c, 0.6 * step(0.7, g.x) * step(g.x, split * w) * step(0.3, fract(top - 1.6)) * step(fract(top - 1.6), 0.72)); }',
+        '    else { float x = n.x > 9.0 ? g.x - split : g.x, wide = n.x > 9.0 ? n.x - split : n.x, h = n.y - 2.4;',
+        '      if (seed < 0.4) { float r = floor(top - 1.7), w = h21(vec2(r, id + 3.0)), in0 = 0.8 + floor(h21(vec2(floor(r / 3.0), id)) * 3.0); col = mix(back, h21(vec2(r, id + 9.0)) < 0.25 ? c.gbr * vec3(1.0, 0.9, 0.8) : c, 0.75 * step(in0, x) * step(x, in0 + (wide - in0 - 1.0) * (0.25 + 0.7 * w)) * step(0.28, fract(top - 1.7)) * step(fract(top - 1.7), 0.7) * step(0.12, w)); }',
+        '      else if (seed < 0.75) { float b = floor(x / 1.5), v = 0.2 + 0.75 * h21(vec2(b, id)); col = mix(back, b == floor(wide / 1.5 * 0.6) ? c.gbr : c, 0.85 * step(0.3, fract(x / 1.5)) * step(g.y - 0.7, v * h) * step(0.7, g.y) * step(x, wide - 0.6)); }',
+        '      else { float v = 0.7 + h * (0.35 + 0.3 * sin(x * 0.55 + id) + 0.16 * sin(x * 1.7 + id * 2.0)), d = abs(g.y - v); col = mix(back, c, max(0.9 * (1.0 - smoothstep(0.2, 0.42, d)), 0.28 * step(g.y, v))); if (fract(g.y / 2.0) < 0.06) col += c * 0.08; } } }',
+        '  return mix(c * 0.5 + vec3(0.01, 0.014, 0.018), col, see); }',
+        // a large screen shows a board of live numbers: tiles with a curve, bars, a ring or a list
+        'vec3 board(vec3 c, vec2 p, vec2 s, float seed){',
+        '  float u = s.y / 16.0, px = max(fwidth(p.x), fwidth(p.y)) / u, see = clamp(1.7 - px, 0.0, 1.0), id = floor(seed * 97.0); vec2 g = p / u, n = s / u;',
+        '  vec3 back = c * 0.155 + vec3(0.012, 0.022, 0.036), warm = vec3(1.0, 0.8, 0.5), col = back; float top = n.y - g.y;',
+        '  if (top < 1.8) { col = mix(back * 1.5, c, 0.8 * step(0.6, g.x) * step(g.x, 5.0) * step(0.6, top) * step(top, 1.2)); col = mix(col, warm, step(abs(g.x - n.x + 1.2), 0.32) * step(abs(top - 0.9), 0.32)); }',
+        '  else { float cols = max(2.0, floor(n.x / 9.0)), h = n.y - 1.8, cw = n.x / cols, row = step(h * 0.42, g.y), k = floor(g.x / cw);',
+        '    vec2 q = g - vec2(k * cw, row * h * 0.42) - 0.35, z = vec2(cw, mix(h * 0.42, h * 0.58, row)) - 0.7;',
+        '    if (q.x > 0.0 && q.y > 0.0 && q.x < z.x && q.y < z.y) { float r = h21(vec2(k + row * 7.0, id)); col = back * 1.75;',
+        '      if (r < 0.34) { float v = z.y * (0.3 + 0.12 * sin(q.x * 0.9 + id + k) + 0.07 * sin(q.x * 2.3 + id * 2.0) + 0.34 * q.x / z.x), d = abs(q.y - v); col = mix(col, c, max(0.95 * (1.0 - smoothstep(0.1, 0.24 + px, d)), 0.26 * step(q.y, v))); }',
+        '      else if (r < 0.6) { float b = floor(q.x / 0.95), v = 0.2 + 0.68 * h21(vec2(b, id + k)); col = mix(col, b == floor(z.x * 0.7) ? warm : c, 0.85 * step(0.25, fract(q.x / 0.95)) * step(q.y, v * z.y) * step(b * 0.95 + 0.95, z.x)); }',
+        '      else if (r < 0.8) { vec2 o = q - z * 0.5; float R = min(z.x, z.y) * 0.34, a = atan(o.x, o.y) / 6.2832 + 0.5; col = mix(col, a < 0.25 + 0.6 * h21(vec2(id, k)) ? c : c * 0.32, (1.0 - smoothstep(0.4, 0.5 + px, abs(length(o) - R)))); }',
+        '      else { float j = floor(q.y / 1.1), w = h21(vec2(j, id + k)); col = mix(col, w > 0.8 ? warm : c, 0.65 * step(0.4, fract(q.y / 1.1)) * step(0.4, q.x) * step(q.x, 0.4 + (z.x - 0.8) * (0.3 + 0.65 * w))); } } }',
+        '  return mix(c * 0.42 + vec3(0.01, 0.014, 0.018), col, see); }'].join('\n') + '\n'
+        + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (vMat > 29.5 && vRug.z > 0.12 && vRug.w > 0.08) diffuseColor.rgb = vRug.z > 1.15 && vRug.w > 0.7 ? board(diffuseColor.rgb, vRug.xy, vRug.zw, fract(vMat)) : page(diffuseColor.rgb, vRug.xy, vRug.zw, fract(vMat));');
+    };
+    mat.customProgramCacheKey = function () { return 'screens'; };
+  }
+  /* geometry of a baked batch with the number of its material on every corner. list: the boxes it was baked from, in order */
+  function geoMade(b, list, local) {
+    var g = geo(b), nv = b.position.length / 3, M = new Float32Array(nv), Q = local ? new Float32Array(nv * 4) : null, P = b.position, v = 0, k;
+    list.forEach(function (it) {
+      var round = it[8].indexOf('c') >= 0, n = round ? 50 : 24, m = finishCode(it[6]), c = Math.cos(it[7]), s = Math.sin(it[7]), x, z, f, a, e;
+      if (m === 30) m += 0.02 + 0.96 * (Math.abs(Math.sin(it[0] * 12.9898 + it[2] * 78.233 + it[1] * 3.1) * 43758.5453) % 1);
+      for (k = 0; k < n; k++) M[v + k] = m;
+      if (Q && m >= 30 && !round) for (k = 0; k < 24; k++) {              // where on the face, in meters, and how big the face is
+        f = k >> 2; a = f < 2 ? it[5] : it[3]; e = f === 2 || f === 3 ? it[5] : it[4];
+        Q[(v + k) * 4] = k % 4 === 1 || k % 4 === 2 ? a : 0; Q[(v + k) * 4 + 1] = k % 4 > 1 ? e : 0; Q[(v + k) * 4 + 2] = a; Q[(v + k) * 4 + 3] = e;
+      } else if (Q && m >= 20) for (k = 0; k < n; k++) {
+        x = P[(v + k) * 3] - it[0]; z = P[(v + k) * 3 + 2] - it[2];
+        Q[(v + k) * 4] = x * c - z * s; Q[(v + k) * 4 + 1] = x * s + z * c; Q[(v + k) * 4 + 2] = it[3] / 2; Q[(v + k) * 4 + 3] = it[5] / 2;
+      }
+      v += n;
+    });
+    if (v !== nv) { M.fill(0); if (Q) Q.fill(0); }                        // the batch was baked some other way: no patterns
+    else if (list.length && list[0][8].indexOf('e') >= 0) {               // light has no shady side: every face of a glowing box in its full color
+      var C = b.color, at; v = 0;
+      list.forEach(function (it) { var round = it[8].indexOf('c') >= 0, n = round ? 50 : 24; at = (v + (round ? 32 : 8)) * 3; for (k = 0; k < n; k++) { C[(v + k) * 3] = C[at]; C[(v + k) * 3 + 1] = C[at + 1]; C[(v + k) * 3 + 2] = C[at + 2]; } v += n; });
+    }
+    g.setAttribute('aMat', new T.BufferAttribute(M, 1)); if (Q) g.setAttribute('aRug', new T.BufferAttribute(Q, 4));
+    return g;
+  }
+  /* sides that face east and west are a little darker, so that a box keeps its shape in even light; at night things near a lamp are
+     brighter and warmer than those in the corners */
+  function shadeBox(b, light) {
+    var P = b.position, N = b.normal, C = b.color, n = P.length / 3, e = pal.evening.box, i, k, l;
+    for (i = 0; i < n; i++) {
+      k = 1 - 0.085 * Math.abs(N[i * 3]) - (N[i * 3 + 1] < -0.5 ? 0.16 : 0);
+      if (light) { l = Math.min(1.4, light.lit(P[i * 3], P[i * 3 + 2])); C[i * 3] *= k * (e[0][0] + e[0][1] * l); C[i * 3 + 1] *= k * (e[1][0] + e[1][1] * l); C[i * 3 + 2] *= k * (e[2][0] + e[2][1] * l); }
+      else { C[i * 3] *= k; C[i * 3 + 1] *= k; C[i * 3 + 2] *= k; }
+    }
+    return b;
+  }
+  /* what hangs under the ceiling is seen from below: the bright floor lights it, so its underside is not the dark side */
+  function under(b, list, y) {
+    var v = 0; list.forEach(function (it) {
+      var round = it[8].indexOf('c') >= 0, n = round ? 50 : 24, i, j;
+      if (it[1] > y) for (i = v; i < v + n; i++) if (b.normal[i * 3 + 1] < -0.5) for (j = 0; j < 3; j++) b.color[i * 3 + j] = Math.min(1, b.color[i * 3 + j] * (round ? 1.15 : 1.7));
+      v += n;
+    });
+  }
   function bakeTile(t) {
-    var plan = t.plan, flat = new OS.Batch(), objs = new OS.Batch();
-    plan.batch.items.forEach(function (it) { if (it[8] !== 'x') (it[1] + it[4] / 2 <= 0.07 ? flat : objs).items.push(it); });      // 'x': the lift shaft, drawn with its doors
+    var plan = t.plan, flat = new OS.Batch(), objs = new OS.Batch(), isFloor = plan.type === 'floor', d = isFloor ? OS.Building.dress(plan, pal) : { items: plan.batch.items, cut: [] };
+    d.items.forEach(function (it) { if (it[8] !== 'x') (it[1] + it[4] / 2 <= 0.07 && it[8].indexOf('e') < 0 ? flat : objs).items.push(it); });      // 'x': the lift shaft, drawn with its doors
+    // what is only there while the walls are cut open comes last, so that leaving out the end of a mesh hides it (showInner)
+    var tail = { opaque: 0, glow: 0 }; d.cut.forEach(function (it) { objs.items.push(it); tail[it[8] ? 'glow' : 'opaque'] += it[8].indexOf('c') >= 0 ? 96 : 36; });
     var old = []; t.group.children.forEach(function (c) { if (c.userData.baked) old.push(c); });
     old.forEach(function (c) { t.group.remove(c); c.geometry.dispose(); });
-    function add(b, mat, cast, recv, order) {
-      if (!b.count) return null;
-      var m = new T.Mesh(geo(b), mat); m.castShadow = cast; m.receiveShadow = recv; m.userData.baked = true; if (order) m.renderOrder = order;
+    if (isFloor && !t.lamps) { t.lamps = OS.Building.lamps(plan); t.light = OS.Building.light(plan, t.lamps); }
+    var light = isFloor && theme === 'dark' ? t.light : null;
+    function kind(b, k) { return b.items.filter(function (it) { return (it[8].indexOf('g') >= 0 ? 'glass' : it[8].indexOf('e') >= 0 ? 'glow' : 'opaque') === k; }); }
+    function add(b, k, mat, cast, recv, order, src) {
+      if (!b[k].count) return null;
+      if (k === 'opaque' && isFloor) shadeBox(b[k], src === flat ? null : light);
+      var m = new T.Mesh(geoMade(b[k], kind(src, k), src === flat || k === 'glow'), mat); m.castShadow = cast; m.receiveShadow = recv; m.userData.baked = true; if (order) m.renderOrder = order;
       t.group.add(m);
       return m;
     }
     var f = flat.bake(pal), o = objs.bake(pal);
-    t.flat = add(f.opaque, mats.flat, mode === 'stack', true); add(f.glow, mats.glow, false, false);
-    add(o.opaque, mats.opaque, true, true); add(o.glow, mats.glow, false, false);
-    add(o.glass, mats.glass, false, false, 5); add(f.glass, mats.glass, false, false, 5);
+    t.flat = add(f, 'opaque', mats.flat, mode === 'stack', true, 0, flat);
+    t.low = [[add(o, 'opaque', mats.opaque, true, true, 0, objs), tail.opaque], [add(o, 'glow', mats.glow, false, false, 0, objs), tail.glow]];
+    add(o, 'glass', mats.glass, false, false, 5, objs); add(f, 'glass', mats.glass, false, false, 5, flat);
+    dropInner(t);                                                     // what is only there at full height is made when it is first needed
+  }
+  /* Through somebody's eyes, with the walls on: inner walls and glass up to the ceiling, the lamps, the front of the lifts. Only
+     the floor one stands on has them, and the ones next to it as far as they are on screen. */
+  function dropInner(t) { (t.inner || []).forEach(function (m) { t.group.remove(m); m.geometry.dispose(); }); t.inner = null; t.innerOn = 0; }
+  /* what only those see who walk on a floor and look through their own eyes. on: 2 with outer walls and ceilings (rooms up to the
+     ceiling, lamps and what else hangs there), 1 without them (the lamps alone), 0 nothing */
+  function showInner(t, on) {
+    if ((t.innerOn || 0) === on) return;
+    if (t.inner) dropInner(t);
+    t.innerOn = on; staleShadows();
+    if (on) {
+      var full = on > 1, H = L.floorH - 0.3, up = full ? OS.Building.uppers(t.plan, H) : new OS.Batch(), lamps = OS.Building.hang(t.lamps, full ? H : 2.9, full ? t.plan : null), light = theme === 'dark' ? t.light : null; t.inner = [];
+      if (full) OS.Building.dress(t.plan, pal).items.forEach(function (it) { if (it[4] === 1.15 && it[3] === 0.036) up.items.push([it[0], (1.15 + 2.9) / 2, it[2], it[3], 1.75, it[5], it[6], 0, '']); });
+      up.items = up.items.concat(lamps.items);
+      var b = up.bake(pal); shadeBox(b.opaque, light); under(b.opaque, up.items.filter(function (it) { return !/[eg]/.test(it[8]); }), H - 0.55);
+      [['opaque', mats.opaque], ['glow', mats.glow], ['glass', mats.glass]].forEach(function (q) {
+        if (!b[q[0]].count) return;
+        var m = new T.Mesh(geoMade(b[q[0]], up.items.filter(function (it) { return (it[8].indexOf('g') >= 0 ? 'glass' : it[8].indexOf('e') >= 0 ? 'glow' : 'opaque') === q[0]; }), q[0] === 'glow'), q[1]);
+        m.castShadow = false; m.receiveShadow = q[0] === 'opaque'; if (q[0] === 'glass') m.renderOrder = 5; t.group.add(m); t.inner.push(m);
+      });
+    }
+    (t.low || []).forEach(function (q) { if (q[0] && q[1]) q[0].geometry.setDrawRange(0, on < 2 ? Infinity : q[0].geometry.index.count - q[1]); });
   }
 
   /* ------------------------------------------------------------------ staircases, outer walls, ceilings, roof, entrance
@@ -346,7 +521,7 @@
     var BB = OS.Building, k;
     for (k in stairGeo) stairGeo[k].dispose();
     stairGeo = {};
-    if (!mats.facade) mats.facade = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide });
+    if (!mats.facade) mats.facade = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: T.DoubleSide }); paneOpacity();
     if (!mats.ceil) mats.ceil = new T.MeshBasicMaterial({ vertexColors: true });      // evenly lit, by its own lamps
     var H = L.floorH - 0.3, n = L.floors.length;
     function mesh(t, g, mat, cast, order) { var m = new T.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = cast; m.visible = false; if (order) m.renderOrder = order; t.group.add(m); return m; }
@@ -358,7 +533,7 @@
       var f = BB.facade(p.W, p.D, H, p.index === 0 ? p.openings : [], pal), top = p.index === n - 1;
       t.wallA = mesh(t, geo(f.opaque), mats.opaque, true);
       t.wallG = mesh(t, geo(f.glass), mats.facade, false, 6);
-      t.ceil = mesh(t, geo(BB.ceiling(p.W, p.D, H, top ? [] : BB.holes(p.well, p.index + 1 === n - 1), pal)), mats.ceil, false);
+      t.ceil = mesh(t, geo(BB.ceiling(p.W, p.D, H, top ? [] : BB.holes(p.well, p.index + 1 === n - 1), pal, BB.way(p))), mats.ceil, false);
       if (top) t.roof = mesh(t, geo(BB.roof(p.W, p.D, H, pal)), mats.opaque, true);
       if (p.entry) {
         var lf = BB.doorLeaf(p.entry.w / 2, BB.DOOR_H - 0.02, pal);
@@ -702,7 +877,7 @@
         if (wpx > 2000) { g.font = fam(Math.round(hpx / 1.24 * 2000 / wpx)); hpx = Math.round(hpx * 2000 / wpx); wpx = 2000; }
         var r = decalAtlas.alloc(wpx, hpx); if (!r) { ok = false; break; }
         var col = tx.c === 'supergraphic' ? pal.supergraphic : pal.line;
-        g.globalAlpha = tx.alpha; g.fillStyle = col; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.globalAlpha = Math.min(1, tx.alpha * 1.35); g.fillStyle = col; g.textAlign = 'left'; g.textBaseline = 'alphabetic';      // the small names stand on wood and carpet now: stronger than on the white floor
         g.font = fam(Math.round(hpx / 1.24));
         g.fillText(tx.t, r.x + 2, r.y + hpx * 0.8);
         g.globalAlpha = 1;
@@ -744,9 +919,10 @@
     pal = OS.palette(theme, world ? world.org.id : null);
     scene.fog = new T.Fog(pal.sky, 260, 1500);
     mats.ground.color.set(pal.ground); mats.grid.color.set(pal.groundLine);
-    hemi.color.set(theme === 'dark' ? '#DDEBFA' : '#FFFFFF'); hemi.groundColor.set(theme === 'dark' ? '#4F6C86' : '#BFCAD4');
-    hemiBase = theme === 'dark' ? 0.74 : 0.7; hemi.intensity = hemiBase * (1 + 0.34 * indoor); sun.intensity = theme === 'dark' ? 0.46 : 0.46;
-    sun.color.set(theme === 'dark' ? '#CFE2FF' : '#FFF4E0');
+    hemi.color.set(theme === 'dark' ? pal.evening.sky : '#FFFFFF'); hemi.groundColor.set(theme === 'dark' ? pal.evening.earth : '#D2C9BD');
+    hemiBase = theme === 'dark' ? 0.8 : 0.72; hemi.intensity = hemiBase * (1 + INDOOR * indoor); sun.intensity = theme === 'dark' ? 0.24 : 0.48;
+    sun.color.set(theme === 'dark' ? '#B9CDEE' : '#FFF1DA');                              // moonlight, or a warm morning
+    tint.uChip1.value.set(pal.chip1); tint.uChip2.value.set(pal.chip2); tint.uChip3.value.set(pal.chip3); tint.uRug2.value.set(pal.rug2); tint.uTown.value.set(theme === 'dark' ? pal.led : pal.skyline).multiplyScalar(theme === 'dark' ? 1.15 : 0.93);
     skyTexture();
     var line = new T.Color(pal.line);
     ring.material.color.copy(line); hoverRing.material.color.copy(line); beacon.material.color.copy(line);
@@ -790,7 +966,7 @@
   };
 
   /* ------------------------------------------------------------------ sky, surroundings, light pools */
-  var skyTex = null, env = null, poolTex = null, clouds = null, cloudBase = 0, cloudShow = 1;
+  var skyTex = null, env = null, clouds = null, cloudBase = 0, cloudShow = 1;
   function skyTexture() {
     var c = document.createElement('canvas'); c.width = 4; c.height = 256;
     var g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
@@ -855,33 +1031,36 @@
     env = new T.Group();
     clouds = new T.Mesh(geo(cbaked.opaque), mats.cloud || (mats.cloud = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.9, fog: true })));
     clouds.castShadow = false; clouds.receiveShadow = false; env.add(clouds);
-    var m = new T.Mesh(geo(baked.opaque), mats.flat); m.receiveShadow = true; m.castShadow = false; env.add(m);
-    if (baked.glow.count) env.add(new T.Mesh(geo(baked.glow), mats.glow));
+    var lit = b.items.filter(function (it) { return it[8].indexOf('e') >= 0; }), m = new T.Mesh(geoMade(baked.opaque, b.items.filter(function (it) { return !it[8]; }), true), mats.flat); m.receiveShadow = true; m.castShadow = false; env.add(m);
+    if (baked.glow.count) env.add(new T.Mesh(geoMade(baked.glow, lit, true), mats.glow));
     scene.add(env);
     env.visible = !flatLay(mode);
   }
-  /* soft pools of light on the floors at night */
+  /* The light on a floor: one picture over the whole slab that makes it darker under furniture and along walls and, at night,
+     brighter under every lamp. It multiplies what lies below it (twice the picture, so that it can also make things brighter). */
   function buildPools() {
     tiles.forEach(function (t) {
       var old = t.group.children.filter(function (c) { return c.userData.pools; });
-      old.forEach(function (c) { t.group.remove(c); c.geometry.dispose(); });
-      if (theme !== 'dark' || t.plan.type !== 'floor') return;
-      if (!poolTex) {
-        var c = document.createElement('canvas'); c.width = c.height = 128;
-        var g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 2, 64, 64, 64);
-        gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-        poolTex = new T.CanvasTexture(c);
-        mats.pool = new T.MeshBasicMaterial({ map: poolTex, color: 0xBFE0FF, transparent: true, opacity: 0.12, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      old.forEach(function (c) { t.group.remove(c); c.geometry.dispose(); c.material.map.dispose(); c.material.dispose(); });
+      t.pool = null; if (t.plan.type !== 'floor' || !t.light) return;
+      var q = t.light, W = t.plan.W, D = t.plan.D, n = q.nx * q.nz, px = new Uint8Array(n * 4), dark = theme === 'dark', e = pal.evening.floor, i, j, h, k = 0, a, l;
+      for (j = 0; j < q.nz; j++) for (i = 0; i < q.nx; i++, k += 4) {
+        a = q.ao[j * q.nx + i]; l = q.lit((i + 0.5) * q.c - W / 2, (j + 0.5) * q.c - D / 2);
+        if (dark) { l = Math.min(1.5, l); a = 1 - 0.55 * a; for (h = 0; h < 3; h++) px[k + h] = Math.min(255, 127.5 * a * (e[h][0] + e[h][1] * l)); }
+        else { a = 1 - 0.4 * a; l = 0.915 + 0.04 * Math.min(1, l); px[k] = Math.min(255, 127.5 * a * l * 1.01); px[k + 1] = 127.5 * a * l; px[k + 2] = 127.5 * a * (l - 0.012); }
+        px[k + 3] = 255;
       }
-      var W = t.plan.W, D = t.plan.D, P = [], U = [], I = [], n = 0, step = 9, r = 6.4;
-      for (var x = -W / 2 + step / 2 + 1; x < W / 2 - 2; x += step) for (var z = -D / 2 + step / 2 + 1; z < D / 2 - 2; z += step) {
-        P.push(x - r, 0.045, z + r, x + r, 0.045, z + r, x + r, 0.045, z - r, x - r, 0.045, z - r);
-        U.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4;
-      }
+      var tex = new T.DataTexture(px, q.nx, q.nz, T.RGBAFormat); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
+      var P = [], U = [], I = [], v = 0, sx = q.nx * q.c, sz = q.nz * q.c;
+      OS.Building.minus([-W / 2, -D / 2, W / 2, D / 2], t.plan.index > 0 && t.plan.well ? OS.Building.holes(t.plan.well, t.plan.index === L.floors.length - 1) : []).forEach(function (r) {
+        P.push(r[0], 0.045, r[3], r[2], 0.045, r[3], r[2], 0.045, r[1], r[0], 0.045, r[1]);
+        [[r[0], r[3]], [r[2], r[3]], [r[2], r[1]], [r[0], r[1]]].forEach(function (c) { U.push((c[0] + W / 2) / sx, (c[1] + D / 2) / sz); });
+        I.push(v, v + 1, v + 2, v, v + 2, v + 3); v += 4;
+      });
       var bg = new T.BufferGeometry();
       bg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); bg.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); bg.setIndex(I);
-      var m = new T.Mesh(bg, mats.pool); m.userData.pools = true; m.renderOrder = 3; t.group.add(m);
+      var m = new T.Mesh(bg, new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.SrcColorFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      m.userData.pools = true; m.renderOrder = 3; m.visible = !xray.ids; t.group.add(m); t.pool = m;
     });
   }
 
@@ -944,10 +1123,11 @@
     [mats.opaque, mats.flat].forEach(function (m) { m.transparent = on; m.opacity = on ? 0.13 : 1; m.depthWrite = !on; m.needsUpdate = true; });
     mats.people.transparent = on; mats.people.opacity = on ? 0.16 : 1; mats.people.depthWrite = !on; mats.people.needsUpdate = true;
     mats.glass.opacity = on ? 0.08 : 0.34;
-    if (mats.facade) mats.facade.opacity = on ? 0.06 : 0.3;
+    paneOpacity();
     if (mats.ceil) { mats.ceil.transparent = on; mats.ceil.opacity = on ? 0.1 : 1; mats.ceil.depthWrite = !on; mats.ceil.needsUpdate = true; }
     mats.glow.transparent = on; mats.glow.opacity = on ? 0.16 : 1; mats.glow.depthWrite = !on; mats.glow.needsUpdate = true;      // screens and lamps too
     if (mats.decal) mats.decal.opacity = on ? 0.14 : 1;
+    mats.flat.alphaToCoverage = !on; tiles.forEach(function (t) { if (t.pool) t.pool.visible = !on; });
     if (sun) { sun.castShadow = on ? false : shadowsOn; renderer.shadowMap.needsUpdate = true; }
     clearXraySolids(); xray.items = {}; xray.navs = {};
     if (!on || !world || !people) return;
@@ -1581,16 +1761,33 @@
   }
 
   /* under a ceiling the sun is gone and the lamps are on: a little more light from all round */
-  var indoor = 0;
+  var indoor = 0, INDOOR = 0.4;
+  /* the outer panes: from inside they hold the light of the room, from the street one looks through them into the building. In
+     the evening the light of the rooms stands in them */
+  function paneOpacity() {
+    var m = mats.facade, out = 1 - indoor, lit = theme === 'dark' ? out : 0; if (!m) return;
+    m.opacity = xray.ids ? 0.06 : 0.3 - (theme === 'dark' ? 0.1 : 0.15) * out;
+    m.color.setRGB(1 + 0.62 * lit, 1 - 0.07 * lit, 1 - 0.43 * lit); m.emissive.setRGB(0.35 * lit, 0.2 * lit, 0.1 * lit);
+  }
   function indoorLight(dt) {
-    var want = 0, c = camera.position;
-    if (mode === 'walk' && R.ceilOn()) for (var i = 0; i < tiles.length && !want; i++) {
-      var t = tiles[i], p = t.plan;
-      if (p.type === 'floor' && t.shown && c.y > t.y && c.y < t.y + L.floorH - 0.3 && Math.abs(c.x - t.x) < p.W / 2 && Math.abs(c.z - t.z) < p.D / 2) want = 1;
+    var c = camera.position, eyes = OS.Cam && OS.Cam.walkState && OS.Cam.walkState().firstPerson, on = mode === 'walk' && !!L, inside = on && R.ceilOn(), at = null, door = null, made = false, want, i, t, p, v;
+    // the floor the eyes are on. On the stairs, level with a slab, it is the one they come out on
+    if (on) for (i = 0; i < tiles.length && !at; i++) { t = tiles[i]; p = t.plan; if (p.type === 'floor' && t.shown && c.y > t.y - 0.3 && c.y < t.y + L.floorH - 0.3 && Math.abs(c.x - t.x) < p.W / 2 && Math.abs(c.z - t.z) < p.D / 2) at = t; }
+    // from the street, close to the entrance: the lobby (and with Walls the floor above it) is lit before one goes in
+    if (on && eyes && !at) for (i = 0; i < tiles.length && !door; i++) { t = tiles[i]; p = t.plan; if (p.type === 'floor' && p.entry && t.shown && c.y > t.y - 0.3 && c.y < t.y + L.floorH && Math.abs(c.x - t.x) < p.W / 2 + 14 && Math.abs(c.z - t.z) < p.D / 2 + 26) door = t; }
+    for (i = 0; i < tiles.length; i++) {
+      t = tiles[i]; p = t.plan; if (p.type !== 'floor') continue;
+      // the floors above and below are seen through the stairwell: they get their rooms and lamps as well, one floor a picture
+      var next = at && t !== at && t.shown && Math.abs(p.index - at.plan.index) === 1 && Math.abs(t.x - at.x) + Math.abs(t.z - at.z) < 0.02 && (guests || Math.abs(t.y - at.y) < L.floorH + 0.1);
+      if (door && t.shown && (t === door || inside && p.index === door.plan.index + 1 && Math.abs(t.x - door.x) + Math.abs(t.z - door.z) < 0.02 && Math.abs(t.y - door.y) < L.floorH + 0.1)) next = true;
+      v = eyes && (t === at || next) ? inside ? 2 : 1 : 0;
+      if (next && v && (t.innerOn || 0) !== v) { if (made) continue; made = true; }
+      showInner(t, v);
     }
+    want = at && inside ? 1 : 0;
     if (indoor === want) return;
     indoor += OS.clamp(want - indoor, -dt * 2.5, dt * 2.5);
-    hemi.intensity = hemiBase * (1 + 0.34 * indoor);
+    hemi.intensity = hemiBase * (1 + INDOOR * indoor); paneOpacity();
   }
 
   R.frame = function (dt, time) {

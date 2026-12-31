@@ -51,25 +51,17 @@
       s(o, 0, c.belt, (cabB + cabF - 0.02) / 2, W - 0.14, g1, cabF - 0.02 - cabB, 'black');
       s(o, 0, c.belt + g1, (cabB + cabF - c.ws) / 2, W - 0.22, roofY - c.belt - g1, cabF - c.ws - cabB, 'black');
       s(o, 0, roofY, (zb + 0.03 + cabF - c.ws + 0.02) / 2, W - 0.16, 0.07, cabF - c.ws + 0.02 - zb - 0.03, paint);
-      b(o, 0, c.belt + 0.34, zb - 0.008, W - 0.56, 0.4, 0.03, 'black');                           // rear door windows
     } else {
       s(o, 0, y0, (zb + cabF) / 2, W, c.belt - y0, cabF - zb, paint);                            // body under the cabin and the boot
       s(o, 0, c.belt, (cabR + cabF - 0.02) / 2, W - 0.16, g1, cabF - 0.02 - cabR, 'black');       // glass, lower step
       s(o, 0, c.belt + g1, (cabR + c.rw + cabF - c.ws) / 2, W - 0.26, roofY - c.belt - g1, cabF - c.ws - cabR - c.rw, 'black'); // glass, upper step
-      s(o, 0, roofY, (cabR + c.rw + cabF - c.ws) / 2, W - 0.2, 0.07, cabF - c.ws - cabR - c.rw + 0.04, paint);                // roof
+      s(o, 0, roofY, (cabR + c.rw + cabF - c.ws) / 2, W - 0.2, 0.07, cabF - c.ws - cabR - c.rw + 0.04, variant === 'hatch' ? paint : 'black');      // roof, of glass on the larger ones
     }
-    for (k = -1; k <= 1; k += 2) {
-      b(o, k * (hw - 0.3), y0 + (c.belt - y0) * 0.6, zn + 0.005, 0.36, 0.12, 0.05, 'lamp', 0, 'e');   // headlights
-      b(o, k * (hw - 0.21), c.belt - 0.17, zb - 0.005, 0.3, 0.13, 0.05, 'hazard', 0, 'e');            // tail lights
-      b(o, k * (hw + 0.06), c.belt + 0.07, cabF - 0.14, 0.14, 0.1, 0.1, paint);                       // door mirrors
-    }
-    b(o, 0, y0 + 0.13, zn + 0.005, W * 0.42, 0.1, 0.03, 'black');                                     // grille
-    if (variant === 'sedan') s(o, 0, c.top, -0.1, 0.9, 0.012, 0.7, 'black');                          // sunroof
-    if (variant === 'suv') {
-      for (k = -1; k <= 1; k += 2) s(o, k * (hw - 0.24), c.top, (cabR + cabF) / 2 - 0.12, 0.06, 0.06, 2.0, 'dark');  // roof rails
-      b(o, 0, c.belt - 0.14, zb - 0.09, 0.64, 0.64, 0.16, 'rubber', 0, 'cz');                         // spare wheel on the tailgate
-      b(o, 0, c.belt - 0.14, zb - 0.1, 0.3, 0.3, 0.16, 'metal', 0, 'cz');
-    }
+    b(o, 0, y0 + (c.belt - y0) * 0.66, zn + 0.005, W * 0.9, 0.045, 0.03, 'lamp', 0, 'e');              // electric: a closed nose with one line of light, another across the tail
+    b(o, 0, c.belt - 0.14, zb - 0.005, W * 0.9, 0.045, 0.03, 'hazard', 0, 'e');
+    b(o, 0, y0 + 0.1, zn + 0.004, W * 0.62, 0.11, 0.03, 'black');
+    for (k = -1; k <= 1; k += 2) b(o, k * (hw + 0.06), c.belt + 0.07, cabF - 0.14, 0.14, 0.08, 0.1, 'black');      // door mirrors
+    if (variant === 'suv') for (k = -1; k <= 1; k += 2) s(o, k * (hw - 0.24), c.top, (cabR + cabF) / 2 - 0.12, 0.05, 0.05, 2.0, 'dark');      // roof rails
     axle(o, c.axF, c.r, 0.22, hw + 0.025);
     axle(o, c.axR, c.r, 0.22, hw + 0.025);
     return o;
@@ -93,11 +85,9 @@
     s(o, 0, yG, zF - len * 0.81, W, gl, len * 0.38, paint);                               // back wall of the cab
     s(o, 0, top - 0.14, zF - len / 2 - 0.14, W - 0.04, 0.14, len - 0.28, paint);          // roof
     s(o, 0, 0.36, zF - 0.04, W + 0.04, 0.34, 0.16, 'dark');                               // bumper
-    b(o, 0, 1.04, zF + 0.012, W * 0.56, 0.4, 0.03, 'black');                              // grille
-    for (k = -1; k <= 1; k += 2) {
-      b(o, k * (W / 2 - 0.3), 0.6, zF + 0.045, 0.32, 0.13, 0.03, 'lamp', 0, 'e');         // headlights
-      s(o, k * (W / 2 + 0.07), yG + 0.06, zF - 0.3, 0.14, 0.5, 0.12, 'dark');             // mirrors
-    }
+    b(o, 0, 0.98, zF + 0.012, W * 0.86, 0.06, 0.03, 'lamp', 0, 'e');                      // one line of light instead of a grille
+    b(o, 0, yG - 0.12, zF + 0.012, W * 0.9, 0.2, 0.03, 'black');
+    for (k = -1; k <= 1; k += 2) s(o, k * (W / 2 + 0.05), yG + 0.3, zF - 0.24, 0.1, 0.1, 0.24, 'dark');      // cameras instead of mirrors
   }
   /* cargo doors seen from behind: a seam, two lock rods, tail lights and an under-run bar. z: the rear face. */
   function rearDoors(o, z, W, y0, y1, rods) {
@@ -189,22 +179,20 @@
     s(o, 0, 1.2, (cabB + cabF - 0.02) / 2, W - 0.14, 0.5, cabF - 0.02 - cabB, 'black');    // glass, lower step
     s(o, 0, 1.7, (cabB + cabF - 0.38) / 2, W - 0.2, 0.4, cabF - 0.38 - cabB, 'black');     // glass, upper step
     s(o, 0, 2.1, (cabB + cabF - 0.52) / 2, W - 0.04, roofTop - 2.1, cabF - 0.52 - cabB, paint);  // roof over the cab
-    for (k = -1; k <= 1; k += 2) {
-      b(o, k * (W / 2 - 0.32), 0.88, zn + 0.005, 0.36, 0.14, 0.05, 'lamp', 0, 'e');
-      b(o, k * (W / 2 + 0.08), 1.42, cabF - 0.2, 0.16, 0.24, 0.1, 'dark');
-    }
-    b(o, 0, 0.62, zn + 0.005, W * 0.45, 0.16, 0.03, 'black');
+    b(o, 0, 0.92, zn + 0.005, W * 0.88, 0.05, 0.03, 'lamp', 0, 'e');
+    b(o, 0, 0.6, zn + 0.005, W * 0.66, 0.14, 0.03, 'black');
+    for (k = -1; k <= 1; k += 2) b(o, k * (W / 2 + 0.08), 1.42, cabF - 0.2, 0.16, 0.2, 0.1, 'dark');
   }
   P.define('van', function (opts, rng) {
-    var o = [], paint = opts.paint || rng.pick(PAINTS), k;
+    var o = [], paint = opts.paint || rng.pick(PAINTS);
     s(o, 0, 0.2, 0, 1.94, 0.28, 5.2, 'dark');
     vanCab(o, 2.0, 0.6, 2.55, paint, 2.42);
     s(o, 0, 0.36, -0.975, 2.0, 2.06, 3.15, paint);                                        // load space
-    b(o, 0, 0.95, -0.9, 2.02, 0.1, 3.0, 'mid');                                           // rub strip, both sides
-    for (k = 0; k < 2; k++) s(o, 0, 2.42, -0.3 - k * 1.3, 1.8, 0.025, 0.07, 'mid');       // roof ribs
+    s(o, 0, 0.5, -0.95, 2.015, 0.5, 2.9, 'dark');                                         // a dark lower half and a line of colour along both sides
+    s(o, 0, 1.0, -0.95, 2.02, 0.06, 2.9, 'brand2');
+    s(o, 0, 2.42, -0.95, 1.5, 0.03, 2.4, 'screen');                                       // solar roof
     b(o, 0, 1.76, -2.555, 1.3, 0.44, 0.02, 'black');                                       // rear windows
-    b(o, 0, 1.35, -2.56, 0.03, 1.8, 0.03, 'mid');                                         // door seam
-    for (k = -1; k <= 1; k += 2) b(o, k * 0.9, 1.5, -2.56, 0.14, 0.5, 0.03, 'hazard', 0, 'e');
+    b(o, 0, 1.2, -2.56, 1.8, 0.05, 0.03, 'hazard', 0, 'e');
     axle(o, 1.6, 0.36, 0.24, 1.02);
     axle(o, -1.5, 0.36, 0.24, 1.02);
     return { boxes: o, foot: [[0, 0, 2.0, 5.2]], anchors: [visitor(-1.5, 1.2, HP)] };
@@ -259,7 +247,7 @@
   }, { group: 'vehicle', variants: [{ paint: 'brand' }, { paint: 'paint3' }] });
 
   /* ---------------------------------------------------------------- cartons and pallets */
-  var KRAFT = ['cardboard', 'cardboard', 'cardboard', 'wood', 'fabric2'];
+  var KRAFT = ['cardboard', 'cardboard', 'cardboard', 'cab', 'lock2'];
   function kraft(rng) { return rng.pick(KRAFT); }
   /* a pallet standing on y0, w wide (x) and d deep (z), 0.14 high. Fork pockets face +z and -z.
      plain: a single slab, for racks where there are many. */
@@ -295,11 +283,11 @@
     var H = Math.min(3.85, (levels - 1) * pitch + 0.13 + room + 0.2), i, k, lv, bay, x;
     for (i = 0; i <= bays; i++) {                                                         // upright frames
       x = i === 0 ? -L / 2 + 0.05 : i === bays ? L / 2 - 0.05 : -L / 2 + i * 2.8;
-      for (k = -1; k <= 1; k += 2) s(o, x, 0, k * 0.47, 0.1, H, 0.08, 'steel');
-      s(o, x, 0.32, 0, 0.05, 0.05, 0.86, 'steel');
-      if (i === 0 || i === bays) s(o, x, H - 0.45, 0, 0.05, 0.05, 0.86, 'steel');
+      for (k = -1; k <= 1; k += 2) s(o, x, 0, k * 0.47, 0.09, H, 0.07, 'frame');
+      if (i === 0 || i === bays) { k = i ? 1 : -1; s(o, x, 0.35, 0, 0.05, Math.min(1.9, H - 0.5), 0.84, 'brand'); s(o, x + k * 0.028, 0.5, 0.3, 0.012, Math.min(1.6, H - 0.8), 0.035, 'led', 0, 'e'); }      // a closed end with a line of light
     }
-    for (lv = 1; lv < levels; lv++) for (k = -1; k <= 1; k += 2) s(o, 0, lv * pitch - 0.1, k * 0.525, L - 0.04, 0.1, 0.05, 'safety');   // beams
+    for (lv = 1; lv < levels; lv++) for (k = -1; k <= 1; k += 2) s(o, 0, lv * pitch - 0.1, k * 0.525, L - 0.04, 0.1, 0.05, 'brand');   // beams
+    for (k = -1; k <= 1; k += 2) s(o, 0, pitch - 0.125, k * 0.53, L - 0.1, 0.025, 0.04, 'led', 0, 'e');      // light runs along the aisle under the first one
     for (lv = 0; lv < levels; lv++) for (bay = 0; bay < bays; bay++) for (k = -1; k <= 1; k += 2) {
       var px = -L / 2 + bay * 2.8 + 1.4 + k * 0.66, y0 = lv * pitch, r = rng();
       if (r < (lv === 0 ? 0.1 : 0.2)) continue;                                           // an empty slot
@@ -312,11 +300,11 @@
   }, { group: 'warehouse', variants: [{ bays: 1, levels: 2 }, { bays: 2, levels: 3 }, { bays: 3, levels: 4 }, { bays: 4, levels: 3 }] });
 
   P.define('rackShelf', function (opts, rng) {
-    var o = [], ys = [0.15, 0.6, 1.05, 1.5], BIN = ['fabric', 'fabric', 'steel', 'mid', 'cardboard', 'cardboard', 'safety', 'hazard'], k, lv, i;
-    for (k = -1; k <= 1; k += 2) { s(o, k * 0.97, 0, 0.27, 0.05, 1.98, 0.05, 'steel'); s(o, k * 0.97, 0, -0.27, 0.05, 1.98, 0.05, 'steel'); }
-    for (k = -1; k <= 1; k += 2) s(o, 0, 1.93, k * 0.27, 1.9, 0.05, 0.04, 'steel');       // top rails; the top is open so the bins show from above
+    var o = [], ys = [0.15, 0.6, 1.05, 1.5], BIN = ['lock1', 'lock1', 'lock2', 'cab', 'cardboard', 'cardboard', 'lock3', 'brand2'], k, lv, i;
+    for (k = -1; k <= 1; k += 2) s(o, k * 0.98, 0, 0, 0.03, 1.98, 0.58, 'cab');           // closed sides, open top so the bins show from above
     for (lv = 0; lv < ys.length; lv++) {
-      s(o, 0, ys[lv] - 0.03, 0, 1.92, 0.03, 0.56, 'metal');
+      s(o, 0, ys[lv] - 0.03, 0, 1.93, 0.03, 0.56, 'metal');
+      if (lv) s(o, 0, ys[lv] - 0.05, 0.27, 1.9, 0.02, 0.02, 'led', 0, 'e');               // pick by light
       for (i = 0; i < 4; i++) {
         var c = rng.pick(BIN), bx = -0.72 + i * 0.48;
         if (rng.chance(0.1)) continue;
@@ -347,7 +335,7 @@
     var o = [], k, j, y;
     s(o, 0, 0.14, 0, 0.8, 0.05, 0.7, 'steel');
     for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) {
-      s(o, k * 0.385, 0.19, j * 0.335, 0.03, 1.5, 0.03, 'steel');
+      s(o, k * 0.385, 0.19, j * 0.335, 0.03, 1.5, 0.03, 'frame');
       if (!lite) caster(o, k * 0.32, j * 0.27, 0.07);
     }
     for (j = 0; j < (lite ? 1 : 2); j++) {
@@ -358,7 +346,7 @@
     var top = 0.19, m = rng.int(2, lite ? 2 : 4);                                         // parcels inside
     for (j = 0; j < m && top < 1.3; j++) {
       var ph = rng.range(0.24, 0.42);
-      s(o, rng.range(-0.06, 0.06), top, rng.range(-0.05, 0.03), rng.range(0.48, 0.68), ph, rng.range(0.4, 0.56), rng.pick(['cardboard', 'cardboard', 'paper', 'fabric2', 'fabric']), rng.range(-0.12, 0.12));
+      s(o, rng.range(-0.06, 0.06), top, rng.range(-0.05, 0.03), rng.range(0.48, 0.68), ph, rng.range(0.4, 0.56), rng.pick(['cardboard', 'cardboard', 'paper', 'lock2', 'cab']), rng.range(-0.12, 0.12));
       top += ph;
     }
     return o;
@@ -369,29 +357,28 @@
 
   P.define('forklift', function (opts, rng) {
     var o = [], k, loaded = opts.load != null ? !!opts.load : rng.chance(0.55), lift = loaded ? 0.14 : 0;
-    s(o, 0, 0.18, -1.12, 1.08, 0.56, 0.36, 'dark');                                       // counterweight
-    s(o, 0, 0.18, -0.74, 1.1, 0.66, 0.44, 'safety');                                      // engine hood
-    s(o, 0, 0.1, -0.1, 0.96, 0.3, 0.9, 'dark');                                           // floor of the cab
-    s(o, 0, 0.4, 0.21, 1.1, 0.5, 0.18, 'safety');                                         // dash cowl
-    for (k = -1; k <= 1; k += 2) s(o, k * 0.47, 0.57, 0.0, 0.2, 0.1, 0.44, 'safety');     // fenders
-    s(o, 0, 0.4, -0.22, 0.5, 0.07, 0.46, 'black');                                        // seat
-    s(o, 0, 0.47, -0.47, 0.5, 0.45, 0.1, 'black');
+    s(o, 0, 0.18, -1.12, 1.08, 0.56, 0.36, 'frame');                                      // battery as the counterweight
+    s(o, 0, 0.18, -0.74, 1.1, 0.66, 0.44, 'white');                                       // hood
+    s(o, 0, 0.62, -0.965, 1.0, 0.05, 0.02, 'led2', 0, 'e');                               // charge shown as a line of light
+    s(o, 0, 0.1, -0.1, 0.96, 0.3, 0.9, 'frame');                                          // floor of the cab
+    s(o, 0, 0.4, 0.21, 1.1, 0.5, 0.18, 'brand');                                          // dash cowl
+    for (k = -1; k <= 1; k += 2) s(o, k * 0.47, 0.57, 0.0, 0.2, 0.1, 0.44, 'white');      // fenders
+    s(o, 0, 0.4, -0.22, 0.5, 0.07, 0.46, 'seat');                                         // seat
+    s(o, 0, 0.47, -0.47, 0.5, 0.45, 0.1, 'seat');
     s(o, 0, 0.9, 0.17, 0.06, 0.12, 0.06, 'black');                                        // steering column and wheel
     b(o, 0, 1.04, 0.14, 0.3, 0.04, 0.3, 'black', 0, 'cy');
     for (k = -1; k <= 1; k += 2) {                                                        // overhead guard
-      s(o, k * 0.48, 0.84, -0.56, 0.06, 1.26, 0.06, 'dark');
-      s(o, k * 0.48, 0.9, 0.26, 0.06, 1.2, 0.06, 'dark');
-      s(o, k * 0.48, 2.1, -0.15, 0.06, 0.05, 0.88, 'dark');
+      s(o, k * 0.48, 0.84, -0.56, 0.06, 1.26, 0.06, 'frame');
+      s(o, k * 0.48, 0.9, 0.26, 0.06, 1.2, 0.06, 'frame');
+      s(o, k * 0.48, 2.1, -0.15, 0.06, 0.05, 0.88, 'frame');
     }
-    for (k = 0; k < 3; k++) s(o, 0, 2.1, -0.56 + k * 0.41, 0.9, 0.05, 0.05, 'dark');
-    for (k = -1; k <= 1; k += 2) s(o, k * 0.3, 0.06, 0.37, 0.1, 2.2, 0.1, 'dark');        // mast
-    s(o, 0, 2.16, 0.37, 0.7, 0.1, 0.1, 'dark');
-    b(o, 0, 1.12, 0.37, 0.08, 1.9, 0.08, 'metal', 0, 'cy');                               // lift cylinder
+    for (k = 0; k < 3; k++) s(o, 0, 2.1, -0.56 + k * 0.41, 0.9, 0.05, 0.05, 'frame');
+    for (k = -1; k <= 1; k += 2) s(o, k * 0.3, 0.06, 0.37, 0.1, 2.2, 0.1, 'frame');       // mast
+    s(o, 0, 2.16, 0.37, 0.7, 0.1, 0.1, 'frame');
     s(o, 0, 0.12 + lift, 0.45, 0.96, 0.42, 0.05, 'black');                                // fork carriage
     s(o, 0, 0.98 + lift, 0.45, 0.96, 0.05, 0.05, 'black');                                // load backrest
-    for (k = -1; k <= 1; k += 2) s(o, k * 0.26, 0.04 + lift, 0.885, 0.12, 0.05, 0.83, 'dark');    // forks
-    b(o, 0, 0.99, -0.8, 0.7, 0.3, 0.3, 'white', 0, 'cx');                                 // gas bottle
-    s(o, 0.36, 2.15, -0.5, 0.1, 0.1, 0.1, 'lamp', 0, 'cye');                              // beacon
+    for (k = -1; k <= 1; k += 2) s(o, k * 0.26, 0.04 + lift, 0.885, 0.12, 0.05, 0.83, 'metal');    // forks
+    s(o, 0, 2.15, -0.52, 0.5, 0.05, 0.08, 'led2', 0, 'e');                                // light bar
     axle(o, 0.1, 0.3, 0.22, 0.6);
     axle(o, -1.0, 0.21, 0.18, 0.57, 0);
     if (loaded) {                                                                         // a euro pallet on the forks
@@ -403,30 +390,30 @@
 
   P.define('palletJack', function () {
     var o = [], k;
-    for (k = -1; k <= 1; k += 2) s(o, k * 0.19, 0.05, 0.22, 0.16, 0.07, 1.15, 'hazard');  // forks
-    s(o, 0, 0.05, -0.52, 0.54, 0.3, 0.3, 'hazard');                                       // head
-    b(o, 0, 0.5, -0.52, 0.14, 0.3, 0.14, 'metal', 0, 'cy');                               // pump
+    for (k = -1; k <= 1; k += 2) s(o, k * 0.19, 0.05, 0.22, 0.16, 0.07, 1.15, 'metal');   // forks
+    s(o, 0, 0.05, -0.54, 0.6, 0.62, 0.32, 'white');                                       // an electric one: a clean housing with a line of light
+    s(o, 0, 0.67, -0.54, 0.6, 0.03, 0.32, 'frame');
+    s(o, 0, 0.5, -0.705, 0.44, 0.05, 0.012, 'led2', 0, 'e');
     b(o, 0, 0.09, -0.6, 0.3, 0.18, 0.18, 'rubber', 0, 'cx');                              // steer wheels
-    for (k = -1; k <= 1; k += 2) b(o, k * 0.19, 0.04, 0.68, 0.1, 0.08, 0.08, 'rubber', 0, 'cx');
-    s(o, 0, 0.6, -0.66, 0.05, 0.62, 0.05, 'black');                                       // tiller
-    s(o, 0, 1.17, -0.69, 0.34, 0.08, 0.06, 'black');
+    s(o, 0, 0.7, -0.66, 0.05, 0.5, 0.05, 'black');                                        // tiller
+    s(o, 0, 1.17, -0.69, 0.34, 0.08, 0.06, 'brand2');
     return { boxes: o, foot: [[0, 0, 0.6, 1.6]], anchors: [staff(0, -1.15, 0)] };
   }, { group: 'warehouse' });
 
   P.define('cartPick', function (opts, rng) {
-    var o = [], k, j, lv, ys = [0.15, 0.58, 1.01], TOTE = ['fabric', 'fabric', 'steel', 'cardboard', 'safety'];
+    var o = [], k, j, lv, ys = [0.15, 0.58, 1.01], TOTE = ['lock1', 'lock2', 'cab', 'cardboard', 'lock1'];
     for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) {
       caster(o, k * 0.24, j * 0.4, 0.06);
-      s(o, k * 0.285, 0.12, j * 0.48, 0.03, j < 0 ? 1.02 : 0.92, 0.03, 'steel');
+      s(o, k * 0.285, 0.12, j * 0.48, 0.03, j < 0 ? 1.02 : 0.92, 0.03, 'frame');
     }
     for (lv = 0; lv < 3; lv++) {
       s(o, 0, ys[lv] - 0.03, 0, 0.6, 0.03, 0.98, 'metal');
       for (j = -1; j <= 1; j += 2) {
-        if (lv === 2 && j < 0) { s(o, 0.05, ys[lv], -0.26, 0.3, 0.02, 0.22, 'paper', 0.3); continue; }   // the pick list
+        if (lv === 2 && j < 0) { s(o, 0, ys[lv] + 0.1, -0.44, 0.34, 0.22, 0.02, 'frame'); s(o, 0, ys[lv] + 0.11, -0.455, 0.31, 0.2, 0.012, 'screen', 0, 'e'); continue; }   // the pick list on a tablet
         s(o, 0, ys[lv], j * 0.23, 0.5, lv === 2 ? 0.2 : 0.26, 0.42, rng.pick(TOTE));
       }
     }
-    s(o, 0, 1.1, -0.5, 0.6, 0.04, 0.04, 'dark');                                          // push handle
+    s(o, 0, 1.1, -0.5, 0.6, 0.04, 0.04, 'brand2');                                        // push handle
     return { boxes: o, foot: [[0, 0, 0.6, 1.0]], anchors: [staff(0, -0.85, 0)] };
   }, { group: 'warehouse' });
 
@@ -434,40 +421,39 @@
     var o = [], k;
     s(o, 0, 0.86, 0, 2.0, 0.05, 0.9, 'wood');                                             // top at 0.91
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 0.95, 0, 0, 0.06, 0.86, 0.8, 'steel');
-      s(o, k * 0.9, 0.91, -0.42, 0.05, 0.87, 0.05, 'steel');                              // posts of the back frame
+      s(o, k * 0.95, 0, 0, 0.06, 0.86, 0.8, 'leg');
+      s(o, k * 0.95, 0.91, -0.42, 0.04, 0.87, 0.04, 'frame');                             // posts of the back frame
     }
     s(o, 0, 0.24, 0, 1.84, 0.03, 0.74, 'metal');                                          // lower shelf
     s(o, -0.42, 0.27, 0, 0.9, 0.14, 0.6, 'cardboard');                                    // flat carton stock
-    b(o, 0.5, 0.47, 0, 0.5, 0.4, 0.4, 'white', 0, 'cx');                                  // roll of bubble wrap
-    s(o, 0, 1.5, -0.33, 1.86, 0.03, 0.26, 'metal');                                       // top shelf
+    b(o, 0.5, 0.47, 0, 0.5, 0.4, 0.4, 'white', 0, 'cx');                                  // roll of paper wrap
+    s(o, 0, 1.06, -0.43, 1.86, 0.36, 0.02, 'felt');                                       // soft back panel, light over the work
+    s(o, 0, 1.5, -0.33, 1.94, 0.03, 0.28, 'wood'); s(o, 0, 1.484, -0.24, 1.8, 0.016, 0.03, 'led', 0, 'e');
     s(o, -0.62, 1.53, -0.33, 0.4, 0.2, 0.22, kraft(rng));
     s(o, 0.1, 1.53, -0.33, 0.3, 0.14, 0.2, kraft(rng), 0.1);
-    b(o, -0.3, 1.33, -0.36, 0.86, 0.2, 0.2, 'cardboard', 0, 'cx');                        // roll of kraft paper
-    s(o, 0.6, 1.0, -0.39, 0.44, 0.34, 0.03, 'dark');                                      // screen
-    s(o, 0.6, 1.03, -0.372, 0.38, 0.28, 0.012, 'screen', 0, 'e');
+    s(o, 0.6, 1.0, -0.39, 0.56, 0.36, 0.03, 'frame');                                     // screen
+    s(o, 0.6, 1.015, -0.372, 0.53, 0.33, 0.012, 'screen', 0, 'e');
     s(o, -0.15, 0.91, 0.02, 0.5, 0.3, 0.4, 'cardboard');                                  // the carton being packed
     s(o, -0.15, 1.21, -0.16, 0.5, 0.18, 0.02, 'cardboard');                               // its open flap
     s(o, -0.7, 0.91, -0.02, 0.4, 0.26, 0.34, kraft(rng), 0.15);                           // a sealed one
-    s(o, -0.7, 1.17, -0.02, 0.07, 0.006, 0.345, 'paper', 0.15);
-    s(o, 0.36, 0.91, 0.1, 0.36, 0.05, 0.36, 'metal');                                     // scale
-    s(o, 0.36, 0.96, 0.1, 0.24, 0.14, 0.2, 'fabric2', -0.2);
-    s(o, 0.78, 0.91, 0.1, 0.22, 0.16, 0.26, 'dark');                                      // label printer
+    s(o, 0.36, 0.91, 0.1, 0.36, 0.04, 0.36, 'metal');                                     // scale
+    s(o, 0.36, 0.95, 0.1, 0.24, 0.14, 0.2, 'lock2', -0.2);
+    s(o, 0.78, 0.91, 0.1, 0.22, 0.16, 0.26, 'frame');                                     // label printer
     s(o, 0.78, 0.96, 0.25, 0.1, 0.006, 0.08, 'paper');
-    s(o, 0.08, 0.91, 0.33, 0.16, 0.07, 0.06, 'hazard');                                   // tape gun
     return { boxes: o, foot: [[0, 0, 2.0, 0.9]], anchors: [staff(0, 0.75, PI)] };
   }, { group: 'warehouse' });
 
   P.define('stretchWrapper', function (opts, rng) {
     var o = [];
-    b(o, 0, 0.025, 0.05, 1.5, 0.05, 1.5, 'dark', 0, 'cy');                                // base
-    b(o, 0, 0.09, 0.05, 1.42, 0.08, 1.42, 'steel', 0, 'cy');                              // turntable
-    s(o, 0, 0, -0.69, 0.56, 0.3, 0.22, 'dark');                                           // mast
-    s(o, 0, 0.3, -0.69, 0.26, 2.0, 0.2, 'paint4');
-    s(o, 0, 0.95, -0.54, 0.36, 0.5, 0.12, 'dark');                                        // film carriage
+    b(o, 0, 0.025, 0.05, 1.5, 0.05, 1.5, 'frame', 0, 'cy');                               // base with a ring of light around the turntable
+    b(o, 0, 0.06, 0.05, 1.46, 0.03, 1.46, 'led2', 0, 'cye');
+    b(o, 0, 0.09, 0.05, 1.38, 0.08, 1.38, 'cab', 0, 'cy');
+    s(o, 0, 0, -0.69, 0.56, 0.3, 0.22, 'frame');                                          // mast
+    s(o, 0, 0.3, -0.69, 0.26, 2.0, 0.2, 'white');
+    s(o, 0, 0.95, -0.54, 0.36, 0.5, 0.12, 'brand');                                       // film carriage
     b(o, 0.25, 1.2, -0.52, 0.14, 0.5, 0.14, 'white', 0, 'cy');                            // film roll
-    s(o, -0.27, 1.25, -0.69, 0.26, 0.4, 0.16, 'light');                                   // controls
-    b(o, -0.27, 1.5, -0.605, 0.16, 0.1, 0.012, 'screen', 0, 'e');
+    s(o, -0.27, 1.25, -0.69, 0.26, 0.4, 0.16, 'white');                                   // controls
+    b(o, -0.27, 1.47, -0.605, 0.22, 0.26, 0.012, 'screen', 0, 'e');
     pallet(o, 0, 0.13, 0.05, true);
     s(o, 0, 0.26, 0.05, 1.04, 0.62, 0.86, kraft(rng));                                    // two layers of cartons
     s(o, 0, 0.88, 0.05, 1.04, 0.56, 0.86, kraft(rng));
@@ -479,43 +465,43 @@
   P.define('dockDoor', function () {
     var o = [], k;
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 1.58, 0, 0, 0.24, 2.9, 0.5, 'steel');                                      // frame posts, covering the wall ends
+      s(o, k * 1.58, 0, 0, 0.24, 2.9, 0.5, 'frame');                                      // frame posts, covering the wall ends
+      s(o, k * 1.455, 0.05, 0.2, 0.016, 2.8, 0.05, 'led2', 0, 'e');                       // their inner edges are lit: free or taken
       s(o, k * 1.52, 0.7, -0.31, 0.3, 0.55, 0.12, 'rubber');                              // bumpers, outside
       s(o, k * 1.58, 1.3, -0.33, 0.24, 1.45, 0.16, 'rubber');                             // dock shelter, sides
-      s(o, k * 1.43, 2.96, 0.62, 0.05, 0.05, 0.86, 'steel');                              // overhead tracks, inside
-      s(o, k * 1.0, 0.02, 1.1, 0.1, 0.044, 1.7, 'safety');                                // edges of the leveler
+      s(o, k * 1.43, 2.96, 0.62, 0.05, 0.05, 0.86, 'metal');                              // overhead tracks, inside
+      s(o, k * 1.0, 0.02, 1.1, 0.1, 0.044, 1.7, 'brand2');                                // edges of the leveler
     }
-    s(o, 0, 2.9, 0, 3.4, 0.3, 0.5, 'steel');                                              // header
+    s(o, 0, 2.9, 0, 3.4, 0.3, 0.5, 'frame');                                              // header with the number of the door
+    s(o, 0, 2.95, 0.255, 0.5, 0.2, 0.012, 'led', 0, 'e');
     s(o, 0, 2.75, -0.33, 3.4, 0.45, 0.16, 'rubber');                                      // shelter head
-    for (k = 0; k < 3; k++) s(o, 0, 1.55 + k * 0.455, -0.06, 2.92, 0.445, 0.06, k === 1 ? 'light' : 'white');   // door sections, half open
-    b(o, 0, 2.23, -0.06, 1.7, 0.2, 0.07, 'glass');                                        // window slot
+    for (k = 0; k < 3; k++) s(o, 0, 1.55 + k * 0.455, -0.06, 2.92, 0.445, 0.06, k === 1 ? 'glass' : 'white');   // door sections, half open, one of glass
     s(o, 0, 1.5, -0.06, 2.92, 0.05, 0.08, 'rubber');                                      // bottom seal
     s(o, 0, 2.99, 0.62, 2.84, 0.05, 0.82, 'white');                                       // sections already rolled in under the roof
     s(o, 0, 0.02, 1.1, 2.1, 0.04, 1.7, 'steel');                                          // leveler plate
-    s(o, 0, 0.02, 0.3, 2.1, 0.048, 0.08, 'dark');                                         // its hinge
     s(o, 0, 0.016, -0.5, 2.0, 0.03, 0.46, 'metal');                                       // lip toward the truck
-    s(o, 1.76, 2.0, -0.1, 0.12, 0.36, 0.12, 'dark');                                      // signal for the driver
-    b(o, 1.76, 2.27, -0.165, 0.07, 0.07, 0.02, 'hazard', 0, 'e');
-    b(o, 1.76, 2.12, -0.165, 0.07, 0.07, 0.02, 'medical', 0, 'e');
+    s(o, 1.76, 2.0, -0.1, 0.12, 0.36, 0.12, 'frame');                                     // signal for the driver
+    b(o, 1.76, 2.18, -0.165, 0.07, 0.26, 0.02, 'led2', 0, 'e');
     return { boxes: o, foot: [[-1.58, 0, 0.24, 0.6], [1.58, 0, 0.24, 0.6]], anchors: [], w: 3.4, d: 0.6 };
   }, { group: 'dock' });
 
   P.define('sorter', function (opts, rng) {
     var o = [], CX = [-2.625, -0.875, 0.875, 2.625], i, k;
-    s(o, 0, 0, -0.72, 6.8, 0.6, 0.56, 'mid');                                             // enclosed frame
-    s(o, 0, 0.6, -0.72, 7.0, 0.2, 0.72, 'steel');                                         // belt bed
+    s(o, 0, 0, -0.72, 6.8, 0.6, 0.56, 'cab');                                             // enclosed frame
+    s(o, 0, 0.6, -0.72, 7.0, 0.2, 0.72, 'white');                                         // belt bed with a line of light
+    s(o, 0, 0.68, -0.355, 6.9, 0.03, 0.012, 'led2', 0, 'e');
     s(o, 0, 0.8, -0.7, 6.9, 0.05, 0.6, 'rubber');                                         // belt, top at 0.85
-    s(o, 0, 0.8, -1.05, 7.0, 0.24, 0.06, 'steel');                                        // back guard
-    for (k = -1; k <= 1; k += 2) s(o, -3.25, 0.8, -0.72 + k * 0.36, 0.06, 0.78, 0.06, 'dark');   // scanner arch at the infeed
-    s(o, -3.25, 1.58, -0.72, 0.12, 0.08, 0.8, 'dark');
-    s(o, -3.25, 1.54, -0.72, 0.05, 0.04, 0.56, 'screen', 0, 'e');
+    s(o, 0, 0.8, -1.05, 7.0, 0.24, 0.06, 'white');                                        // back guard
+    for (k = -1; k <= 1; k += 2) s(o, -3.25, 0.8, -0.72 + k * 0.36, 0.3, 0.78, 0.05, 'frame');   // scanner tunnel at the infeed
+    s(o, -3.25, 1.58, -0.72, 0.34, 0.06, 0.8, 'frame');
+    s(o, -3.25, 1.565, -0.72, 0.24, 0.016, 0.62, 'led2', 0, 'e');
     for (i = 0; i < 4; i++) {
-      s(o, CX[i], 0.85, -0.98, 0.56, 0.14, 0.1, 'safety');                                // pusher
+      s(o, CX[i], 0.85, -0.98, 0.56, 0.14, 0.1, 'brand2');                                // pusher
       s(o, CX[i], 0.66, -0.2, 0.72, 0.05, 0.34, 'steel');                                 // chute, two steps down
       s(o, CX[i], 0.5, 0.12, 0.72, 0.05, 0.34, 'steel');
-      s(o, CX[i], 0, 0.2, 0.6, 0.5, 0.05, 'steel');                                       // chute leg
+      s(o, CX[i], 0, 0.2, 0.6, 0.5, 0.05, 'cab');                                         // chute leg
       add(o, K.xf(rollCage(rng, true), CX[i], 0.7, 0));
-      if (i !== 2) s(o, Math.min(3.1, CX[i] + rng.range(0.5, 1.2)), 0.85, -0.7 + rng.range(-0.08, 0.08), rng.range(0.3, 0.46), rng.range(0.16, 0.3), rng.range(0.26, 0.4), rng.pick(['cardboard', 'cardboard', 'paper', 'fabric2']), rng.range(-0.4, 0.4));
+      if (i !== 2) s(o, Math.min(3.1, CX[i] + rng.range(0.5, 1.2)), 0.85, -0.7 + rng.range(-0.08, 0.08), rng.range(0.3, 0.46), rng.range(0.16, 0.3), rng.range(0.26, 0.4), rng.pick(['cardboard', 'cardboard', 'paper', 'lock2']), rng.range(-0.4, 0.4));
     }
     var foot = [[0, -0.72, 7.0, 0.76]];
     for (i = 0; i < 4; i++) foot.push([CX[i], 0.37, 0.9, 1.46]);
@@ -524,45 +510,42 @@
 
   /* a barrier: cabinet at the origin, a striped arm reaching len toward +z, and a rest post at its tip. */
   function barrier(len) {
-    var o = [], n = Math.max(2, Math.round(len / 0.55)), seg = len / n, i;
-    s(o, 0, 0, 0, 0.34, 1.05, 0.34, 'safety');
-    s(o, 0, 1.05, 0, 0.38, 0.05, 0.38, 'dark');
-    s(o, 0, 1.1, 0, 0.1, 0.09, 0.1, 'lamp', 0, 'cye');
-    s(o, 0, 0.86, -0.3, 0.1, 0.14, 0.28, 'dark');                                         // counterweight
-    for (i = 0; i < n; i++) s(o, 0, 0.88, 0.17 + seg * (i + 0.5), i % 2 ? 0.068 : 0.07, 0.1, seg, i % 2 ? 'hazard' : 'white');
-    s(o, 0, 0, len + 0.1, 0.08, 0.86, 0.08, 'steel');                                     // rest post
-    s(o, 0, 0.82, len + 0.1, 0.2, 0.05, 0.08, 'steel');
+    var o = [], n = 3, seg = len / n, i;
+    s(o, 0, 0, 0, 0.34, 1.05, 0.34, 'frame');
+    s(o, 0, 0.2, 0, 0.35, 0.6, 0.2, 'brand');
+    s(o, 0, 1.05, 0, 0.36, 0.05, 0.36, 'led2', 0, 'e');
+    for (i = 0; i < n; i++) s(o, 0, 0.88, 0.17 + seg * (i + 0.5), i % 2 ? 0.068 : 0.07, 0.1, seg, i % 2 ? 'brand2' : 'white');
+    s(o, 0, 0.865, 0.17 + len / 2, 0.03, 0.02, len - 0.1, 'led', 0, 'e');                 // light under the arm
+    s(o, 0, 0, len + 0.1, 0.08, 0.86, 0.08, 'frame');                                     // rest post
     return o;
   }
   P.define('gatehouse', function () {
     var o = [], k;
-    s(o, 0, 0, 0, 2.4, 0.04, 2.0, 'mid');                                                 // floor
-    s(o, 0, 0, -0.95, 2.4, 2.2, 0.1, 'white');                                            // solid back wall
-    s(o, 0, 0.04, 0.95, 2.4, 0.96, 0.1, 'white');                                         // front wall under the window
+    s(o, 0, 0, 0, 2.4, 0.04, 2.0, 'wood');                                                // floor
+    s(o, 0, 0, -0.95, 2.4, 2.2, 0.1, 'slat');                                             // slatted back wall
+    s(o, 0, 0.04, 0.95, 2.4, 0.96, 0.1, 'slat');                                          // front wall under the window
     s(o, 1.15, 0.04, 0, 0.1, 0.96, 1.8, 'white');
     s(o, -1.15, 0.04, -0.35, 0.1, 0.96, 1.1, 'white');
-    s(o, -1.15, 0.04, 0.55, 0.06, 2.0, 0.7, 'mid');                                       // door
+    s(o, -1.15, 0.04, 0.55, 0.05, 2.0, 0.7, 'glass', 0, 'g');                             // door
     s(o, 0, 1.0, 0.95, 2.2, 1.1, 0.04, 'glass', 0, 'g');
     s(o, 1.15, 1.0, 0, 0.04, 1.1, 1.8, 'glass', 0, 'g');
     s(o, -1.15, 1.0, -0.35, 0.04, 1.1, 1.1, 'glass', 0, 'g');
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 1.15, 0, 0.95, 0.12, 2.2, 0.12, 'dark');                                   // front corner posts
-      s(o, k * 1.15, 2.1, 0, 0.1, 0.1, 1.8, 'dark');                                      // roof frame, open so the guard shows from above
+      s(o, k * 1.15, 0, 0.95, 0.1, 2.2, 0.1, 'frame');                                    // front corner posts
+      s(o, k * 1.15, 2.1, 0, 0.1, 0.1, 1.8, 'frame');                                     // roof frame, open so the guard shows from above
     }
-    s(o, 0, 2.1, 0.95, 2.2, 0.1, 0.1, 'dark');
-    s(o, 0, 2.2, 1.07, 2.5, 0.06, 0.46, 'dark');                                          // visor over the window
+    s(o, 0, 2.1, 0.95, 2.2, 0.1, 0.1, 'frame');
+    s(o, 0, 2.2, 1.07, 2.5, 0.06, 0.46, 'frame'); s(o, 0, 2.185, 1.2, 2.4, 0.016, 0.04, 'led', 0, 'e');      // visor over the window with a line of light
     s(o, 0, 1.0, 1.04, 0.9, 0.04, 0.2, 'metal');                                          // sill
     s(o, 0, 0.7, 0.62, 1.9, 0.04, 0.5, 'wood');                                           // desk
-    s(o, 0.5, 0.74, 0.7, 0.42, 0.3, 0.04, 'dark', 0.25);
-    s(o, 0.492, 0.76, 0.672, 0.36, 0.25, 0.012, 'screen', 0.25, 'e');
-    s(o, -0.45, 0.74, 0.6, 0.25, 0.012, 0.32, 'paper', -0.15);
-    s(o, 0, 0.4, 0, 0.44, 0.06, 0.44, 'fabric');                                          // chair
-    s(o, 0, 0.46, -0.22, 0.44, 0.46, 0.05, 'fabric');
-    b(o, 0, 0.2, 0, 0.08, 0.4, 0.08, 'dark', 0, 'cy');
-    s(o, -0.7, 1.15, -0.88, 0.5, 0.6, 0.06, 'mid');                                       // key cabinet
+    s(o, 0.5, 0.78, 0.7, 0.6, 0.34, 0.03, 'frame', 0.25);
+    s(o, 0.495, 0.79, 0.682, 0.57, 0.32, 0.012, 'screen', 0.25 + PI, 'e');
+    s(o, 0, 0.4, 0, 0.46, 0.06, 0.44, 'seat');                                            // chair
+    s(o, 0, 0.46, -0.22, 0.46, 0.46, 0.05, 'seat');
+    b(o, 0, 0.2, 0, 0.06, 0.4, 0.06, 'leg', 0, 'cy');
     add(o, K.xf(barrier(3.2), 1.0, -1.45, HP));                                           // barrier behind the booth, arm along +x
     return { boxes: o, foot: [[0, 0, 2.4, 2.0], [1.0, -1.45, 0.4, 0.4]],
-      anchors: [staff(0, 0, 0, 'sit'), visitor(0, 1.55, PI)] };
+      anchors: [staff(0, 0, 0, 'sit'), visitor(0, 1.55, PI)], w: 5.65, d: 3.02 };
   }, { group: 'dock' });
 
   P.define('container', function (opts, rng) {
@@ -578,11 +561,10 @@
 
   P.define('bollard', function () {
     var o = [];
-    b(o, 0, 0.03, 0, 0.3, 0.06, 0.3, 'dark', 0, 'cy');
-    b(o, 0, 0.5, 0, 0.2, 0.9, 0.2, 'safety', 0, 'cy');
-    b(o, 0, 0.72, 0, 0.215, 0.12, 0.215, 'black', 0, 'cy');
-    b(o, 0, 0.975, 0, 0.16, 0.05, 0.16, 'safety', 0, 'cy');
-    return { boxes: o, foot: [[0, 0, 0.3, 0.3]], anchors: [] };
+    b(o, 0, 0.45, 0, 0.18, 0.9, 0.18, 'frame', 0, 'cy');
+    b(o, 0, 0.8, 0, 0.19, 0.06, 0.19, 'led', 0, 'cye');
+    b(o, 0, 0.93, 0, 0.19, 0.06, 0.19, 'brand2', 0, 'cy');
+    return { boxes: o, foot: [[0, 0, 0.3, 0.3]], anchors: [], w: 0.3, d: 0.3 };
   }, { group: 'dock' });
 
   P.define('yardCone', function () {
@@ -599,177 +581,159 @@
   /* a stack light: green, amber and red glowing rings on a short pole, standing on y0 */
   function stackLight(o, x, y0, z) {
     s(o, x, y0, z, 0.03, 0.06, 0.03, 'dark');
-    var C = ['medical', 'safety', 'hazard'];
-    for (var i = 0; i < 3; i++) b(o, x, y0 + 0.09 + i * 0.065, z, 0.09, 0.06, 0.09, C[i], 0, 'cye');
+    b(o, x, y0 + 0.19, z, 0.09, 0.24, 0.09, 'led2', 0, 'cye'); b(o, x, y0 + 0.34, z, 0.09, 0.05, 0.09, 'brand2', 0, 'cye');
   }
   /* a control panel face on a +z surface: glowing screen above a dark key field. (x, y) center of the screen, z the surface. */
   function panelFace(o, x, y, z, w) {
-    b(o, x, y, z + 0.007, w, w * 0.72, 0.014, 'screen', 0, 'e');
-    b(o, x, y - w * 0.62, z + 0.007, w, w * 0.34, 0.014, 'dark');
+    b(o, x, y - w * 0.18, z + 0.007, w * 1.05, w * 1.15, 0.014, 'screen', 0, 'e');
   }
 
   P.define('workbench', function (opts, rng) {
     var o = [], k, j;
-    s(o, 0, 0.82, 0, 2.0, 0.08, 0.8, 'wood');                                             // heavy top at 0.9
-    for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) s(o, k * 0.92, 0, j * 0.33, 0.08, 0.82, 0.08, 'steel');
-    s(o, 0, 0.2, 0, 1.8, 0.04, 0.66, 'steel');                                            // lower shelf
-    s(o, 0.6, 0.4, 0.02, 0.62, 0.42, 0.7, 'steel');                                       // drawer unit
-    for (j = 0; j < 2; j++) b(o, 0.6, 0.52 + j * 0.2, 0.378, 0.34, 0.03, 0.02, 'dark');
-    s(o, -0.45, 0.24, 0, 0.52, 0.22, 0.3, 'hazard');                                      // tool box on the shelf
-    s(o, -0.45, 0.46, 0, 0.2, 0.04, 0.04, 'dark');
-    s(o, -0.72, 0.9, 0.22, 0.2, 0.07, 0.3, 'dark');                                       // vise on the front corner
-    s(o, -0.72, 0.97, 0.13, 0.2, 0.13, 0.07, 'dark');
-    s(o, -0.72, 0.97, 0.3, 0.2, 0.13, 0.07, 'dark');
+    s(o, 0, 0.83, 0, 2.0, 0.07, 0.8, 'wood');                                             // thick wooden top at 0.9
+    for (k = -1; k <= 1; k += 2) s(o, k * 0.93, 0, 0, 0.07, 0.83, 0.7, 'leg');
+    s(o, 0.56, 0.1, 0.0, 0.62, 0.73, 0.7, 'white');                                       // drawer unit
+    for (j = 0; j < 3; j++) b(o, 0.56, 0.23 + j * 0.235, 0.358, 0.59, 0.215, 0.02, j === 1 ? 'lock2' : 'lock1');
+    s(o, -0.45, 0.2, 0, 0.9, 0.03, 0.6, 'metal'); s(o, -0.5, 0.23, 0, 0.52, 0.24, 0.34, 'lock3');      // shelf with a tool case
+    s(o, -0.72, 0.9, 0.2, 0.2, 0.16, 0.3, 'frame');                                       // vise on the front corner
     b(o, -0.72, 1.0, 0.41, 0.04, 0.04, 0.16, 'metal', 0, 'cz');
-    s(o, 0, 0.9, -0.37, 2.0, 0.62, 0.04, 'light');                                        // tool board
-    s(o, -0.6, 1.08, -0.345, 0.05, 0.26, 0.02, 'woodDark');                               // hammer
-    s(o, -0.6, 1.32, -0.345, 0.16, 0.06, 0.03, 'dark');
+    s(o, 0, 0.9, -0.37, 2.0, 0.66, 0.04, 'felt');                                         // tool wall with light over it
+    s(o, 0, 1.56, -0.33, 2.0, 0.03, 0.14, 'frame'); s(o, 0, 1.545, -0.3, 1.9, 0.016, 0.05, 'led', 0, 'e');
+    s(o, -0.6, 1.08, -0.345, 0.05, 0.3, 0.02, 'woodDark'); s(o, -0.6, 1.34, -0.345, 0.17, 0.07, 0.03, 'frame');      // hammer
     s(o, -0.25, 1.05, -0.345, 0.05, 0.34, 0.02, 'metal');                                 // spanner
     s(o, 0.25, 1.12, -0.345, 0.42, 0.13, 0.015, 'metal');                                 // saw
-    s(o, 0.72, 1.06, -0.345, 0.07, 0.24, 0.02, 'hazard');                                 // pliers
+    s(o, 0.72, 1.06, -0.345, 0.07, 0.28, 0.02, 'brand2');                                 // pliers
     s(o, 0.05, 0.9, 0.05, 0.5, 0.05, 0.3, 'metal', rng.range(-0.25, 0.25));               // the job on the bench
     b(o, 0.45, 0.96, -0.12, 0.16, 0.12, 0.16, 'steel', 0, 'cy');
     return { boxes: o, foot: [[0, 0, 2.0, 0.8]], anchors: [staff(0, 0.7, PI)] };
   }, { group: 'factory' });
 
   P.define('assemblyStation', function () {
-    var o = [], k, i, BIN = ['fabric', 'safety', 'fabric', 'hazard', 'fabric'];
-    s(o, 0, 0.86, 0.03, 1.8, 0.05, 0.8, 'light');                                         // top at 0.91
+    var o = [], k, i, BIN = ['lock1', 'lock2', 'lock1', 'lock3', 'lock1'];
+    s(o, 0, 0.86, 0.03, 1.8, 0.05, 0.8, 'wood');                                          // top at 0.91
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 0.86, 0, 0.03, 0.06, 0.86, 0.7, 'metal');
-      s(o, k * 0.86, 0.91, -0.4, 0.06, 1.05, 0.06, 'metal');                              // uprights
+      s(o, k * 0.86, 0, 0.03, 0.06, 0.86, 0.7, 'leg');
+      s(o, k * 0.86, 0.91, -0.4, 0.05, 1.05, 0.05, 'frame');                              // uprights
     }
-    s(o, 0, 0.91, 0.1, 1.5, 0.012, 0.56, 'fabric');                                       // bench mat
-    s(o, 0, 1.9, -0.4, 1.8, 0.08, 0.11, 'metal');                                         // overhead beam
-    s(o, 0.4, 1.9, -0.17, 0.05, 0.05, 0.38, 'metal');                                     // tool rail
-    s(o, 0, 1.86, -0.33, 1.2, 0.04, 0.1, 'lamp', 0, 'e');                                 // task light
-    s(o, 0.4, 1.42, 0.0, 0.015, 0.48, 0.015, 'black');                                    // screwdriver on a balancer
-    s(o, 0.4, 1.16, 0.0, 0.06, 0.26, 0.06, 'safety');
+    s(o, 0, 0.91, 0.1, 1.5, 0.012, 0.56, 'felt');                                         // bench mat
+    s(o, 0, 1.9, -0.3, 1.8, 0.06, 0.3, 'frame');                                          // overhead beam with light along it
+    s(o, 0, 1.885, -0.24, 1.7, 0.016, 0.1, 'led', 0, 'e');
+    s(o, 0.4, 1.42, 0.0, 0.015, 0.48, 0.015, 'black'); s(o, 0.4, 1.9, -0.1, 0.04, 0.04, 0.24, 'frame');      // screwdriver on a balancer
+    s(o, 0.4, 1.16, 0.0, 0.07, 0.26, 0.07, 'brand2');
     s(o, 0, 1.2, -0.3, 1.66, 0.03, 0.24, 'metal');                                        // shelf with parts bins
     for (i = 0; i < 5; i++) s(o, -0.66 + i * 0.33, 1.23, -0.3, 0.28, 0.16, 0.22, BIN[i]);
-    s(o, -0.55, 1.5, -0.4, 0.44, 0.3, 0.03, 'dark');                                      // work instructions
-    b(o, -0.55, 1.65, -0.38, 0.38, 0.24, 0.012, 'screen', 0, 'e');
-    s(o, -0.1, 0.91, 0.08, 0.62, 0.04, 0.44, 'dark');                                     // fixture with a half-built pump
+    s(o, -0.45, 1.44, -0.4, 0.62, 0.38, 0.03, 'frame');                                   // work instructions
+    b(o, -0.45, 1.63, -0.38, 0.59, 0.35, 0.012, 'screen', 0, 'e');
+    s(o, -0.1, 0.91, 0.08, 0.62, 0.04, 0.44, 'frame');                                    // fixture with a half-built pump
     b(o, -0.2, 1.16, 0.08, 0.22, 0.4, 0.4, 'steel', 0, 'cx');
     b(o, -0.06, 1.16, 0.08, 0.06, 0.3, 0.3, 'metal', 0, 'cx');
     b(o, 0.05, 1.16, 0.08, 0.2, 0.08, 0.08, 'metal', 0, 'cx');
-    b(o, -0.2, 1.41, 0.08, 0.14, 0.12, 0.14, 'steel', 0, 'cy');
     b(o, 0.55, 1.07, 0.12, 0.36, 0.3, 0.3, 'brand', 0, 'cx');                             // its motor, waiting
     return { boxes: o, foot: [[0, 0, 1.8, 0.9]], anchors: [staff(0, 0.75, PI)] };
   }, { group: 'factory' });
 
   P.define('machineCNC', function () {
     var o = [];
-    s(o, -0.28, 0, -0.17, 2.04, 0.22, 1.46, 'dark');                                      // base
-    s(o, -0.28, 0.22, -0.17, 2.04, 1.68, 1.46, 'white');                                  // enclosure
-    s(o, -0.28, 1.68, -0.17, 2.06, 0.14, 1.48, 'paint4');                                 // colored band
-    s(o, -0.42, 0.62, 0.565, 1.24, 1.0, 0.03, 'light');                                   // sliding door
-    b(o, -0.42, 1.18, 0.585, 0.9, 0.6, 0.02, 'black');                                    // window: dark inside, glass in front
-    b(o, -0.42, 1.18, 0.6, 0.94, 0.64, 0.02, 'glass', 0, 'g');
-    s(o, 0.1, 0.9, 0.59, 0.04, 0.5, 0.04, 'dark');
-    s(o, -0.28, 1.9, -0.17, 1.84, 0.02, 1.26, 'mid');                                     // roof panel
-    s(o, -0.5, 1.9, -0.3, 0.8, 0.2, 0.8, 'white');                                        // spindle head housing
-    s(o, 0.3, 1.9, -0.6, 0.5, 0.08, 0.2, 'dark');
-    s(o, 1.02, 0, -0.4, 0.56, 1.8, 1.0, 'light');                                         // electrical cabinet
-    b(o, 1.305, 1.3, -0.4, 0.02, 0.3, 0.6, 'mid');
-    s(o, 1.02, 1.8, -0.4, 0.4, 0.015, 0.8, 'mid');
-    stackLight(o, 1.1, 1.8, -0.7);
-    s(o, 1.0, 1.36, 0.33, 0.08, 0.08, 0.5, 'mid');                                        // arm of the control pendant
-    s(o, 1.0, 1.0, 0.62, 0.46, 0.66, 0.12, 'light');
-    panelFace(o, 1.0, 1.44, 0.68, 0.36);
-    b(o, 1.16, 1.06, 0.69, 0.05, 0.05, 0.02, 'hazard');
-    s(o, -1.05, 0, 0.74, 0.44, 0.5, 0.3, 'steel');                                        // chip bin
-    s(o, -1.05, 0.5, 0.74, 0.38, 0.04, 0.24, 'metal');
-    b(o, -0.28, 0.07, 0.565, 2.0, 0.1, 0.012, 'safety');
+    s(o, -0.28, 0, -0.17, 1.98, 0.14, 1.4, 'frame');                                      // base
+    s(o, -0.28, 0.14, -0.17, 2.04, 1.76, 1.46, 'white');                                  // one white shell
+    s(o, -0.28, 1.76, 0.565, 2.04, 0.05, 0.012, 'led2', 0, 'e');                          // its state as a line of light along the edge
+    s(o, -0.42, 0.5, 0.565, 1.36, 1.18, 0.03, 'black');                                   // a wide dark window, lit inside, glass in front
+    s(o, -0.42, 1.6, 0.582, 1.2, 0.03, 0.012, 'led', 0, 'e');
+    s(o, -0.42, 0.66, 0.582, 0.46, 0.3, 0.012, 'steel'); s(o, -0.42, 0.96, 0.584, 0.14, 0.4, 0.012, 'metal');      // the part and the spindle over it
+    b(o, -0.42, 1.09, 0.6, 1.36, 1.18, 0.02, 'glass', 0, 'g');
+    s(o, 0.2, 0.8, 0.61, 0.04, 0.6, 0.03, 'frame');
+    s(o, -0.5, 1.9, -0.3, 0.8, 0.16, 0.8, 'cab');                                         // spindle head housing
+    s(o, 1.02, 0, -0.4, 0.56, 1.9, 1.0, 'lock1');                                         // electrical cabinet
+    s(o, 1.0, 1.36, 0.33, 0.06, 0.06, 0.5, 'frame');                                      // arm of the control pendant
+    s(o, 1.0, 0.98, 0.62, 0.5, 0.7, 0.06, 'frame');
+    b(o, 1.0, 1.33, 0.657, 0.46, 0.64, 0.014, 'screen', 0, 'e');
+    s(o, -1.05, 0, 0.74, 0.44, 0.5, 0.3, 'cab');                                          // chip bin
+    stackLight(o, 1.1, 1.9, -0.7);
     return { boxes: o, foot: [[0, 0, 2.6, 1.8]], anchors: [staff(1.0, 1.25, PI)] };
   }, { group: 'factory' });
 
   P.define('machinePress', function () {
     var o = [], k;
-    s(o, 0, 0, -0.05, 1.8, 0.8, 1.3, 'dark');                                             // bed
+    s(o, 0, 0, -0.05, 1.8, 0.8, 1.3, 'frame');                                            // bed
     s(o, 0, 0.8, 0, 1.16, 0.1, 0.9, 'metal');                                             // bolster
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 0.72, 0.8, -0.1, 0.36, 1.1, 1.1, 'steel');                                 // columns
+      s(o, k * 0.72, 0.8, -0.1, 0.36, 1.1, 1.1, 'white');                                 // columns
       b(o, k * 0.42, 1.4, 0.3, 0.07, 1.0, 0.07, 'metal', 0, 'cy');                        // guide rods
-      s(o, k * 0.84, 0.8, 0.52, 0.08, 1.05, 0.08, 'safety');                              // light curtain
+      s(o, k * 0.84, 0.8, 0.52, 0.06, 1.05, 0.06, 'led', 0, 'e');                         // light curtain
     }
-    s(o, 0, 1.9, -0.1, 1.8, 0.48, 1.2, 'steel');                                          // crown
-    b(o, 0.4, 2.49, -0.3, 0.55, 0.22, 0.22, 'paint4', 0, 'cx');                           // drive motor and flywheel guard
-    s(o, -0.45, 2.38, -0.1, 0.5, 0.2, 0.9, 'dark');
-    b(o, 0, 2.14, 0.506, 1.0, 0.22, 0.014, 'paint4');
-    s(o, 0, 1.38, -0.05, 1.0, 0.52, 0.8, 'dark');                                         // ram
+    s(o, 0, 1.9, -0.1, 1.8, 0.48, 1.2, 'white');                                          // crown
+    s(o, 0, 1.9, 0.505, 1.8, 0.05, 0.012, 'led2', 0, 'e');
+    b(o, 0.4, 2.49, -0.3, 0.55, 0.22, 0.22, 'lock1', 0, 'cx');                            // drive motor and flywheel guard
+    s(o, -0.45, 2.38, -0.1, 0.5, 0.2, 0.9, 'cab');
+    b(o, 0, 2.16, 0.506, 1.0, 0.2, 0.014, 'brand');
+    s(o, 0, 1.38, -0.05, 1.0, 0.52, 0.8, 'frame');                                        // ram
     s(o, 0, 1.26, -0.05, 0.7, 0.12, 0.56, 'metal');                                       // dies and the sheet between them
     s(o, 0, 0.9, -0.05, 0.7, 0.14, 0.56, 'metal');
     s(o, 0.04, 1.04, -0.05, 0.86, 0.02, 0.44, 'light');
-    s(o, 0.62, 0, 0.66, 0.34, 0.95, 0.16, 'light');                                       // two-hand control
-    s(o, 0.62, 0.95, 0.66, 0.42, 0.06, 0.18, 'dark');
-    for (k = -1; k <= 1; k += 2) b(o, 0.62 + k * 0.13, 1.03, 0.66, 0.08, 0.04, 0.08, 'medical', 0, 'cy');
-    b(o, 0.62, 1.03, 0.66, 0.06, 0.05, 0.06, 'hazard', 0, 'cy');
-    s(o, -0.72, 1.25, 0.47, 0.3, 0.44, 0.06, 'light');                                    // control box on the column
-    b(o, -0.72, 1.53, 0.507, 0.22, 0.16, 0.014, 'screen', 0, 'e');
-    b(o, 0, 0.66, 0.606, 1.7, 0.12, 0.012, 'safety');
+    s(o, 0.62, 0, 0.66, 0.34, 0.95, 0.16, 'cab');                                         // two-hand control
+    s(o, 0.62, 0.95, 0.66, 0.42, 0.06, 0.18, 'frame');
+    for (k = -1; k <= 1; k += 2) b(o, 0.62 + k * 0.13, 1.03, 0.66, 0.08, 0.04, 0.08, 'led2', 0, 'cye');
+    s(o, -0.72, 1.2, 0.47, 0.32, 0.5, 0.04, 'frame');                                     // screen on the column
+    b(o, -0.72, 1.45, 0.497, 0.29, 0.47, 0.014, 'screen', 0, 'e');
     return { boxes: o, foot: [[0, 0, 1.8, 1.5]], anchors: [staff(0, 1.1, PI)] };
   }, { group: 'factory' });
 
   P.define('machineMold', function () {
     var o = [], i;
-    s(o, 0, 0, 0, 3.6, 0.12, 1.3, 'dark');                                                // plinth and machine bed
-    s(o, 0, 0.12, 0, 3.56, 0.68, 1.2, 'light');
+    s(o, 0, 0, 0, 3.5, 0.12, 1.2, 'frame');                                               // plinth and machine bed
+    s(o, 0, 0.12, 0, 3.6, 0.68, 1.2, 'white');
+    s(o, 0, 0.7, 0.605, 3.6, 0.04, 0.012, 'led2', 0, 'e');
     s(o, -0.85, 0.8, 0, 1.8, 1.05, 1.2, 'white');                                         // clamping unit under its guard
-    s(o, -0.85, 1.72, 0, 1.82, 0.1, 1.22, 'paint4');
-    s(o, -0.85, 1.85, 0, 1.6, 0.02, 1.0, 'mid');                                          // roof panel
-    b(o, -0.75, 1.3, 0.605, 1.0, 0.56, 0.02, 'black');
-    b(o, -0.75, 1.3, 0.62, 1.04, 0.6, 0.02, 'glass', 0, 'g');
-    s(o, -0.2, 1.05, 0.615, 0.04, 0.4, 0.04, 'dark');
-    stackLight(o, -1.5, 1.85, -0.4);
-    s(o, 1.0, 0.8, 0, 1.5, 0.28, 0.7, 'mid');                                             // injection unit: carriage, barrel, heater bands
+    s(o, -0.85, 1.85, 0, 1.6, 0.03, 1.0, 'lock1');                                        // roof panel
+    b(o, -0.85, 1.32, 0.605, 1.5, 0.8, 0.02, 'black');
+    s(o, -0.85, 1.66, 0.617, 1.3, 0.025, 0.012, 'led', 0, 'e'); s(o, -0.85, 1.0, 0.617, 0.5, 0.5, 0.012, 'steel');
+    b(o, -0.85, 1.32, 0.63, 1.5, 0.8, 0.02, 'glass', 0, 'g');
+    stackLight(o, -1.5, 1.88, -0.4);
+    s(o, 1.0, 0.8, 0, 1.5, 0.28, 0.7, 'cab');                                             // injection unit: carriage, barrel, glowing heater bands
     b(o, 0.72, 1.3, 0, 1.1, 0.3, 0.3, 'steel', 0, 'cx');
-    for (i = 0; i < 3; i++) b(o, 0.36 + i * 0.26, 1.3, 0, 0.1, 0.36, 0.36, 'hazard', 0, 'cx');
-    s(o, 1.5, 1.08, 0, 0.5, 0.5, 0.6, 'paint4');                                          // screw drive
-    s(o, 1.08, 1.45, 0, 0.22, 0.2, 0.22, 'metal');                                        // hopper
-    s(o, 1.08, 1.65, 0, 0.4, 0.2, 0.4, 'metal');
-    s(o, 1.08, 1.85, 0, 0.62, 0.3, 0.62, 'metal');
-    s(o, 1.08, 2.13, 0, 0.5, 0.03, 0.5, 'safety');                                        // granulate
-    s(o, 0.3, 0.8, 0.52, 0.5, 0.72, 0.14, 'light');                                       // operator panel
-    panelFace(o, 0.3, 1.3, 0.59, 0.38);
+    for (i = 0; i < 3; i++) b(o, 0.36 + i * 0.26, 1.3, 0, 0.1, 0.36, 0.36, 'brand2', 0, 'cxe');
+    s(o, 1.5, 1.08, 0, 0.5, 0.5, 0.6, 'lock1');                                           // screw drive
+    s(o, 1.08, 1.45, 0, 0.26, 0.4, 0.26, 'metal');                                        // hopper
+    s(o, 1.08, 1.85, 0, 0.62, 0.3, 0.62, 'glass', 0, 'g'); s(o, 1.08, 1.86, 0, 0.56, 0.2, 0.56, 'brand2');      // granulate in it
+    s(o, 0.3, 0.8, 0.54, 0.52, 0.76, 0.06, 'frame');                                      // operator panel
+    b(o, 0.3, 1.18, 0.577, 0.48, 0.7, 0.014, 'screen', 0, 'e');
     return { boxes: o, foot: [[0, 0, 3.6, 1.4]], anchors: [staff(0.3, 1.2, PI)] };
   }, { group: 'factory' });
 
   P.define('robotArm', function () {
     var o = [], k;
-    s(o, 0, 0, 0, 1.4, 0.03, 1.4, 'safety');                                              // keep-out plate
-    b(o, 0, 0.2, 0, 0.56, 0.34, 0.56, 'dark', 0, 'cy');                                   // pedestal
-    b(o, 0, 0.5, 0, 0.44, 0.26, 0.44, 'hazard', 0, 'cy');                                 // turret
-    b(o, 0, 0.76, 0, 0.32, 0.32, 0.36, 'dark', 0, 'cz');                                  // shoulder
-    s(o, 0, 0.76, 0, 0.2, 0.8, 0.22, 'hazard');                                           // lower arm, upright
-    b(o, 0, 1.56, 0, 0.28, 0.28, 0.32, 'dark', 0, 'cz');                                  // elbow
-    s(o, 0.72, 1.48, 0, 1.4, 0.16, 0.18, 'hazard');                                       // upper arm, reaching out along +x
-    b(o, 1.5, 1.56, 0, 0.16, 0.22, 0.22, 'dark', 0, 'cx');                                // wrist
-    s(o, 1.5, 1.3, 0, 0.1, 0.16, 0.1, 'hazard');                                          // third segment, pointing down
-    s(o, 1.5, 1.24, 0, 0.36, 0.06, 0.14, 'dark');                                         // gripper holding a carton
-    for (k = -1; k <= 1; k += 2) s(o, 1.5 + k * 0.165, 1.0, 0, 0.03, 0.24, 0.12, 'dark');
+    s(o, 0, 0, 0, 1.4, 0.03, 1.4, 'frame');                                               // keep-out plate with a lit edge
+    s(o, 0, 0.028, 0.62, 1.3, 0.006, 0.05, 'led', 0, 'e'); s(o, 0, 0.028, -0.62, 1.3, 0.006, 0.05, 'led', 0, 'e');
+    s(o, 0.62, 0.028, 0, 0.05, 0.006, 1.2, 'led', 0, 'e'); s(o, -0.62, 0.028, 0, 0.05, 0.006, 1.2, 'led', 0, 'e');
+    b(o, 0, 0.2, 0, 0.56, 0.34, 0.56, 'cab', 0, 'cy');                                    // pedestal
+    b(o, 0, 0.5, 0, 0.44, 0.26, 0.44, 'white', 0, 'cy');                                  // turret
+    b(o, 0, 0.62, 0, 0.46, 0.03, 0.46, 'led2', 0, 'cye');                                 // a ring of light: it is working
+    b(o, 0, 0.76, 0, 0.32, 0.32, 0.36, 'frame', 0, 'cz');                                 // shoulder
+    s(o, 0, 0.76, 0, 0.22, 0.8, 0.22, 'white');                                           // lower arm, upright
+    b(o, 0, 1.56, 0, 0.28, 0.28, 0.32, 'brand2', 0, 'cz');                                // elbow
+    s(o, 0.72, 1.48, 0, 1.4, 0.16, 0.18, 'white');                                        // upper arm, reaching out along +x
+    b(o, 1.5, 1.56, 0, 0.16, 0.22, 0.22, 'brand2', 0, 'cx');                              // wrist
+    s(o, 1.5, 1.3, 0, 0.1, 0.16, 0.1, 'white');                                           // third segment, pointing down
+    s(o, 1.5, 1.24, 0, 0.36, 0.06, 0.14, 'frame');                                        // gripper holding a carton
+    for (k = -1; k <= 1; k += 2) s(o, 1.5 + k * 0.165, 1.0, 0, 0.03, 0.24, 0.12, 'frame');
     s(o, 1.5, 0.92, 0, 0.3, 0.28, 0.3, 'cardboard');
-    s(o, -0.5, 0.03, -0.5, 0.3, 0.62, 0.3, 'light');                                      // controller
-    b(o, -0.5, 0.5, -0.343, 0.18, 0.12, 0.014, 'screen', 0, 'e');
     return { boxes: o, foot: [[0, 0, 1.4, 1.4]], anchors: [] };
   }, { group: 'factory' });
 
   P.define('conveyor', function (opts) {
-    var len = num(opts.len, 2, 12, 4), o = [], n = Math.max(2, Math.round(len / 2.4) + 1), step = len > 8 ? 2 : 1, i, k, x;
+    var len = num(opts.len, 2, 12, 4), o = [], n = Math.max(2, Math.round(len / 2.4) + 1), i, k, x;
     s(o, 0, 0.79, 0, len - 0.1, 0.06, 0.62, 'rubber');                                    // belt, top at 0.85
     for (k = -1; k <= 1; k += 2) {
-      s(o, 0, 0.7, k * 0.36, len, 0.2, 0.08, 'steel');                                    // side frames
+      s(o, 0, 0.7, k * 0.36, len, 0.2, 0.08, 'white');                                    // side frames with a line of light
+      s(o, 0, 0.78, k * 0.402, len - 0.1, 0.03, 0.012, 'led2', 0, 'e');
       b(o, k * (len / 2 - 0.1), 0.76, 0, 0.18, 0.18, 0.64, 'metal', 0, 'cz');             // end pulleys
     }
     for (i = 0; i < n; i++) {                                                             // legs
       x = -len / 2 + 0.25 + i * (len - 0.5) / (n - 1);
-      for (k = -1; k <= 1; k += 2) s(o, x, 0, k * 0.34, 0.07, 0.7, 0.07, 'steel');
-      s(o, x, 0.2, 0, 0.05, 0.05, 0.62, 'steel');
+      s(o, x, 0, 0, 0.06, 0.7, 0.62, 'cab');
     }
-    for (x = -len / 2 + 1; x < len / 2 - 0.2; x += 2) b(o, x, 0.62, 0, 0.1, 0.1, 0.62, 'metal', 0, 'cz');   // return rollers
-    for (x = -len / 2 + 0.5; x < len / 2 - 0.2; x += step) s(o, x, 0.85, 0, 0.04, 0.008, 0.6, 'mid');       // cleats on the belt
-    s(o, len / 2 - 0.55, 0.36, 0, 0.42, 0.32, 0.3, 'dark');                               // drive
-    s(o, len / 2 - 0.28, 0.6, 0.375, 0.46, 0.32, 0.06, 'safety');
+    s(o, len / 2 - 0.55, 0.36, 0, 0.42, 0.32, 0.3, 'frame');                              // drive
+    for (x = -len / 2 + 1; x < len / 2 - 0.4; x += 2.4) s(o, x, 0.85, 0.02, 0.42, 0.18, 0.3, x < 0 ? 'cardboard' : 'lock2', 0.1);      // what it carries
     return { boxes: o, foot: [[0, 0, len, 0.8]], anchors: [] };
   }, { group: 'factory', variants: [{ len: 2 }, { len: 4 }, { len: 8 }, { len: 12 }] });
 
@@ -780,7 +744,7 @@
   }
   P.define('testRig', function () {
     var o = [], k;
-    s(o, 0, 0, 0, 2.4, 0.1, 1.1, 'dark');                                                 // skid and deck
+    s(o, 0, 0, 0, 2.4, 0.1, 1.1, 'frame');                                                // skid and deck
     s(o, 0, 0.1, 0, 2.3, 0.06, 1.0, 'steel');
     b(o, -0.8, 0.71, -0.15, 0.64, 1.1, 0.64, 'steel', 0, 'cy');                           // water tank
     b(o, -0.8, 1.29, -0.15, 0.5, 0.06, 0.5, 'dark', 0, 'cy');
@@ -792,17 +756,17 @@
     b(o, -0.4, 1.4, 0.1, 0.92, 0.12, 0.12, 'metal', 0, 'cx');                             // return line over the tank
     b(o, -0.45, 1.4, 0.1, 0.2, 0.2, 0.2, 'dark', 0, 'cx');                                // flow meter
     b(o, -0.12, 1.4, 0.1, 0.04, 0.2, 0.2, 'dark', 0, 'cx');
-    b(o, 0, 1.1, 0.22, 0.22, 0.22, 0.03, 'hazard', 0, 'cz');                              // valve wheels
+    b(o, 0, 1.1, 0.22, 0.22, 0.22, 0.03, 'brand2', 0, 'cz');                              // valve wheels
     s(o, -0.36, 0.63, 0.1, 0.03, 0.1, 0.03, 'dark');
-    b(o, -0.36, 0.74, 0.1, 0.2, 0.03, 0.2, 'hazard', 0, 'cy');
+    b(o, -0.36, 0.74, 0.1, 0.2, 0.03, 0.2, 'brand2', 0, 'cy');
     for (k = -1; k <= 1; k += 2) s(o, 0.78 + k * 0.3, 0.16, 0.42, 0.05, 1.5, 0.05, 'steel');   // gauge panel
-    s(o, 0.78, 1.0, 0.42, 0.74, 0.62, 0.05, 'light');
+    s(o, 0.78, 1.0, 0.42, 0.74, 0.62, 0.05, 'white');
     for (k = 0; k < 2; k++) {
       b(o, 0.56 + k * 0.23, 1.46, 0.452, 0.2, 0.2, 0.014, 'dark', 0, 'cz');
       b(o, 0.56 + k * 0.23, 1.46, 0.458, 0.15, 0.15, 0.014, 'paper', 0, 'cz');
     }
-    b(o, 1.0, 1.46, 0.452, 0.18, 0.13, 0.014, 'screen', 0, 'e');
-    b(o, 0.78, 1.14, 0.452, 0.56, 0.07, 0.014, 'dark');
+    b(o, 0.78, 1.17, 0.452, 0.66, 0.28, 0.014, 'screen', 0, 'e');
+    b(o, 1.01, 1.46, 0.452, 0.16, 0.05, 0.014, 'led2', 0, 'e');
     return { boxes: o, foot: [[0, 0, 2.4, 1.2]], anchors: [staff(0.5, 1.1, PI)] };
   }, { group: 'factory' });
 
@@ -813,7 +777,7 @@
     s(o, 0.22, 0.12, 0, 0.4, 0.06, 0.3, 'mid');
     motor(o, -0.03, 0.35, 0, 0.5, 0.36);
     s(o, 0.2, 0.52, 0, 0.16, 0.08, 0.14, 'mid');                                          // terminal box
-    s(o, -0.11, 0.24, 0, 0.14, 0.2, 0.22, 'safety');                                      // coupling guard
+    s(o, -0.11, 0.24, 0, 0.14, 0.2, 0.22, 'brand2');                                      // coupling guard
     s(o, -0.3, 0.12, 0, 0.18, 0.1, 0.3, 'mid');
     b(o, -0.3, 0.36, 0, 0.2, 0.44, 0.44, 'steel', 0, 'cx');                               // pump casing
     b(o, -0.3, 0.63, 0, 0.14, 0.14, 0.14, 'steel', 0, 'cy');                              // discharge, up
@@ -840,28 +804,25 @@
   P.define('toolChest', function () {
     var o = [], k, j;
     for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) caster(o, k * 0.38, j * 0.19, 0.05);
-    s(o, 0, 0.1, 0, 0.9, 0.8, 0.5, 'hazard');                                             // roll cabinet
-    for (j = 0; j < 4; j++) b(o, 0, 0.26 + j * 0.18, 0.256, 0.7, 0.03, 0.02, 'metal');    // drawer pulls
-    s(o, 0, 0.9, 0, 0.92, 0.03, 0.52, 'dark');
-    s(o, 0, 0.93, -0.04, 0.7, 0.36, 0.4, 'hazard');                                       // top chest
-    for (j = 0; j < 2; j++) b(o, 0, 1.04 + j * 0.14, 0.166, 0.5, 0.025, 0.02, 'metal');
-    s(o, 0, 1.29, -0.04, 0.72, 0.03, 0.42, 'dark');
+    s(o, 0, 0.1, 0, 0.9, 0.82, 0.48, 'white');                                            // roll cabinet with coloured drawers
+    for (j = 0; j < 4; j++) b(o, 0, 0.215 + j * 0.2, 0.246, 0.87, 0.18, 0.02, j === 3 ? 'lock2' : 'lock1');
+    s(o, 0, 0.92, 0, 0.92, 0.04, 0.52, 'wood');
+    s(o, -0.2, 0.96, -0.06, 0.4, 0.2, 0.28, 'lock3'); s(o, -0.2, 1.16, -0.06, 0.2, 0.04, 0.04, 'frame');      // a case on top, a few tools
+    s(o, 0.24, 0.96, 0.02, 0.26, 0.03, 0.18, 'metal', 0.2);
     b(o, 0.47, 0.75, 0, 0.03, 0.04, 0.3, 'metal');                                        // push handle
     return { boxes: o, foot: [[0, 0, 0.9, 0.5]], anchors: [] };
   }, { group: 'factory' });
 
   P.define('controlCabinet', function () {
-    var o = [], i, C = ['medical', 'safety', 'hazard'];
-    s(o, 0, 0, 0, 0.8, 0.1, 0.45, 'dark');
-    s(o, 0, 0.1, 0, 0.8, 1.6, 0.45, 'light');
-    b(o, 0, 0.9, 0.228, 0.02, 1.5, 0.01, 'mid');                                          // door seam
-    b(o, -0.2, 1.4, 0.231, 0.26, 0.18, 0.014, 'screen', 0, 'e');
-    for (i = 0; i < 3; i++) b(o, 0.12 + i * 0.1, 1.45, 0.232, 0.05, 0.05, 0.016, C[i], 0, 'e');
-    b(o, 0.22, 1.1, 0.238, 0.13, 0.13, 0.03, 'hazard');                                   // main switch
-    b(o, 0.22, 1.1, 0.26, 0.03, 0.1, 0.02, 'black');
-    b(o, -0.05, 0.9, 0.236, 0.03, 0.18, 0.024, 'dark');
-    b(o, -0.2, 0.3, 0.229, 0.3, 0.1, 0.012, 'mid');                                       // vents
-    b(o, 0.2, 0.3, 0.229, 0.3, 0.1, 0.012, 'mid');
+    var o = [];
+    s(o, 0, 0, 0, 0.76, 0.08, 0.41, 'frame');
+    s(o, 0, 0.08, 0, 0.8, 1.62, 0.45, 'white');
+    b(o, 0, 0.9, 0.228, 0.012, 1.56, 0.01, 'cab');                                        // door seam
+    b(o, 0, 1.66, 0.229, 0.8, 0.04, 0.012, 'led2', 0, 'e');                               // state of the line in light
+    b(o, -0.2, 1.3, 0.231, 0.32, 0.44, 0.014, 'screen', 0, 'e');
+    b(o, 0.22, 1.1, 0.238, 0.13, 0.13, 0.03, 'brand2');                                   // main switch
+    b(o, 0.2, 0.3, 0.229, 0.32, 0.16, 0.012, 'cab');                                      // vents
+    b(o, -0.2, 0.3, 0.229, 0.32, 0.16, 0.012, 'cab');
     stackLight(o, 0.25, 1.7, 0);
     return { boxes: o, foot: [[0, 0, 0.8, 0.45]], anchors: [] };
   }, { group: 'factory' });
@@ -870,17 +831,16 @@
     var len = Math.max(1, Math.min(12, +opts.len || 2)), n = Math.max(1, Math.round(len / 2)), o = [], i, x;
     for (i = 0; i <= n; i++) {
       x = (-len / 2 + 0.03) + i * (len - 0.06) / n;
-      s(o, x, 0, 0, 0.06, 1.3, 0.06, 'safety');
-      s(o, x, 0, 0, 0.16, 0.02, 0.16, 'dark');
+      s(o, x, 0, 0, 0.05, 1.3, 0.05, 'frame');
     }
-    s(o, 0, 1.2, 0, len - 0.06, 0.05, 0.04, 'safety');
-    s(o, 0, 0.14, 0, len - 0.06, 0.05, 0.04, 'safety');
-    s(o, 0, 0.19, 0, len - 0.12, 1.01, 0.012, 'glass', 0, 'g');                           // mesh infill
-    return { boxes: o, foot: [[0, 0, len, 0.12]], anchors: [] };
+    s(o, 0, 1.24, 0, len - 0.06, 0.05, 0.05, 'brand2');
+    s(o, 0, 0.08, 0, len - 0.06, 0.05, 0.04, 'frame');
+    s(o, 0, 0.13, 0, len - 0.12, 1.11, 0.012, 'glass', 0, 'g');                           // clear panels
+    return { boxes: o, foot: [[0, 0, len, 0.12]], anchors: [], d: 0.16 };
   }, { group: 'factory', variants: [{ len: 2 }, { len: 4 }] });
 
   P.define('drum', function (opts, rng) {
-    var o = [], c = rng.pick(['paint4', 'paint4', 'cont2', 'hazard']);
+    var o = [], c = rng.pick(['lock1', 'lock2', 'lock1', 'cab']);
     b(o, 0, 0.45, 0, 0.57, 0.88, 0.57, c, 0, 'cy');
     b(o, 0, 0.31, 0, 0.6, 0.04, 0.6, c, 0, 'cy');                                         // rolling hoops
     b(o, 0, 0.6, 0, 0.6, 0.04, 0.6, c, 0, 'cy');
@@ -894,31 +854,29 @@
   P.define('carLift', function (opts, rng) {
     var o = [], up = opts.car !== false, yA = up ? 1.55 : 0.08, k, j;
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 1.52, 0, 0, 0.28, 3.1, 0.36, 'paint4');                                    // posts
-      s(o, k * 1.5, 0, 0, 0.5, 0.03, 0.7, 'dark');
-      s(o, k * 1.34, Math.max(0.03, yA - 0.16), 0, 0.14, 0.42, 0.44, 'dark');             // carriages
+      s(o, k * 1.52, 0, 0, 0.28, 3.1, 0.36, 'white');                                     // posts, lit along the inner edge
+      s(o, k * 1.375, 0.1, 0.1, 0.016, 2.9, 0.04, 'led2', 0, 'e');
+      s(o, k * 1.34, Math.max(0.03, yA - 0.16), 0, 0.14, 0.42, 0.44, 'frame');            // carriages
       for (j = -1; j <= 1; j += 2) {                                                      // swing arms and pads
-        s(o, k * 0.95, yA, j * 0.425, 0.1, 0.07, 1.1, 'dark', Math.atan2(-k * 0.7, j * 0.85));
+        s(o, k * 0.95, yA, j * 0.425, 0.1, 0.07, 1.1, 'frame', Math.atan2(-k * 0.7, j * 0.85));
         b(o, k * 0.6, yA + 0.095, j * 0.85, 0.16, 0.05, 0.16, 'rubber', 0, 'cy');
       }
     }
-    s(o, 0, 3.1, 0, 3.32, 0.14, 0.2, 'paint4');                                           // top beam
-    s(o, 1.52, 1.0, 0.26, 0.24, 0.5, 0.16, 'dark');                                       // power unit
-    b(o, 1.52, 0.84, 0.3, 0.16, 0.32, 0.16, 'metal', 0, 'cy');
-    s(o, 1.52, 1.55, 0.2, 0.12, 0.14, 0.06, 'safety');
+    s(o, 0, 3.1, 0, 3.32, 0.14, 0.2, 'brand');                                            // top beam
+    s(o, 1.52, 1.0, 0.26, 0.24, 0.5, 0.16, 'cab');                                        // power unit with a screen
+    s(o, 1.52, 1.16, 0.344, 0.2, 0.28, 0.012, 'screen', 0, 'e');
     if (up) {
       add(o, K.xf(carBoxes(rng.pick(['hatch', 'sedan', 'hatch']), opts.paint || rng.pick(PAINTS)), 0, 0, 0, 1.5));
-      s(o, 0.15, 0, 0.7, 0.5, 0.12, 0.4, 'dark');                                         // drain pan under the engine
     }
     return { boxes: o, foot: [[0, 0, 3.4, 4.8]], anchors: [staff(2.0, 0.5, -HP)], w: 3.4, d: 4.8 };
   }, { group: 'garage', variants: [{ car: true }, { car: false }] });
 
   P.define('tireRack', function (opts, rng) {
     var o = [], k, j, lv, i, y0;
-    for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) s(o, k * 0.87, 0, j * 0.21, 0.05, 2.0, 0.05, 'steel');
+    for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) s(o, k * 0.87, 0, j * 0.21, 0.05, 2.0, 0.05, 'frame');
     for (lv = 0; lv < 3; lv++) {
       y0 = 0.22 + lv * 0.62;
-      for (j = -1; j <= 1; j += 2) s(o, 0, y0 - 0.04, j * 0.17, 1.74, 0.04, 0.04, 'steel');
+      for (j = -1; j <= 1; j += 2) s(o, 0, y0 - 0.04, j * 0.17, 1.74, 0.04, 0.04, 'brand');
       for (i = 0; i < 5; i++) if (!rng.chance(0.12)) b(o, -0.66 + i * 0.33, y0 + 0.28, 0, 0.27, 0.56, 0.56, 'rubber', 0, 'cx');   // tires standing side by side
     }
     return { boxes: o, foot: [[0, 0, 1.8, 0.5]], anchors: [] };
@@ -937,68 +895,67 @@
   P.define('diagnosticCart', function () {
     var o = [], k, j;
     for (k = -1; k <= 1; k += 2) for (j = -1; j <= 1; j += 2) caster(o, k * 0.29, j * 0.19, 0.05);
-    s(o, 0, 0.1, 0, 0.7, 0.75, 0.5, 'light');
-    b(o, 0, 0.3, 0.253, 0.7, 0.08, 0.012, 'hazard');
-    b(o, 0, 0.58, 0.253, 0.6, 0.02, 0.012, 'mid');
-    b(o, 0, 0.7, 0.26, 0.3, 0.03, 0.02, 'dark');
-    s(o, 0, 0.85, 0, 0.74, 0.03, 0.54, 'dark');                                           // top
-    s(o, 0, 0.88, -0.18, 0.05, 0.3, 0.05, 'dark');                                        // screen on a post
-    s(o, 0, 1.12, -0.17, 0.5, 0.36, 0.04, 'dark');
-    b(o, 0, 1.3, -0.146, 0.44, 0.3, 0.012, 'screen', 0, 'e');
-    s(o, -0.06, 0.88, 0.1, 0.4, 0.02, 0.14, 'mid');                                       // keyboard
-    s(o, 0.27, 0.88, 0.1, 0.1, 0.05, 0.18, 'hazard');                                     // scan tool
+    s(o, 0, 0.1, 0, 0.7, 0.75, 0.5, 'white');
+    b(o, 0, 0.3, 0.253, 0.66, 0.34, 0.012, 'lock1'); b(o, 0, 0.66, 0.253, 0.66, 0.32, 0.012, 'lock2');
+    s(o, 0, 0.85, 0, 0.74, 0.03, 0.54, 'wood');                                           // top
+    s(o, 0, 0.88, -0.18, 0.05, 0.3, 0.05, 'frame');                                       // wide screen on a post
+    s(o, 0, 1.1, -0.17, 0.68, 0.4, 0.03, 'frame');
+    b(o, 0, 1.3, -0.149, 0.65, 0.37, 0.012, 'screen', 0, 'e');
+    s(o, -0.06, 0.88, 0.1, 0.4, 0.012, 0.14, 'light');                                    // keyboard
+    s(o, 0.27, 0.88, 0.1, 0.1, 0.05, 0.18, 'brand2');                                     // scan tool
     return { boxes: o, foot: [[0, 0, 0.7, 0.5]], anchors: [staff(0, 0.65, PI)] };
   }, { group: 'garage' });
 
   P.define('washArch', function () {
     var o = [], k;
     for (k = -1; k <= 1; k += 2) {
-      s(o, k * 1.88, 0, 0, 0.44, 2.7, 1.6, 'light');                                      // towers
+      s(o, k * 1.88, 0, 0, 0.44, 2.7, 1.6, 'white');                                      // towers, a portal of light on the entry side
       s(o, k * 1.88, 2.3, 0, 0.46, 0.25, 1.62, 'brand');
-      s(o, 0, 2.7, k * 0.65, 4.2, 0.3, 0.3, 'light');                                     // two beams; the gap shows the brushes from above
-      b(o, k * 1.25, 1.3, 0.25, 0.62, 2.2, 0.62, 'paint4', 0, 'cy');                      // side brushes
-      b(o, k * 1.25, 2.55, 0.25, 0.1, 0.3, 0.1, 'dark', 0, 'cy');
-      s(o, k * 1.02, 0, 0, 0.06, 0.1, 2.0, 'safety');                                     // wheel guides
+      s(o, k * 1.655, 0.1, 0.78, 0.016, 2.6, 0.05, 'led2', 0, 'e');
+      s(o, 0, 2.7, k * 0.65, 4.2, 0.3, 0.3, 'white');                                     // two beams; the gap shows the brushes from above
+      b(o, k * 1.25, 1.3, 0.25, 0.62, 2.2, 0.62, 'lock1', 0, 'cy');                       // side brushes
+      b(o, k * 1.25, 2.55, 0.25, 0.1, 0.3, 0.1, 'frame', 0, 'cy');
+      s(o, k * 1.02, 0, 0, 0.06, 0.1, 2.0, 'brand2');                                     // wheel guides
     }
-    b(o, 0, 2.05, -0.3, 2.3, 0.56, 0.56, 'paint4', 0, 'cx');                              // roof brush
-    s(o, 1.88, 1.9, 0.82, 0.16, 0.36, 0.05, 'dark');                                      // go / stop signal at the entry
-    b(o, 1.88, 2.17, 0.85, 0.08, 0.08, 0.014, 'hazard', 0, 'e');
-    b(o, 1.88, 2.01, 0.85, 0.08, 0.08, 0.014, 'medical', 0, 'e');
-    s(o, 2.12, 1.0, 0, 0.05, 0.6, 0.4, 'dark');                                           // operator panel
-    b(o, 2.15, 1.42, 0, 0.014, 0.2, 0.3, 'screen', 0, 'e');
+    s(o, 0, 2.685, 0.78, 3.3, 0.016, 0.05, 'led2', 0, 'e');
+    b(o, 0, 2.05, -0.3, 2.3, 0.56, 0.56, 'brand2', 0, 'cx');                              // roof brush
+    s(o, 1.88, 1.9, 0.82, 0.2, 0.36, 0.03, 'frame');                                      // go signal at the entry
+    b(o, 1.88, 2.08, 0.838, 0.14, 0.28, 0.014, 'led2', 0, 'e');
+    s(o, 2.12, 1.0, 0, 0.05, 0.6, 0.4, 'frame');                                          // operator panel
+    b(o, 2.15, 1.3, 0, 0.014, 0.5, 0.34, 'screen', 0, 'e');
     return { boxes: o, foot: [[-1.88, 0, 0.44, 2.0], [1.88, 0, 0.44, 2.0]], anchors: [staff(2.6, 0, -HP)], w: 4.2, d: 2.0 };
   }, { group: 'garage' });
 
+  /* energy for cars: two slim chargers on an island, the state of the charge as light around the head */
   P.define('fuelPump', function () {
-    var o = [], k, z;
-    s(o, 0, 0, 0, 0.9, 0.14, 2.2, 'concrete');                                            // island
+    var o = [], k, j, z;
+    s(o, 0, 0, 0, 0.9, 0.12, 2.2, 'concrete');                                            // island
+    s(o, 0, 0.12, 0, 0.7, 0.03, 0.5, 'planter'); s(o, 0, 0.14, 0, 0.56, 0.3, 0.42, 'leaf');
     for (k = -1; k <= 1; k += 2) {
-      z = k * 0.5;
-      s(o, 0, 0, k * 1.03, 0.9, 0.16, 0.14, 'safety');
-      b(o, 0, 0.5, k * 0.98, 0.14, 0.72, 0.14, 'safety', 0, 'cy');                        // guard posts
-      s(o, 0, 0.14, z, 0.52, 1.25, 0.4, 'white');                                         // dispenser
-      s(o, 0, 1.39, z, 0.56, 0.16, 0.44, 'brand');
-      s(o, 0, 1.02, z, 0.54, 0.24, 0.3, 'screen', 0, 'e');                                // display, both faces
-      s(o, 0, 0.5, z, 0.58, 0.32, 0.12, 'black');                                         // nozzles, both faces
+      z = k * 0.66;
+      s(o, 0, 0.12, z, 0.34, 1.75, 0.44, 'white');                                        // charger
+      s(o, 0, 1.62, z, 0.36, 0.05, 0.46, 'led2', 0, 'e');
+      s(o, 0, 0.5, z, 0.36, 0.2, 0.24, 'frame');                                          // plugs, both faces
+      for (j = -1; j <= 1; j += 2) b(o, j * 0.176, 1.24, z, 0.014, 0.5, 0.32, 'screen', 0, 'e');
+      s(o, 0, 0, k * 1.03, 0.9, 0.14, 0.1, 'brand2');
     }
-    s(o, 0, 0.14, 0, 0.1, 2.5, 0.1, 'steel');                                             // price pole
-    s(o, 0, 2.15, 0, 0.14, 0.55, 0.8, 'brand');
-    b(o, 0, 2.3, 0, 0.16, 0.14, 0.6, 'screen', 0, 'e');
+    s(o, 0, 0.14, 0, 0.09, 2.5, 0.09, 'frame');                                           // totem with a bolt of light
+    s(o, 0, 2.05, 0, 0.12, 0.6, 0.6, 'brand');
+    b(o, 0, 2.35, 0, 0.135, 0.36, 0.14, 'led', 0, 'e');
     return { boxes: o, foot: [[0, 0, 0.9, 2.2]], anchors: [visitor(-0.95, 0.5, HP), visitor(0.95, -0.5, -HP)] };
   }, { group: 'garage' });
 
   P.define('vacuumStation', function () {
     var o = [];
-    s(o, 0, 0, 0, 0.9, 0.06, 0.7, 'concrete');
-    b(o, -0.15, 0.71, 0, 0.5, 1.3, 0.5, 'steel', 0, 'cy');                                // canister
-    b(o, -0.15, 0.95, 0, 0.52, 0.14, 0.52, 'brand', 0, 'cy');
-    b(o, -0.15, 1.42, 0, 0.42, 0.12, 0.42, 'dark', 0, 'cy');
-    s(o, -0.15, 1.02, 0.25, 0.2, 0.26, 0.06, 'dark');                                     // coin box
-    b(o, -0.15, 1.2, 0.283, 0.12, 0.07, 0.012, 'screen', 0, 'e');
-    s(o, 0.32, 0.06, 0, 0.07, 2.3, 0.07, 'steel');                                        // boom that carries the hose
-    s(o, 0.32, 2.3, 0.4, 0.06, 0.06, 0.88, 'steel');
+    s(o, 0, 0, 0, 0.9, 0.05, 0.7, 'concrete');
+    b(o, -0.15, 0.71, 0, 0.5, 1.32, 0.5, 'white', 0, 'cy');                               // canister with a ring of light
+    b(o, -0.15, 1.1, 0, 0.52, 0.06, 0.52, 'led2', 0, 'cye');
+    b(o, -0.15, 1.42, 0, 0.42, 0.12, 0.42, 'brand', 0, 'cy');
+    b(o, -0.15, 0.8, 0.255, 0.2, 0.3, 0.012, 'screen', 0, 'e');
+    s(o, 0.32, 0.05, 0, 0.06, 2.3, 0.06, 'frame');                                        // boom that carries the hose
+    s(o, 0.32, 2.3, 0.4, 0.05, 0.05, 0.88, 'frame');
     s(o, 0.32, 1.12, 0.8, 0.05, 1.18, 0.05, 'black');
-    s(o, 0.32, 0.96, 0.8, 0.08, 0.16, 0.14, 'dark');
+    s(o, 0.32, 0.96, 0.8, 0.08, 0.16, 0.14, 'brand2');
     return { boxes: o, foot: [[0, 0, 0.9, 0.7]], anchors: [] };
   }, { group: 'garage' });
 

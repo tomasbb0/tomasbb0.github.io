@@ -38,8 +38,8 @@
   T.head = function (title, lead) { return '<h2 class="mc-h" tabindex="-1">' + esc(title) + '</h2>' + (lead ? '<p class="mc-lead">' + esc(lead) + '</p>' : ''); };
   T.note = function (text, kind) { return '<p class="mc-note' + (kind ? ' mc-note--' + kind : '') + '">' + ico(kind === 'warn' ? 'info' : kind === 'lock' ? 'lock' : 'info', 15) + '<span>' + esc(text) + '</span></p>'; };
   T.dot = function (p) { return '<i class="lvdot lv-' + esc(p.level) + '"></i>'; };
-  T.hours = function (h) { if (!(h > 0)) return '0 h'; if (h < 1) return Math.max(1, Math.round(h * 60)) + ' min'; return (h < 10 ? Math.round(h * 10) / 10 : Math.round(h)) + ' h'; };
-  T.min = function (m) { return m >= 90 ? Math.round(m / 6) / 10 + ' h' : (m > 0 && m < 1 ? '1' : Math.round(m)) + ' min'; };
+  T.hours = function (h) { if (!(h > 0)) return '0\u00a0h'; if (h < 1) return Math.max(1, Math.round(h * 60)) + '\u00a0min'; return (h < 10 ? Math.round(h * 10) / 10 : Math.round(h)) + '\u00a0h'; };      // number and unit never on two lines
+  T.min = function (m) { return m >= 90 ? Math.round(m / 6) / 10 + '\u00a0h' : (m > 0 && m < 1 ? '1' : Math.round(m)) + '\u00a0min'; };
   function first(c, k) { return M.first(M.nameOf(c, k)); }
   T.first = first;
 

@@ -1144,7 +1144,7 @@
       stations: this.stations, seats: this.seats, rooms: this.rooms, zones: this.zones.map(function (z) { return { deptId: z.deptId, kind: z.kind, x0: z.x0, x1: z.x1, z0: z.z0, z1: z.z1 }; }),
       grid: this.grid, nav: this.nav, lift: this.lift, lobby: this.lobby, stairUp: this.stairUp || null, stairDown: this.stairDown || null,
       well: this.well, openings: this.openings || [], entry: this.entry || null,
-      roam: this.roam, movers: this.movers, warn: this.warn, propCount: this.props.length };
+      roam: this.roam, movers: this.movers, warn: this.warn, props: this.props, propCount: this.props.length };
   };
 
   /* ------------------------------------------------------------------ stakeholder sites */
