@@ -62,17 +62,19 @@
     var was = st.mode, sel = st.selectedId != null ? OS.world.people[st.selectedId] : null, fl0 = st.floor, falls = mode === 'walk' && dropNext, looked = R.peel || was === 'floor';
     if (sel && sel.floor >= 0 && mode === 'floor' && was !== 'floor') st.floor = sel.floor;      // whoever is selected stays in view: the floor plan opens on their floor
     st.mode = mode; dropNext = false;
-    var whole = !R.peel; R.peel = false;
+    var whole = !R.peel, shut = !!R.walls, walls = wallsNow(); R.peel = false;
+    R.walls = walls;                                                 // shown by the next step, R.arrange
     S.player.active = mode === 'walk';
     if (mode === 'walk' && !falls) C.placePlayer(st.floor, 'lobby');
     C.showStick(mode === 'walk');
-    R.arrange(mode, st.floor, falls && whole);                       // walking keeps the layout, so nothing has to move, except the floors that were lifted off
-    if (falls) { st.floor = C.dropIn(looked ? st.floor : null); R.focusFloor(st.floor); }
+    R.arrange(mode, st.floor, falls && whole && (walls === shut || !R.walkAll));      // walking keeps the layout, so nothing has to move, except the floors that were lifted off, and floors that stood apart and close up
+    if (falls) { st.floor = C.dropIn(looked ? st.floor : null, !shut); R.focusFloor(st.floor); }
     else C.preset(mode);
     if (mode === 'map' && st.selectedId != null && !st.flowFilter) OS.setFlowFilter({ personId: st.selectedId });
     if (mode !== 'map' && !walkFlows && st.flowFilter && (st.flowFilter.personId != null || st.flowFilter.floor != null)) OS.setFlowFilter(null);   // what the Workflows menu picked stays from view to view
     Sat.refresh();
     OS.bus.emit('mode:changed', { mode: mode });
+    if (walls !== shut) OS.bus.emit('walls:changed', { on: walls });
     var ua = window.navigator.userActivation;                      // walking starts with the mouse locked, when a click or a key brought us here (browsers allow it only then)
     if (mode === 'walk' && !talkNext && ua && ua.isActive && C.capture) C.capture();
     if (st.floor !== fl0) OS.bus.emit('floor:changed', { floor: st.floor });
@@ -299,18 +301,28 @@
   OS.setWalkLayout = function (l) {
     if (st.mode !== 'walk' || (l !== 'floor' && l !== 'stack' && l !== 'map') || l === (R.walkLayout || 'floor')) return;
     R.walkLayout = l; R.walkAll = l === 'stack';
+    var shut = !!R.walls, walls = R.walls = wallsNow();
     R.arrange('walk', st.floor);
     Sat.refresh();
     OS.bus.emit('walk:state', C.walkState());
     OS.bus.emit('walk:layout', { layout: l });
+    if (walls !== shut) OS.bus.emit('walls:changed', { on: walls });
   };
   OS.setWalkAll = function (on) { OS.setWalkLayout(on ? 'stack' : 'floor'); };
   /* Outer walls on or off, in every view. Off is the cut-away building. On: glass all round each floor, and in the views
-     that stack the floors they close up to their real height, so the building is a tower seen from outside. Kept. */
+     that stack the floors they close up to their real height, so the building is a tower seen from outside. Kept.
+     Whoever walks in the building starts with the walls on (the owner, 31 December); from outside it starts cut open, and so does the satellite,
+     on foot too: laid flat, the upper floors have no door in the glass, and one walks from floor to floor there. It stays one switch for all
+     views: walls put up from outside are there on foot too, and walls taken away on foot are gone from outside too. */
   OS.walls = function () { return !!R.walls; };
+  function indoors() { return st.mode === 'walk' && R.walkLayout !== 'map'; }
+  function wallsNow() { return indoors() ? OS.store.get('footwalls', true) !== false : !!OS.store.get('walls', false); }
   OS.setWalls = function (on) {
     on = !!on; if (on === !!R.walls) return;
-    R.setWalls(on); OS.store.set('walls', on);
+    var foot = indoors();
+    OS.store.set(foot ? 'footwalls' : 'walls', on);
+    if (foot !== on) OS.store.set(foot ? 'walls' : 'footwalls', on);
+    R.setWalls(on);
     if (OS.world) { R.arrange(st.mode, st.floor); if (st.mode === 'stack') { var keep = { yaw: C.goal.yaw, pitch: C.goal.pitch }; C.preset('stack'); C.set(keep); if (R.peel) OS.setFloor(st.floor); } }
     OS.bus.emit('walls:changed', { on: on });
   };
@@ -361,7 +373,7 @@
     if (p.outside) { toast('Only employees can be shadowed. Pick someone who works here.', 'Shadow'); return; }
     if (OS.ui && OS.ui.closeOverlay) OS.ui.closeOverlay();
     enterGame();
-    R.walkAll = false; R.walkLayout = 'floor';
+    OS.setWalkLayout('floor');                                       // already on foot, over the map or with all floors on screen: back to the one floor
     // the view shadowing starts from is handed back when it ends (not when one shadow replaces another)
     if (!(OS.Shadow.active && OS.Shadow.active())) shadowFrom = st.mode !== 'walk' ? { mode: st.mode, orgId: st.orgId, sizeIdx: st.sizeIdx } : null;
     if (st.mode !== 'walk') { st.floor = p.floor; talkNext = true; OS.setMode('walk'); talkNext = false; OS.bus.emit('floor:changed', { floor: st.floor }); }
@@ -544,6 +556,10 @@
       if (!m || !m.locked || OS.store.get('hud.locktold', false)) return;
       OS.store.set('hud.locktold', true); toast('Esc switches back to the cursor', 'The mouse now turns the view');
     });
+    OS.bus.on('walk:ceiling', function () {                          // said once: why a flight ends here, and how to rise above the floor
+      if (OS.store.get('hud.ceiltold', false)) return;
+      OS.store.set('hud.ceiltold', true); toast(OS.isTouch() ? 'Tap Walls to open the building' : 'Press 5 to open the building', 'You reached the ceiling');
+    });
     C.onFloor = function (i) { st.floor = i; R.focusFloor(i); OS.bus.emit('floor:changed', { floor: i }); };
     window.addEventListener('keydown', function (e) {
       var t = e.target;
@@ -576,7 +592,6 @@
     R.setTheme(OS.theme());
     Sat.setColorBy(OS.store.get('flowcolor', 'none'));
     Sat.setViaLift(!!OS.store.get('flowlift', false));
-    if (OS.store.get('walls', false)) setTimeout(function () { OS.setWalls(true); }, 0);      // the outer walls stay as they were left
     OS.bus.on('shadow:started', function () { if (OS.highlighted() != null) endFocus(); });
     ['filter:changed', 'mode:changed', 'shadow:started', 'shadow:ended', 'world:built'].forEach(function (ev) { OS.bus.on(ev, function () { setTimeout(syncXray, 0); }); });
     if (saved.game && OS.Game && OS.Game.setState) { try { OS.Game.setState(saved.game); } catch (e) { /* ignore */ } }
@@ -592,6 +607,7 @@
     st.mode = resume ? (dbg.mode || saved.mode || 'floor') : 'stack';
     st.floor = dbg.floor != null ? +dbg.floor : saved.floor || 0;
     st.started = resume;
+    R.walls = wallsNow();                                            // as they were left
 
     if (dbg.nohud) { OS.Hud = null; var hudEl = document.getElementById('hud'); if (hudEl) hudEl.style.display = 'none'; }
     if (OS.Hud && OS.Hud.init) { try { OS.Hud.init(); } catch (e) { if (window.console) console.error(e); } }

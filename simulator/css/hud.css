@@ -815,6 +815,8 @@ body.is-shadowing .hud-walk > .hud-ear, body.is-shadowing .hud-top__tools > .hud
 .hud[data-low="1"] .hud-top:not([data-bare="0"]) .hud-modes > button { padding: 0 6px; }
 .hud[data-low="1"] .hud-top:not([data-bare="0"]) .hud-modes > button[aria-pressed="false"] > span { display: none; }
 .hud[data-low="1"] .hud-top:not([data-bare="0"]) .hud-modes > button[aria-pressed="false"] > .ico { display: block; }
+.hud[data-low="1"] .hud-top[data-bare="2"] .hud-modes > button.hud-modes__walk > span, .hud[data-low="1"] .hud-top[data-bare="2"] .hud-modes > button.hud-modes__walls > span { display: none; }
+.hud[data-low="1"] .hud-top[data-bare="2"] .hud-modes > button.hud-modes__walk > .ico, .hud[data-low="1"] .hud-top[data-bare="2"] .hud-modes > button.hud-modes__walls > .ico { display: block; }
 .hud .hud-top[data-tour="0"] #hud-buddy { display: none; }
 /* the floors have the left side to themselves, the hint and the quest stand beside them */
 .hud[data-low="1"] { grid-template-areas: "top top top top" "floors . view card" "floors dock view card"; }

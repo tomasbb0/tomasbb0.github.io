@@ -166,7 +166,7 @@
       + '<div class="hud-walk__who" id="hud-walk-who" role="group" aria-label="The person you picked" hidden>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-shadow">' + ico('users', 16) + '<span>Shadow</span><small class="hud-walk__k"><kbd>T</kbd></small></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-wf" aria-pressed="false">' + ico('route', 16) + '<span>Workflows</span><small class="hud-walk__k"><kbd>R</kbd></small></button></div>'
-      + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly: press Space twice. Then Space goes up and Shift goes down. Touching the floor ends it, Space twice starts it again">' + ico('send', 16) + '<span>Fly</span><small class="hud-walk__k"><kbd>Space</kbd> twice</small></button>'
+      + '<button type="button" class="btn btn--ghost" data-hud="walk-fly" aria-pressed="false" title="Fly: press Space twice. Then Space goes up and Shift goes down. With Walls on you fly up to the ceiling, with Walls off as high as you like. Touching the floor ends it, Space twice starts it again">' + ico('send', 16) + '<span>Fly</span><small class="hud-walk__k"><kbd>Space</kbd> twice</small></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-view" aria-pressed="true" title="First person: you see with your own eyes. Off: you see yourself from behind (F)">' + ico('eye', 16) + '<span>First person</span><small class="hud-walk__k"><kbd>F</kbd></small></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-follow" aria-pressed="true" title="Auto follow: when you stand still, you follow the person you are shadowing">' + ico('locate', 16) + '<span>Auto follow</span></button>'
       + '<button type="button" class="btn btn--ghost" data-hud="walk-lock" aria-pressed="true" title="Lock mouse: moving the mouse turns the view, as in a game. Esc lends you the cursor. Off: the cursor stays free and dragging turns the view (L)">' + ico('lock', 16) + '<span>Lock mouse</span><small class="hud-walk__k"><kbd>L</kbd></small></button>'
@@ -186,7 +186,7 @@
       return '<button type="button" data-hud="mode" data-v="' + m.id + '" aria-pressed="false" title="' + m.name + ': ' + m.what.toLowerCase() + ' (' + (MODES.indexOf(m) + 1) + ')">' + ico(m.icon) + '<span>' + m.name + '</span></button>';
     }).join('') + '<i class="hud-modes__sep" aria-hidden="true"></i>'
       + '<button type="button" class="hud-modes__walk" data-hud="mode" data-v="walk" aria-pressed="false" title="Walk: go inside on foot, in the layout that is showing. Press again to look from outside (3)">' + ico('walk') + '<span>Walk</span></button>'
-      + '<button type="button" class="hud-modes__walls" data-hud="walls" aria-pressed="false" title="Walls: glass outer walls on every floor. In All floors the building closes up into a tower. Off: the building cut open (5)">' + ico('building') + '<span>Walls</span></button>';
+      + '<button type="button" class="hud-modes__walls" data-hud="walls" aria-pressed="false" title="Walls: glass outer walls and ceilings on every floor. Walking inside starts with them. In All floors the building closes up into a tower. Off: the building cut open (5)">' + ico('building') + '<span>Walls</span></button>';
     R.size.innerHTML = sizeButtons();
 
     R.walk = $('hud-walk'); R.who = $('hud-walk-who'); R.walk.insertAdjacentHTML('beforeend', ear('walk'));
@@ -1103,8 +1103,8 @@
       var sum = function () { var n = 16; Array.prototype.forEach.call(kids, function (k) { n += natural(k); }); return n; };
       top.setAttribute('data-rows', '1');
       for (tight = 0; tight <= 3; tight++) { top.setAttribute('data-tight', String(tight)); if (sum() <= avail) break; }
-      if (tight > 3) {                                                 // height is what such a window has least of: signs for the views that are off, then a shorter company name, and only then a second row
-        top.setAttribute('data-tight', '3'); top.setAttribute('data-bare', '1'); if (sum() > avail) top.setAttribute('data-tour', '0');
+      if (tight > 3) {                                                 // height is what such a window has least of: signs for the views that are off, then for Walk and Walls too (their color says that they are on), then a shorter company name, and only then a second row
+        top.setAttribute('data-tight', '3'); top.setAttribute('data-bare', '1'); if (sum() > avail) top.setAttribute('data-bare', '2'); if (sum() > avail) top.setAttribute('data-tour', '0');
         need = sum() - natural(kids[0]);
         if (avail - need < 96) { top.setAttribute('data-bare', '0'); top.setAttribute('data-rows', '2'); }
         else if (sum() > avail) top.style.setProperty('--hud-brand-max', Math.floor(avail - need) + 'px');

@@ -402,8 +402,8 @@
   C.dropping = function () { return !!drop; };
   /* Where somebody who falls at (cx, cz) with the feet at cy lands. on: the floor that was looked at (one floor on screen, or the one the
      others are lifted off); null: whatever stands below. Straight down where there is something to stand on; from further away the way down
-     leads to the nearest place that belongs to the picture. */
-  function landing(cx, cy, cz, yaw, on) {
+     leads to the nearest place that belongs to the picture. open: the building was cut open in that picture, so there was no roof to land on. */
+  function landing(cx, cy, cz, yaw, on, open) {
     var Rr = R(), L = OS.layout, tl = Rr.tiles(), n = L.floors.length, W2 = L.W / 2, D2 = L.D / 2, t = null, i, f;
     if (on != null) t = tl[L.floors[on].tile];
     else if (Rr.walkLayout === 'map') {                              // over the map: straight down, on a floor or between two; from outside: onto the nearest floor
@@ -414,7 +414,7 @@
       }
     } else if (Math.abs(cx) <= W2 && Math.abs(cz) <= D2) {
       for (i = 0; i < n; i++) { f = tl[L.floors[i].tile]; if (f.ty <= cy + 0.4 && (!t || f.ty > t.ty)) t = f; }
-      if (t && Rr.walls && t.plan.index === n - 1 && cy >= t.ty + clearH()) return { tile: t.plan.tile, x: cx, z: cz, y: clearH() + 0.3 + (plantAt({ x: 0, z: 0, plan: t.plan }, cx, cz, 0.3) ? 2.2 : 0) };      // on the roof
+      if (t && Rr.walls && !open && t.plan.index === n - 1 && cy >= t.ty + clearH()) return { tile: t.plan.tile, x: cx, z: cz, y: clearH() + 0.3 + (plantAt({ x: 0, z: 0, plan: t.plan }, cx, cz, 0.3) ? 2.2 : 0) };      // on the roof
     }
     if (t) {
       var lx = OS.clamp(cx - t.tx, -W2 + 1.2, W2 - 1.2), lz = OS.clamp(cz - t.tz, -D2 + 1.2, D2 - 1.2), nav = t.plan.nav, best = null, bs = -1e9, dx, dz;
@@ -442,10 +442,10 @@
     return { tile: g0.plan.tile, x: cx - g0.tx, z: cz - g0.tz, y: GROUND - g0.ty };
   }
   /* returns the floor it leads to */
-  C.dropIn = function (on) {
+  C.dropIn = function (on, open) {
     var Rr = R(), pl = OS.Sim.player, c = Rr.camera.position, yaw = s.yaw, pitch = s.pitch, cp = Math.cos(pitch), d0 = fp ? 0 : Math.min(s.dist, 9.5), eye = fp ? EYE : 1.45;
     var px = c.x - d0 * Math.sin(yaw) * cp, py = c.y - d0 * Math.sin(pitch) - eye, pz = c.z - d0 * Math.cos(yaw) * cp;
-    var to = landing(px, py, pz, yaw, on), t = Rr.tile(to.tile), wy = t.ty + to.y, h = Math.max(0, py - wy);
+    var to = landing(px, py, pz, yaw, on, open), t = Rr.tile(to.tile), wy = t.ty + to.y, h = Math.max(0, py - wy);
     C.placePlayer(t.plan.index, { x: to.x, z: to.z, yaw: yaw });
     kind = 'walk'; auto = null; cine = null; walkLimits();
     g.yaw = s.yaw = yaw; g.pitch = s.pitch = pitch; s.dist = distNow = fp ? 0.05 : d0; g.dist = fp ? 0.05 : 9.5;
@@ -613,7 +613,10 @@
       ny = support; if (mv.vy < 0) mv.vy = 0; mv.grounded = true; mv.fall = false;
     }
     else mv.grounded = false;
-    if (ny > ceil) { ny = ceil; if (mv.vy > 0) mv.vy = 0; }
+    if (ny > ceil) {
+      ny = ceil; if (mv.vy > 0) mv.vy = 0;
+      if (mv.fly && R().ceilOn()) OS.bus.emit('walk:ceiling');
+    }
     if (mv.grounded !== wasGrounded) OS.bus.emit('walk:state', C.walkState());
     // which floor carries the player now
     var best = null;
